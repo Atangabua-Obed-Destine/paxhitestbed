@@ -57,7 +57,8 @@ class StudentFormA3Controller extends Controller
         // Build Form A3 records query - show all by default
         $recordsQuery = FormA3Record::with([
                 'student', 
-                'enrollment.program.faculty', 
+                'enrollment.program.faculty',
+                'enrollment.subjects', 
                 'session', 
                 'semester'
             ])
@@ -94,6 +95,8 @@ class StudentFormA3Controller extends Controller
         }
         
         $data['records'] = $recordsQuery->orderBy('created_at', 'desc')->get();
+        // Credits on the list follow the registration as it is now.
+        $data['records']->each(function ($form) { $form->syncWithRegistration(); });
 
         // Build a lookup map of active result-access blocks for the displayed
         // records, keyed by "studentId|programId|sessionId|semesterId" so the
@@ -185,6 +188,9 @@ class StudentFormA3Controller extends Controller
             'session', 
             'semester'
         ])->findOrFail($recordId);
+        // Follows the registration: a course dropped since the form was
+        // written comes off it, a renamed one shows its new title.
+        $record->syncWithRegistration();
         
         $data['student'] = $record->student;
         $data['record'] = $record;
@@ -222,6 +228,9 @@ class StudentFormA3Controller extends Controller
             'session', 
             'semester'
         ])->findOrFail($recordId);
+        // Follows the registration: a course dropped since the form was
+        // written comes off it, a renamed one shows its new title.
+        $record->syncWithRegistration();
         
         $data['student'] = $record->student;
         $data['record'] = $record;
@@ -262,6 +271,7 @@ class StudentFormA3Controller extends Controller
             'session', 
             'semester'
         ])->whereIn('id', $request->record_ids)->get();
+        $records->each(function ($form) { $form->syncWithRegistration(); });
         
         $data['forms'] = [];
         $settings = FormA3Setting::first();
@@ -313,6 +323,7 @@ class StudentFormA3Controller extends Controller
             $data['verification_code'] = $code;
         } else {
             $data['record_found'] = true;
+            $record->syncWithRegistration();
             $data['record'] = $record;
             $data['student'] = $record->student;
             $data['enrollment'] = $record->enrollment;

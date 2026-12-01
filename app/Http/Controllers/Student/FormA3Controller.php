@@ -132,6 +132,8 @@ class FormA3Controller extends Controller
         }
         
         $data['records'] = $query->get();
+        // The list shows each form's credits, so it follows the registration too.
+        $data['records']->each(function ($form) { $form->syncWithRegistration(); });
         $data['selected_session'] = $request->session_id;
         $data['selected_semester'] = $request->semester_id;
         
@@ -155,6 +157,9 @@ class FormA3Controller extends Controller
             return redirect()->route('student.form-a3.index')
                         ->with('error', 'Form A3 record not found.');
         }
+
+        // A course dropped or renamed since the form was written comes off it now.
+        $record->syncWithRegistration();
 
         $data['student'] = $user;
         $data['record'] = $record;
@@ -198,18 +203,7 @@ class FormA3Controller extends Controller
         $settings = FormA3Setting::first();
         
         // Prepare subjects snapshot
-        $subjectsSnapshot = [];
-        $totalCredits = 0;
-        
-        foreach ($subjects as $subject) {
-            $subjectsSnapshot[] = [
-                'code' => $subject->code ?? '',
-                'title' => $subject->title ?? '',
-                'credits' => $subject->credit_hour ?? 0,
-                'type' => $subject->subject_type ?? 0,
-            ];
-            $totalCredits += (int)($subject->credit_hour ?? 0);
-        }
+        [$subjectsSnapshot, $totalCredits] = FormA3Record::snapshotFor($subjects);
         
         // Check if Form A3 already exists for this enrollment and semester
         $existingRecord = FormA3Record::where('student_id', $student->id)
