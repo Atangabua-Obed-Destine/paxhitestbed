@@ -151,8 +151,10 @@ class FeeReportFilter
                 }
             });
         } else {
-            // All statuses (including status 0 = unpaid)
-            $fees->whereIn('status', [0, 1, 2, 3]);
+            // Every live fee: unpaid, paid and part paid. Cancelled fees are not
+            // charges, so they are shown only when "Canceled" is chosen; listed
+            // by default they sat beside the real fee and read as a duplicate.
+            $fees->whereIn('status', [0, 1, 2]);
         }
 
         if (!empty($r->faculty) || !empty($r->program) || !empty($r->session) || !empty($r->semester) || !empty($r->section)) {
@@ -277,7 +279,7 @@ class FeeReportFilter
                 ->orderBy('title')->pluck('title')->implode(', ');
 
         $out[__('Payment status')] = empty($s['selected_payment_status'])
-            ? __('All payment statuses')
+            ? __('All payment statuses except cancelled')
             : collect($s['selected_payment_status'])
                 ->map(fn ($status) => self::statusLabel($status))->implode(', ');
 

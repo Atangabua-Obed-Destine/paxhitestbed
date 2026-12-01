@@ -156,6 +156,15 @@ class Fee extends Model
      */
     public function getTotalAmountAttribute()
     {
+        // A cancelled fee asks for nothing. Counted at its face value, every
+        // cancelled fee stayed in the report's Billed and Outstanding and
+        // showed its whole amount as still to pay. (Money left on one is then
+        // an overpayment, i.e. credit, which is what it is.) The ledger
+        // already ignores cancelled fees: FeeAccrual bills nothing for them.
+        if ((int) ($this->attributes['status'] ?? 0) === 3) {
+            return 0;
+        }
+
         $fee = $this->attributes['fee_amount'] ?? 0;
         $fine = $this->attributes['fine_amount'] ?? 0;
         $discount = $this->attributes['discount_amount'] ?? 0;

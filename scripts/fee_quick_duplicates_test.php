@@ -133,6 +133,19 @@ try {
     check('LEDGER: the original\'s postings are untouched', feeEffect($o2->id) == $effBefore['o2'], json_encode(feeEffect($o2->id)));
     check('the student\'s own ledger gets one reversal of 150,000', DB::table('transactions')->count() === $txBefore + 1 && (float) DB::table('transactions')->orderByDesc('id')->value('amount') === 150000.0 && DB::table('transactions')->orderByDesc('id')->value('type') == '2');
 
+    echo "\n=== the fees report ===\n";
+    $stats = app(App\Services\FeeReport::class)->stats(Fee::whereIn('id', [$o1->id, $c1->id, $o2->id, $c2->id])->get());
+    check('a cancelled copy bills nothing and owes nothing', (float) $c1->fresh()->total_amount === 0.0 && (float) $c2->fresh()->net_remaining_balance === 0.0);
+    check('report Billed counts only the originals (150,000 + 150,000)', abs($stats['total_amount'] - 300000) < 0.01, $stats['total_amount']);
+    check('report Outstanding is only the part payer\'s real 50,000', abs($stats['total_remaining'] - 50000) < 0.01, $stats['total_remaining']);
+    check('report Collected is the money actually received (100,000 + 150,000)', abs($stats['total_collected'] - 250000) < 0.01, $stats['total_collected']);
+    check('the cancelled copies are labelled Cancelled', $c1->fresh()->payment_state === 'cancelled' && $c2->fresh()->payment_state === 'cancelled');
+    $listed = fn (array $params) => App\Support\FeeReportFilter::fromRequest(Illuminate\Http\Request::create('/', 'GET', $params))
+        ->query(false)->whereIn('fees.id', [$o1->id, $c1->id, $o2->id, $c2->id])->pluck('fees.id')->map(fn ($v) => (int) $v)->sort()->values()->all();
+    $shown = $listed([]);
+    check('the fees report no longer lists the cancelled copies by default (no "twice")', $shown === collect([$o1->id, $o2->id])->sort()->values()->all(), json_encode($shown));
+    check('they are still there when "Canceled" is chosen', $listed(['payment_status' => ['3']]) === collect([$c1->id, $c2->id])->sort()->values()->all());
+
     echo "\n=== CHECK: left alone ===\n";
     check('neither fee changed', (string) $o3->fresh()->status === '1' && (string) $c3->fresh()->status === '1' && (float) $c3->fresh()->paid_amount === 50000.0);
     check('LEDGER: their postings are untouched', feeEffect($o3->id) == $effBefore['o3'] && feeEffect($c3->id) == $effBefore['c3']);
