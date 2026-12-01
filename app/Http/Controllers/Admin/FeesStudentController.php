@@ -530,17 +530,45 @@ class FeesStudentController extends Controller
      */
     public function cancel(Request $request, $id)
     {
-        // Update Data
+        /*
+         * Cancelling used to set status 2 ("partially paid") and clear the pay
+         * date. An unpaid fee then stayed owed, so the cancel did nothing; a
+         * part-paid one kept its paid amount while the cleared date made the
+         * ledger reverse its cash. A cancelled fee is status 3: it bills
+         * nothing (FeeAccrual reverses its billing) and owes nothing.
+         *
+         * A fee holding money is not cancelled: its payment has to be reversed
+         * first, so the cash is taken off the books deliberately, not as a side
+         * effect.
+         */
         $fee = Fee::findOrFail($id);
-        $fee->pay_date = null;
-        $fee->payment_method = null;
-        $fee->note = $request->note;
-        $fee->status = '2';
+
+        if ((int) $fee->status === 3) {
+            Flasher::addError(__('This fee is already cancelled.'), __('msg_error'));
+
+            return redirect()->back();
+        }
+        $creditIn = (float) DB::table('credit_applications')->where('fee_id', $fee->id)->sum('amount_applied');
+        if ((float) $fee->paid_amount > 0.005 || $creditIn > 0.005) {
+            Flasher::addError(__('This fee has :amount paid on it. Reverse the payment first, then cancel the fee.', [
+                'amount' => number_format(max((float) $fee->paid_amount, $creditIn), 2),
+            ]), __('msg_error'));
+
+            return redirect()->back();
+        }
+        if ($fee->payment_plan_id) {
+            Flasher::addError(__('This fee is on a payment plan. Cancel the plan first.'), __('msg_error'));
+
+            return redirect()->back();
+        }
+
+        $fee->status = '3';
+        $note = trim((string) $request->note);
+        $fee->note = trim(($fee->note ? $fee->note . ' ' : '') . 'Cancelled by ' . trim(Auth::guard('web')->user()->first_name . ' ' . Auth::guard('web')->user()->last_name) . ' on ' . now()->format('Y-m-d') . ($note !== '' ? ': ' . $note : '.'));
         $fee->updated_by = Auth::guard('web')->user()->id;
         $fee->save();
 
-
-        Flasher::addSuccess(__('msg_updated_successfully'), __('msg_success'));
+        Flasher::addSuccess(__('Fee cancelled. It no longer counts as owed.'), __('msg_success'));
 
         return redirect()->back();
     }

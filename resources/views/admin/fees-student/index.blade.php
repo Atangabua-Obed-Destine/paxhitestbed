@@ -133,12 +133,16 @@
                                     <i class="fas fa-plus"></i>
                                 </button>
                                 @include($view.'.pay')
+                                {{-- Only a fee with nothing paid can be cancelled; one holding
+                                     money has its payment reversed first. --}}
+                                @if($row->status == 0 && (float) $row->paid_amount == 0)
                                 @can($access.'-action')
                                 <button type="button" class="btn btn-icon btn-light btn-sm" title="{{ __('status_canceled') }}" data-bs-toggle="modal" data-bs-target="#cancelModal-{{ $row->id }}">
                                     <i class="fas fa-times"></i>
                                 </button>
                                 @include($view.'.cancel')
                                 @endcan
+                                @endif
                                 @endif
 
                                 @if($row->status == 1 || $row->status == 2 || ($row->payment_plan_id && $row->paymentPlan))
