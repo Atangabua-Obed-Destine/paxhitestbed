@@ -27,6 +27,15 @@
                                 <input type="checkbox" class="form-check-input" name="published_only" value="1">
                                 {{ __('Only semesters with published marks') }}
                             </label>
+                            {{-- For students of a partner university studying on
+                                 this campus: their transcripts go to that
+                                 university, so they are printed without this
+                                 school's letterhead and watermark. The space is
+                                 kept blank for the other university's headed paper. --}}
+                            <label class="form-check-label me-3" style="font-size: 13px; cursor: pointer;">
+                                <input type="checkbox" class="form-check-input" name="no_letterhead" value="1">
+                                {{ __('Without letterhead') }}
+                            </label>
                             <button type="submit" class="btn btn-sm btn-dark bulk-print-btn">
                                 <i class="fas fa-print"></i> {{ __('btn_print') }} {{ __('field_selected') }}
                             </button>
@@ -50,18 +59,25 @@
                                       {{ __('required_field') }} {{ __('field_batch') }}
                                     </div>
                                 </div>
+                                {{-- Several faculties, then several programmes within
+                                     them. The programme list narrows to the faculties
+                                     picked; with faculties and no programme, every
+                                     programme in them is searched. --}}
                                 <div class="form-group col-md-2">
-                                    <label for="program">{{ __('field_program') }}</label>
-                                    <select class="form-control" name="program" id="program" required>
-                                        <option value="0">{{ __('all') }}</option>
-                                        @foreach( $programs as $program )
-                                        <option value="{{ $program->id }}" @if( $selected_program == $program->id) selected @endif>{{ $program->title }}</option>
+                                    <label for="faculties">{{ __('field_faculty') }}</label>
+                                    <select class="form-control select2-multiple" name="faculties[]" id="faculties" multiple>
+                                        @foreach( $faculties as $faculty )
+                                        <option value="{{ $faculty->id }}" @selected(in_array($faculty->id, $selected_faculties))>{{ $faculty->title }}</option>
                                         @endforeach
                                     </select>
-
-                                    <div class="invalid-feedback">
-                                      {{ __('required_field') }} {{ __('field_program') }}
-                                    </div>
+                                </div>
+                                <div class="form-group col-md-2">
+                                    <label for="programs">{{ __('field_program') }}</label>
+                                    <select class="form-control select2-multiple" name="programs[]" id="programs" multiple>
+                                        @foreach( $programs as $program )
+                                        <option value="{{ $program->id }}" data-faculty="{{ $program->faculty_id }}" @selected(in_array($program->id, $selected_programs))>{{ $program->title }}</option>
+                                        @endforeach
+                                    </select>
                                 </div>
                                 <div class="form-group col-md-2">
                                     <label for="session">{{ __('field_last_session') }}</label>
@@ -204,6 +220,25 @@
 
             $(".students").val(ids.join(','));
         });
+
+        // The programme list shows only the programmes of the faculties
+        // picked (all of them when none is). A programme already chosen that
+        // falls outside the new faculties is dropped from the selection.
+        var allPrograms = $("#programs option").map(function () {
+            return { id: this.value, text: $(this).text(), faculty: String($(this).data('faculty')) };
+        }).get();
+        function narrowPrograms() {
+            var faculties = ($("#faculties").val() || []).map(String);
+            var chosen = ($("#programs").val() || []).map(String);
+            var $p = $("#programs").empty();
+            allPrograms.forEach(function (p) {
+                if (faculties.length && faculties.indexOf(p.faculty) === -1) return;
+                $p.append(new Option(p.text, p.id, false, chosen.indexOf(p.id) !== -1));
+            });
+            $p.trigger('change.select2');
+        }
+        $("#faculties").on('change', narrowPrograms);
+        narrowPrograms();
 
         // Scoped to the row checkboxes: a blanket "input:checkbox" would also
         // tick anything else on the page that happens to be a checkbox.

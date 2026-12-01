@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use App\Models\Student;
 use App\Models\StudentEnroll;
 use App\Models\Program;
+use App\Models\Faculty;
 use App\Models\Session;
 use App\Models\Batch;
 use App\Models\Grade;
@@ -83,8 +84,18 @@ class MarksheetController extends Controller
         }
 
 
+        // Faculty, then programme, several of each. A school that is also a
+        // campus of another university prints that university's students
+        // together: pick its faculties, then the programmes within them.
+        // The old single ?program= still works, so saved links do not break.
+        $ids = fn ($v) => collect(is_array($v) ? $v : [$v])->map(fn ($x) => (int) $x)->filter()->unique()->values()->all();
+        $data['selected_faculties'] = $facultyIds = $ids($request->input('faculties', []));
+        $data['selected_programs'] = $programIds = $ids($request->input('programs', [])) ?: $ids($request->input('program'));
+
         $data['batchs'] = Batch::where('status', '1')
                         ->orderBy('id', 'desc')->get();
+        $data['faculties'] = Faculty::where('status', '1')
+                        ->orderBy('title', 'asc')->get();
         $data['programs'] = Program::where('status', '1')
                         ->orderBy('title', 'asc')->get();
         $data['sessions'] = Session::where('status', '1')
@@ -93,7 +104,7 @@ class MarksheetController extends Controller
 
 
         // Student Enrollment List (shows each enrollment separately for multi-enrolled students)
-        if(isset($request->batch) || isset($request->program) || isset($request->session) || !empty($request->student_id)){
+        if(isset($request->batch) || isset($request->program) || $facultyIds || $programIds || isset($request->session) || !empty($request->student_id)){
 
             $enrollments = StudentEnroll::with(['student', 'program', 'session', 'semester', 'section'])
                 ->whereIn('status', [1, 2])
@@ -106,8 +117,11 @@ class MarksheetController extends Controller
                     $query->where('batch_id', $batch);
                 });
             }
-            if(!empty($request->program) && $request->program != '0'){
-                $enrollments->where('program_id', $program);
+            if($facultyIds){
+                $enrollments->whereIn('program_id', Program::whereIn('faculty_id', $facultyIds)->pluck('id'));
+            }
+            if($programIds){
+                $enrollments->whereIn('program_id', $programIds);
             }
             if(!empty($request->session) && $request->session != '0'){
                 $enrollments->where('session_id', $session);

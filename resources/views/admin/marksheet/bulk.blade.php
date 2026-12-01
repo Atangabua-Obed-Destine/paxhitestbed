@@ -87,8 +87,12 @@
         {{-- Reloads the run with or without the semesters that have no
              published marks yet, so the choice can be made after looking. --}}
         <label class="bulk-toggle">
-            <input type="checkbox" id="published-only" @checked(request()->boolean('published_only'))>
+            <input type="checkbox" id="published-only" data-param="published_only" @checked(request()->boolean('published_only'))>
             {{ __('Only semesters with published marks') }}
+        </label>
+        <label class="bulk-toggle">
+            <input type="checkbox" data-param="no_letterhead" @checked(request()->boolean('no_letterhead'))>
+            {{ __('Without letterhead') }}
         </label>
         <button type="button" onclick="window.print();">{{ __('btn_print') }}</button>
     </span>
@@ -116,11 +120,13 @@
 <!-- Bulk Print Js -->
 <script src="{{ asset('dashboard/plugins/jquery/js/jquery.min.js') }}"></script>
 <script>
-    document.getElementById('published-only').addEventListener('change', function () {
-        var url = new URL(window.location.href);
-        if (this.checked) url.searchParams.set('published_only', '1');
-        else url.searchParams.delete('published_only');
-        window.location.href = url.toString();
+    document.querySelectorAll('.bulk-toggle input[data-param]').forEach(function (box) {
+        box.addEventListener('change', function () {
+            var url = new URL(window.location.href);
+            if (this.checked) url.searchParams.set(this.dataset.param, '1');
+            else url.searchParams.delete(this.dataset.param);
+            window.location.href = url.toString();
+        });
     });
 </script>
 

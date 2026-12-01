@@ -140,7 +140,13 @@
         // The site title from Settings, so the watermark follows the
         // institution rather than being written into the markup. Sized down for
         // longer names, which otherwise fill the page corner to corner.
-        $watermark = trim((string) institution_name());
+        // "Without letterhead": for students of a partner university studying
+        // here, whose transcripts are sent to that university. This school's
+        // name comes off the page -- letterhead and watermark -- and the
+        // letterhead's space is kept blank for the other university's headed
+        // paper. The QR verification stays, so the marks can still be checked.
+        $noLetterhead = $noLetterhead ?? request()->boolean('no_letterhead');
+        $watermark = $noLetterhead ? '' : trim((string) institution_name());
         $watermarkSize = mb_strlen($watermark) > 34 ? 34 : (mb_strlen($watermark) > 22 ? 44 : 56);
     @endphp
 
@@ -184,7 +190,15 @@
                          dompdf. With it true the letterhead's image src becomes a local
                          filesystem path (C:\xampp\...), which dompdf can read and a browser
                          cannot — so the logo silently failed to load. --}}
+                    @if($noLetterhead)
+                    {{-- Drawn but invisible: it holds exactly the letterhead's
+                         height on every sheet, and visibility:hidden does not print. --}}
+                    <div class="tp-letterhead-blank" style="visibility: hidden;" aria-hidden="true">
+                        @include('partials.letterhead', ['forPdf' => false])
+                    </div>
+                    @else
                     @include('partials.letterhead', ['forPdf' => false])
+                    @endif
                 </td>
             </tr>
         </thead>

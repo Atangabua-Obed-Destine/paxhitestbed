@@ -91,8 +91,8 @@ try {
         check("$l is the same either way", $figure($offHtml, $l) !== null && $figure($offHtml, $l) === $figure($onHtml, $l), $figure($offHtml, $l) . ' vs ' . $figure($onHtml, $l));
     $onRecord = TranscriptRecord::where('student_enroll_id', $enroll->id)->first()->only(['cumulative_gpa', 'total_credits', 'credits_earned', 'total_courses', 'standing']);
     check('the verification record is the same either way', $offRecord == $onRecord, json_encode([$offRecord, $onRecord]));
-    check('the print screen shows the switch, ticked', (bool) preg_match('#id="published-only"\s+checked#', $onHtml));
-    check('and unticked when off', str_contains($offHtml, 'id="published-only"') && !preg_match('#id="published-only"\s+checked#', $offHtml));
+    check('the print screen shows the switch, ticked', (bool) preg_match('#id="published-only"[^>]*checked#', $onHtml));
+    check('and unticked when off', str_contains($offHtml, 'id="published-only"') && !preg_match('#id="published-only"[^>]*checked#', $offHtml));
 
     echo "\n=== single print honours it too ===\n";
     $one = $get('/admin/transcript/marksheet-print/' . $enroll->student_id, ['enrollment_id' => $enroll->id, 'published_only' => '1']);
