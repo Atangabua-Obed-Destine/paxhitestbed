@@ -996,82 +996,165 @@ class FeesStudentController extends Controller
             'fee_amount' => 'required|numeric',
             'discount_amount' => 'required|numeric',
             'fine_amount' => 'required|numeric',
-            'paid_amount' => 'required|numeric',
+            'paid_amount' => 'required|numeric|gt:0',
             'payment_method' => 'required',
             'due_date' => 'required|date',
             'pay_date' => 'required|date|before_or_equal:today',
             'payment_account_id' => 'nullable|exists:payment_accounts,id',
         ]);
 
+        /*
+         * Quick Received used to create a NEW fee every time. A student whose
+         * instalment had already been assigned (as every admitted student's is)
+         * then had two: the original, still unpaid and still counted as owed,
+         * and a paid copy beside it. Recorded again later on the Pay screen,
+         * the same money was booked twice. On 18 Nov 2026 that left 63
+         * students wrong in the fees report.
+         *
+         * So: an unpaid or part-paid fee of the same type is paid, exactly as
+         * the Pay screen pays it. A fee is created only when the student has
+         * none of that type to pay. And the same amount on the same day against
+         * a fee of that type already paid is refused as a double entry.
+         */
+        $userId = Auth::guard('web')->user()->id;
+        $amount = round((float) $request->paid_amount, 2);
+        $payment = [
+            'pay_date' => $request->pay_date,
+            'payment_method' => $request->payment_method,
+            'payment_account_id' => $request->payment_account_id,
+            'note' => $request->note,
+            'user_id' => $userId,
+        ];
+        $recorder = app(FeePaymentRecorder::class);
 
-        try{
+        try {
             DB::beginTransaction();
-            // Insert Data
+
+            $existing = Fee::where('student_enroll_id', $request->student)
+                ->where('category_id', $request->category)
+                ->whereIn('status', ['0', '2'])
+                ->orderBy('due_date')->orderBy('id')
+                ->lockForUpdate()->first();
+
+            if ($existing) {
+                $owed = $recorder->outstanding($existing);
+                if ($amount > $owed + 0.005) {
+                    DB::rollBack();
+                    Flasher::addError(__('This student\'s :fee (#:id) still owes :owed, and :amount is more than that. Record it on the Pay screen, which can carry the rest to the next fee.', [
+                        'fee' => optional($existing->category)->title, 'id' => $existing->id,
+                        'owed' => number_format($owed, 2), 'amount' => number_format($amount, 2),
+                    ]), __('msg_error'));
+
+                    return redirect()->back()->withInput();
+                }
+
+                $result = $recorder->record($existing, $amount, $payment);
+                DB::commit();
+
+                Flasher::addSuccess(__('Recorded against the student\'s :fee (#:id), which is now :state. No new fee was created.', [
+                    'fee' => optional($existing->category)->title, 'id' => $existing->id,
+                    'state' => $result['status'] === '1' ? __('fully paid') : __('part paid'),
+                ]), __('msg_success'));
+
+                return redirect()->back();
+            }
+
+            $twin = Fee::where('student_enroll_id', $request->student)
+                ->where('category_id', $request->category)
+                ->where('status', '1')
+                ->whereDate('pay_date', $request->pay_date)
+                ->where('paid_amount', $amount)
+                ->first();
+            if ($twin) {
+                DB::rollBack();
+                Flasher::addError(__('Already recorded: this student\'s :fee (#:id) was paid :amount on :date. Nothing was added.', [
+                    'fee' => optional($twin->category)->title, 'id' => $twin->id,
+                    'amount' => number_format($amount, 2), 'date' => Carbon::parse($twin->pay_date)->format('d M Y'),
+                ]), __('msg_error'));
+
+                return redirect()->back()->withInput();
+            }
+
+            // No fee of this type to pay: create it with the amounts entered,
+            // then record the payment with its receipt like any other.
             $fee = new Fee;
             $fee->student_enroll_id = $request->student;
             $fee->category_id = $request->category;
             $fee->fee_amount = $request->fee_amount;
             $fee->discount_amount = $request->discount_amount;
             $fee->fine_amount = $request->fine_amount;
-            $fee->paid_amount = $request->paid_amount;
+            $fee->paid_amount = $amount;
             $fee->assign_date = Carbon::today();
             $fee->due_date = $request->due_date;
             $fee->pay_date = $request->pay_date;
             $fee->payment_method = \App\Support\FeesPaymentMethod::normalize($request->payment_method);
             $fee->payment_account_id = $request->payment_account_id;
             $fee->note = $request->note;
-            $fee->status = '1';
-            $fee->updated_by = Auth::guard('web')->user()->id;
+            $net = ((float) $request->fee_amount - (float) $request->discount_amount) + (float) $request->fine_amount;
+            $fee->status = $amount + 0.005 >= $net ? '1' : '2';
+            $fee->created_by = $userId;
+            $fee->updated_by = $userId;
             $fee->save();
 
-
-            // Transaction (Student Ledger)
+            // Student ledger
             $transaction = new Transaction;
             $transaction->transaction_id = Str::random(16);
-            $transaction->amount = $request->paid_amount;
+            $transaction->amount = $amount;
             $transaction->type = '1';
-            $transaction->created_by = Auth::guard('web')->user()->id;
+            $transaction->created_by = $userId;
             $fee->studentEnroll->student->transactions()->save($transaction);
 
-            // Create Payment Account Transaction if account is selected
+            // A receipt, so the payment is evidenced like every other.
+            PaymentReceipt::create([
+                'fee_id' => $fee->id,
+                'student_id' => $fee->studentEnroll->student_id,
+                'payment_reference' => 'QUICK-' . date('Ymd') . '-' . $fee->id . '-' . Str::random(4),
+                'payment_date' => $request->pay_date,
+                'amount' => $amount,
+                'payment_method' => $fee->payment_method,
+                'verification_status' => 'approved',
+                'verified_by' => $userId,
+                'verified_at' => now(),
+                'payment_account_id' => $request->payment_account_id,
+                'student_note' => 'Quick Received by admin',
+                'verification_note' => 'Admin quick received',
+            ]);
+
             if ($request->payment_account_id) {
                 $payment_account = PaymentAccount::findOrFail($request->payment_account_id);
-                
-                // Calculate new balance
-                $new_balance = $payment_account->current_balance + $request->paid_amount;
-                
-                // Create transaction record
+                $new_balance = $payment_account->current_balance + $amount;
+
                 $account_transaction = new PaymentAccountTransaction;
                 $account_transaction->payment_account_id = $request->payment_account_id;
                 $account_transaction->transaction_type = 'credit'; // Money coming IN
-                $account_transaction->amount = $request->paid_amount;
+                $account_transaction->amount = $amount;
                 $account_transaction->transaction_date = $request->pay_date;
                 $account_transaction->title = 'Fee Payment - Quick Received';
                 $account_transaction->description = 'Quick fee payment';
-                $account_transaction->payment_method = $request->payment_method;
+                $account_transaction->payment_method = $fee->payment_method;
                 $account_transaction->reference_type = 'fees';
                 $account_transaction->reference_id = $fee->id;
                 $account_transaction->balance_after = $new_balance;
-                $account_transaction->created_by = Auth::guard('web')->user()->id;
+                $account_transaction->created_by = $userId;
                 $account_transaction->save();
-                
-                // Update account balance
+
                 $payment_account->current_balance = $new_balance;
                 $payment_account->save();
             }
 
             DB::commit();
 
-
             Flasher::addSuccess(__('msg_created_successfully'), __('msg_success'));
 
             return redirect()->back();
         }
         catch(\Exception $e){
+            DB::rollBack();
+            \Illuminate\Support\Facades\Log::error('Quick received failed', ['error' => $e->getMessage()]);
 
             Flasher::addError(__('msg_created_error'), __('msg_error'));
 
-            return redirect()->back();
+            return redirect()->back()->withInput();
         }
     }
 
