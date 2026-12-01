@@ -1224,170 +1224,21 @@ class SemesterProgressionService
      */
     protected function autoAssignProgramSemesterFees(StudentEnroll $enrollment): void
     {
+        // The year's fees, raised once per academic year, Year 1's setup used for
+        // a later year that has none of its own. See App\Services\AnnualFeeAssignment:
+        // this used to raise only the exact semester's own setup (so Year 2 raised
+        // nothing) and to miss a Second Instalment already raised at admission.
         try {
-            // Only for regular semesters
-            if ($enrollment->semester && $enrollment->semester->is_resit) {
-                Log::info("Skipping auto-fee assignment for resit semester", [
-                    'enrollment_id' => $enrollment->id,
-                    'semester_id' => $enrollment->semester_id,
-                ]);
-                return;
-            }
+            $result = app(\App\Services\AnnualFeeAssignment::class)->assign($enrollment);
 
-            $semester = $enrollment->semester;
-            if (!$semester) {
-                Log::warning("Semester not found", [
-                    'enrollment_id' => $enrollment->id,
-                    'semester_id' => $enrollment->semester_id,
-                ]);
-                return;
-            }
-
-            // Get the academic year from current semester
-            $academicYear = $semester->year;
-
-            Log::info("Starting per-semester fee assignment during progression", [
+            Log::info('Fees raised on progression', [
                 'enrollment_id' => $enrollment->id,
-                'semester_id' => $semester->id,
-                'semester_title' => $semester->title,
-                'academic_year' => $academicYear,
+                'semester_id' => $enrollment->semester_id,
+                'created' => collect($result['created'])->map(fn ($f) => ['fee_id' => $f->id, 'category_id' => $f->category_id, 'amount' => $f->fee_amount])->all(),
+                'already_raised_this_year' => $result['skipped'],
             ]);
-
-            // Only assign fees configured for the specific semester the student
-            // is progressing into (per program-semester-fee configuration).
-            // Year-wide assignment is handled at initial enrollment, not on progression.
-            $yearSemesters = collect([$semester]);
-
-            $feesCreated = 0;
-            $feesSkipped = 0;
-            $semestersProcessed = [];
-
-            // Get all student's enrollments for this program to check existing fees
-            $studentEnrollments = \App\Models\StudentEnroll::where('student_id', $enrollment->student_id)
-                ->where('program_id', $enrollment->program_id)
-                ->pluck('id')
-                ->toArray();
-
-            // Process fees for each semester of the year
-            foreach ($yearSemesters as $yearSemester) {
-                // Get configured fees for this semester
-                $configuredFees = ProgramSemesterFee::where('program_id', $enrollment->program_id)
-                    ->where('semester_id', $yearSemester->id)
-                    ->where('status', 1)
-                    ->with('feesCategory')
-                    ->get();
-
-                if ($configuredFees->isEmpty()) {
-                    Log::info("No fees configured for semester", [
-                        'semester_id' => $yearSemester->id,
-                        'semester_title' => $yearSemester->title,
-                    ]);
-                    continue;
-                }
-
-                $semesterFeesCreated = 0;
-
-                foreach ($configuredFees as $feeConfig) {
-                    // Check if this fee category was already assigned for THIS specific
-                    // semester (across any of the student's enrollments for this program).
-                    // Per-semester check matches the program-semester-fee configuration.
-                    $existingFee = Fee::whereIn('student_enroll_id', $studentEnrollments)
-                        ->where('category_id', $feeConfig->fees_category_id)
-                        ->whereHas('studentEnroll', function($query) use ($yearSemester) {
-                            $query->where('semester_id', $yearSemester->id);
-                        })
-                        ->first();
-
-                    if ($existingFee) {
-                        Log::info("Fee already exists for this semester - skipping", [
-                            'student_id' => $enrollment->student_id,
-                            'category_id' => $feeConfig->fees_category_id,
-                            'category_title' => $feeConfig->feesCategory->title ?? 'Unknown',
-                            'semester_id' => $yearSemester->id,
-                            'existing_enrollment_id' => $existingFee->student_enroll_id,
-                        ]);
-                        $feesSkipped++;
-                        continue;
-                    }
-
-                    // Calculate due date based on configured due_month/due_day or default based on semester type
-                    if ($feeConfig->due_month && $feeConfig->due_day) {
-                        $year = $semester->year ?? date('Y');
-                        $dueDate = \Carbon\Carbon::createFromDate($year, $feeConfig->due_month, $feeConfig->due_day)->format('Y-m-d');
-                    } else {
-                        $daysToAdd = ($yearSemester->semester_type == 1) ? 30 : 60;
-                        $dueDate = Carbon::now()->addDays($daysToAdd)->format('Y-m-d');
-                    }
-
-                    // Calculate fine amount if configured
-                    $fineAmount = 0;
-                    if ($feeConfig->fine_amount && $feeConfig->fine_type) {
-                        if ($feeConfig->fine_type == 'fixed') {
-                            $fineAmount = $feeConfig->fine_amount;
-                        } else if ($feeConfig->fine_type == 'percentage') {
-                            $fineAmount = ($feeConfig->amount * $feeConfig->fine_amount) / 100;
-                        }
-                    }
-
-                    // Create Fee record
-                    $fee = Fee::create([
-                        'student_enroll_id' => $enrollment->id,
-                        'category_id' => $feeConfig->fees_category_id,
-                        'fee_amount' => $feeConfig->amount,
-                        'fine_amount' => $fineAmount,
-                        'assign_date' => Carbon::now()->format('Y-m-d'),
-                        'due_date' => $dueDate,
-                        'note' => "Auto-assigned for {$yearSemester->title} (Year {$academicYear})",
-                        'status' => 0, // Unpaid
-                    ]);
-                    
-                    // Auto-apply student credits if eligible
-                    try {
-                        $creditService = new \App\Services\StudentCreditService();
-                        $creditResult = $creditService->autoApplyCreditsToNewFee($fee);
-                        if ($creditResult['total_applied'] > 0) {
-                            Log::info("Credits auto-applied to fee during progression", [
-                                'fee_id' => $fee->id,
-                                'amount_applied' => $creditResult['total_applied'],
-                            ]);
-                        }
-                    } catch (\Exception $creditException) {
-                        Log::warning("Failed to auto-apply credits: " . $creditException->getMessage());
-                    }
-                    
-                    $feesCreated++;
-                    $semesterFeesCreated++;
-                    
-                    Log::info("Fee created for year semester during progression", [
-                        'enrollment_id' => $enrollment->id,
-                        'semester' => $yearSemester->title,
-                        'category' => $feeConfig->feesCategory->title ?? 'Unknown',
-                        'amount' => $feeConfig->amount,
-                        'due_date' => $dueDate,
-                    ]);
-                }
-
-                if ($semesterFeesCreated > 0 || $configuredFees->isNotEmpty()) {
-                    $semestersProcessed[] = [
-                        'semester' => $yearSemester->title,
-                        'fees_created' => $semesterFeesCreated,
-                        'fees_configured' => $configuredFees->count(),
-                    ];
-                }
-            }
-
-            if ($feesCreated > 0 || $feesSkipped > 0) {
-                Log::info("Year-based fee assignment completed during progression", [
-                    'enrollment_id' => $enrollment->id,
-                    'academic_year' => $academicYear,
-                    'fees_created' => $feesCreated,
-                    'fees_skipped' => $feesSkipped,
-                    'semesters_processed' => $semestersProcessed,
-                ]);
-            }
-
-        } catch (\Exception $e) {
-            Log::error("Failed to auto-assign year fees during progression: " . $e->getMessage(), [
+        } catch (\Throwable $e) {
+            Log::error('Failed to raise fees on progression: ' . $e->getMessage(), [
                 'enrollment_id' => $enrollment->id,
                 'exception' => $e->getTraceAsString(),
             ]);

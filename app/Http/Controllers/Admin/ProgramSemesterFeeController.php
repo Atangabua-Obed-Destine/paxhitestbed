@@ -97,6 +97,21 @@ class ProgramSemesterFeeController extends Controller
             ->orderBy('fees_category_id')
             ->get();
 
+        // Students of the current academic year whose instalments were never
+        // raised. Progression now raises them (with Year 1's setup for a year
+        // that has none), so this should stay empty; it is here so a gap shows
+        // up where fees are configured instead of passing silently, as Year 2
+        // of 2026/2027 did.
+        try {
+            $catchUp = app(\App\Services\AcademicYearFeeCatchUp::class);
+            $data['unraised'] = $catchUp->toRaise()
+                ->groupBy(fn ($r) => optional($r['enrollment']->program)->title . ' | ' . optional($r['enrollment']->semester)->title)
+                ->map->count();
+            $data['unraisedSession'] = optional($catchUp->currentSession())->title;
+        } catch (\Throwable $e) {
+            $data['unraised'] = collect();
+        }
+
         return view($this->view.'.index', $data);
     }
 

@@ -7,6 +7,19 @@
     <div class="page-wrapper">
         <!-- [ Main Content ] start -->
         <div class="row">
+            @if(isset($unraised) && $unraised->isNotEmpty())
+            <div class="col-sm-12">
+                <div class="alert alert-danger" role="alert">
+                    <strong>{{ trans_choice(':count student of :year has fees that were never raised.|:count students of :year have fees that were never raised.', $unraised->sum(), ['count' => $unraised->sum(), 'year' => $unraisedSession]) }}</strong>
+                    {{ __('They appear to owe nothing for the year. Ask the system administrator to run the year catch-up (php artisan fees:year-catch-up), which previews before it changes anything.') }}
+                    <ul class="mb-0 mt-2">
+                        @foreach($unraised as $where => $count)
+                        <li>{{ $where }}: {{ $count }}</li>
+                        @endforeach
+                    </ul>
+                </div>
+            </div>
+            @endif
             <div class="col-sm-12">
                 <div class="card">
                     <div class="card-header">

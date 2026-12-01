@@ -218,15 +218,16 @@ echo PHP_EOL . "=== 6. what must not have changed ===" . PHP_EOL;
 
 /*
  * The column chooser addresses columns by index. Move one and it hides the
- * wrong column, silently — which is why the sixteen stayed in their order.
+ * wrong column, silently — which is why they keep their order (Academic year went in at 5 and the rest moved up one).
  */
 $chooser = file_get_contents($base . '/resources/views/admin/fees-student/partials/column_chooser.blade.php');
 
 preg_match_all('~id="col-([a-z]+)" data-column="(\d+)"~', $chooser, $cols, PREG_SET_ORDER);
 
-$expected = ['receipt' => 2, 'matricule' => 3, 'feetype' => 4, 'fee' => 5, 'discount' => 6,
-             'fine' => 7, 'net' => 8, 'paid' => 9, 'balance' => 10, 'paydate' => 11,
-             'status' => 12, 'method' => 13, 'note' => 14];
+// Academic year was added at 5 (Dec 2026); everything after it moved up one.
+$expected = ['receipt' => 2, 'matricule' => 3, 'feetype' => 4, 'year' => 5, 'fee' => 6, 'discount' => 7,
+             'fine' => 8, 'net' => 9, 'paid' => 10, 'balance' => 11, 'paydate' => 12,
+             'status' => 13, 'method' => 14, 'note' => 15];
 
 $found = [];
 foreach ($cols as $c) { $found[$c[1]] = (int) $c[2]; }
@@ -240,13 +241,13 @@ $tableAt = strpos($reportHtml, 'id="export-table"');
 $head = substr($reportHtml, $tableAt, 6000);
 preg_match('~<thead>.*?</thead>~s', $head, $thead);
 
-check('the report still has sixteen columns', 16, preg_match_all('~<th[\s>]~', $thead[0] ?? ''));
+check('the report has seventeen columns (Academic year added)', 17, preg_match_all('~<th[\s>]~', $thead[0] ?? ''));
 
 $bodyAt = strpos($reportHtml, '<tbody>', $tableAt);
 $firstRow = substr($reportHtml, $bodyAt, 40000);
 $rowEnd = strpos($firstRow, '</tr>');
 
-check('and its rows have sixteen cells', 16,
+check('and its rows have seventeen cells', 17,
     preg_match_all('~<td[\s>]~', $rowEnd === false ? $firstRow : substr($firstRow, 0, $rowEnd)));
 
 // Print Selected posts whatever the checkboxes collect.

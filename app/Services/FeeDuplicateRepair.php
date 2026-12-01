@@ -143,39 +143,14 @@ class FeeDuplicateRepair
         $when = substr((string) $copy->created_at, 0, 10);
 
         if ($row['action'] === self::MOVE) {
-            $net = ((float) $orig->fee_amount - (float) $orig->discount_amount) + (float) $orig->fine_amount;
-            $orig->paid_amount = $paid;
-            $orig->pay_date = $copy->pay_date;
-            $orig->payment_method = $copy->payment_method;
-            $orig->payment_account_id = $copy->payment_account_id;
-            $orig->status = $paid + 0.005 >= $net ? '1' : '2';
-            $orig->note = trim(($orig->note ? $orig->note . ' ' : '') . "Payment of " . number_format($paid) . " moved here from duplicate fee #{$copy->id} (Quick Received {$when}).");
-            $orig->updated_by = $by;
-            $orig->save();
+            $this->movePayment(
+                $orig, $copy, $by,
+                "Payment of " . number_format($paid) . " moved here from duplicate fee #{$copy->id} (Quick Received {$when}).",
+                "Cancelled: duplicate of #{$orig->id} created by Quick Received on {$when}. Its payment of " . number_format($paid) . " was moved to #{$orig->id}.",
+                "Moved from duplicate fee #{$copy->id} during the Quick Received repair"
+            );
 
-            // The payment's evidence follows it: the copy's receipts if it had
-            // any, otherwise a receipt for what was moved.
-            $moved = PaymentReceipt::where('fee_id', $copy->id)->update(['fee_id' => $orig->id]);
-            if (!$moved) {
-                PaymentReceipt::create([
-                    'fee_id' => $orig->id,
-                    'student_id' => $orig->studentEnroll->student_id,
-                    'payment_reference' => 'MERGE-' . $copy->id . '-' . $orig->id . '-' . Str::random(4),
-                    'payment_date' => $copy->pay_date,
-                    'amount' => $paid,
-                    'payment_method' => $copy->payment_method,
-                    'verification_status' => 'approved',
-                    'verified_by' => $by,
-                    'verified_at' => now(),
-                    'payment_account_id' => $copy->payment_account_id,
-                    'student_note' => 'Recorded by Quick Received on ' . $when,
-                    'verification_note' => "Moved from duplicate fee #{$copy->id} during the Quick Received repair",
-                ]);
-            }
-            DB::table('payment_account_transactions')->where('reference_type', 'fees')->where('reference_id', $copy->id)
-                ->update(['reference_id' => $orig->id, 'updated_at' => now()]);
-
-            $copyNote = "Cancelled: duplicate of #{$orig->id} created by Quick Received on {$when}. Its payment of " . number_format($paid) . " was moved to #{$orig->id}.";
+            return;
         } else {
             // The same money was booked twice: take the second booking off the
             // student's ledger. The original keeps its payment and receipts.
@@ -191,13 +166,63 @@ class FeeDuplicateRepair
             $copyNote = "Cancelled: the same payment of " . number_format($paid) . " on " . substr((string) $copy->pay_date, 0, 10) . " is recorded on #{$orig->id}. Entered twice (Quick Received {$when}).";
         }
 
-        $copy->paid_amount = 0;
-        $copy->pay_date = null;
-        $copy->payment_method = null;
-        $copy->payment_account_id = null;
-        $copy->status = '3';
-        $copy->note = $copyNote;
-        $copy->updated_by = $by;
-        $copy->save();
+        $this->cancel($copy, $copyNote, $by);
+    }
+
+    /**
+     * Move the whole payment held by $from onto $to (which holds none), then
+     * cancel $from. Through the Fee model, so the observers post $to's cash and
+     * reverse $from's billing and cash; the receipt and any payment-account
+     * entry follow the money. Must be called inside a transaction.
+     */
+    public function movePayment(Fee $to, Fee $from, int $by, string $toNote, string $fromNote, string $receiptNote): void
+    {
+        $paid = round((float) $from->paid_amount, 2);
+        $net = ((float) $to->fee_amount - (float) $to->discount_amount) + (float) $to->fine_amount;
+
+        $to->paid_amount = round((float) $to->paid_amount + $paid, 2);
+        $to->pay_date = $from->pay_date;
+        $to->payment_method = $from->payment_method;
+        $to->payment_account_id = $from->payment_account_id;
+        $to->status = (float) $to->paid_amount + 0.005 >= $net ? '1' : '2';
+        $to->note = trim(($to->note ? $to->note . ' ' : '') . $toNote);
+        $to->updated_by = $by;
+        $to->save();
+
+        // The payment's evidence follows it: $from's receipts if it had any,
+        // otherwise a receipt for what was moved.
+        $moved = PaymentReceipt::where('fee_id', $from->id)->update(['fee_id' => $to->id]);
+        if (!$moved) {
+            PaymentReceipt::create([
+                'fee_id' => $to->id,
+                'student_id' => $to->studentEnroll->student_id,
+                'payment_reference' => 'MOVE-' . $from->id . '-' . $to->id . '-' . Str::random(4),
+                'payment_date' => $from->pay_date,
+                'amount' => $paid,
+                'payment_method' => $from->payment_method,
+                'verification_status' => 'approved',
+                'verified_by' => $by,
+                'verified_at' => now(),
+                'payment_account_id' => $from->payment_account_id,
+                'student_note' => 'Recorded on fee #' . $from->id . ' on ' . substr((string) $from->created_at, 0, 10),
+                'verification_note' => $receiptNote,
+            ]);
+        }
+        DB::table('payment_account_transactions')->where('reference_type', 'fees')->where('reference_id', $from->id)
+            ->update(['reference_id' => $to->id, 'updated_at' => now()]);
+
+        $this->cancel($from, $fromNote, $by);
+    }
+
+    protected function cancel(Fee $fee, string $note, int $by): void
+    {
+        $fee->paid_amount = 0;
+        $fee->pay_date = null;
+        $fee->payment_method = null;
+        $fee->payment_account_id = null;
+        $fee->status = '3';
+        $fee->note = $note;
+        $fee->updated_by = $by;
+        $fee->save();
     }
 }

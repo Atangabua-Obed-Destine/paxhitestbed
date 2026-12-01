@@ -386,6 +386,7 @@
             <th>{{ __('Student') }}</th>
             <th>{{ __('Programme') }}</th>
             <th>{{ __('field_fees_type') }}</th>
+            <th>{{ __('Academic year') }}</th>
             <th class="num">{{ __('field_net_amount') }}</th>
             <th class="num">{{ __('field_paid') }}</th>
             <th class="num">{{ __('field_remaining_balance') }}</th>
@@ -406,6 +407,7 @@
                 {{ $line['category'] }}
                 @if($line['resit'])<div class="muted">{{ $line['resit'] }}</div>@endif
             </td>
+            <td>{{ $line['session'] }}<div class="muted">{{ $line['semester'] }}</div></td>
             <td class="num">{{ $money($line['due']) }}</td>
             <td class="num">
                 {{ $money($line['paid']) }}
@@ -423,7 +425,7 @@
     </tbody>
     <tfoot>
         <tr>
-            <td colspan="6">{{ __('Total') }}</td>
+            <td colspan="7">{{ __('Total') }}</td>
             <td class="num">{{ $money($t['billed']) }}</td>
             <td class="num">{{ $money($t['collected']) }}</td>
             <td class="num">{{ $money($t['outstanding']) }}</td>

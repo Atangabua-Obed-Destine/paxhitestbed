@@ -1,7 +1,7 @@
 {{-- The column chooser, lifted out of the view unchanged.
 
      Every checkbox addresses a column by INDEX (data-column="5" and so on),
-     which is why the table's sixteen columns keep their existing order. Move
+     which is why the table's seventeen columns keep their order (Academic year was added at 5, and everything after it moved up one). Move
      one and this hides the wrong column, silently.
 --}}
 
@@ -26,43 +26,47 @@
                                     <label class="form-check-label" for="col-feetype">{{ __('field_fees_type') }}</label>
                                 </div>
                                 <div class="form-check mb-2">
-                                    <input class="form-check-input column-toggle" type="checkbox" id="col-fee" data-column="5" checked>
+                                    <input class="form-check-input column-toggle" type="checkbox" id="col-year" data-column="5" checked>
+                                    <label class="form-check-label" for="col-year">{{ __('Academic year') }}</label>
+                                </div>
+                                <div class="form-check mb-2">
+                                    <input class="form-check-input column-toggle" type="checkbox" id="col-fee" data-column="6" checked>
                                     <label class="form-check-label" for="col-fee">{{ __('field_fee') }}</label>
                                 </div>
                                 <div class="form-check mb-2">
-                                    <input class="form-check-input column-toggle" type="checkbox" id="col-discount" data-column="6" checked>
+                                    <input class="form-check-input column-toggle" type="checkbox" id="col-discount" data-column="7" checked>
                                     <label class="form-check-label" for="col-discount">{{ __('field_discount') }}</label>
                                 </div>
                                 <div class="form-check mb-2">
-                                    <input class="form-check-input column-toggle" type="checkbox" id="col-fine" data-column="7" checked>
+                                    <input class="form-check-input column-toggle" type="checkbox" id="col-fine" data-column="8" checked>
                                     <label class="form-check-label" for="col-fine">{{ __('field_fine_amount') }}</label>
                                 </div>
                                 <div class="form-check mb-2">
-                                    <input class="form-check-input column-toggle" type="checkbox" id="col-net" data-column="8" checked>
+                                    <input class="form-check-input column-toggle" type="checkbox" id="col-net" data-column="9" checked>
                                     <label class="form-check-label" for="col-net">{{ __('field_net_amount') }}</label>
                                 </div>
                                 <div class="form-check mb-2">
-                                    <input class="form-check-input column-toggle" type="checkbox" id="col-paid" data-column="9" checked>
+                                    <input class="form-check-input column-toggle" type="checkbox" id="col-paid" data-column="10" checked>
                                     <label class="form-check-label" for="col-paid">{{ __('field_paid') }}</label>
                                 </div>
                                 <div class="form-check mb-2">
-                                    <input class="form-check-input column-toggle" type="checkbox" id="col-balance" data-column="10" checked>
+                                    <input class="form-check-input column-toggle" type="checkbox" id="col-balance" data-column="11" checked>
                                     <label class="form-check-label" for="col-balance">{{ __('field_remaining_balance') }}</label>
                                 </div>
                                 <div class="form-check mb-2">
-                                    <input class="form-check-input column-toggle" type="checkbox" id="col-paydate" data-column="11" checked>
+                                    <input class="form-check-input column-toggle" type="checkbox" id="col-paydate" data-column="12" checked>
                                     <label class="form-check-label" for="col-paydate">{{ __('field_pay_date') }}</label>
                                 </div>
                                 <div class="form-check mb-2">
-                                    <input class="form-check-input column-toggle" type="checkbox" id="col-status" data-column="12" checked>
+                                    <input class="form-check-input column-toggle" type="checkbox" id="col-status" data-column="13" checked>
                                     <label class="form-check-label" for="col-status">{{ __('field_status') }}</label>
                                 </div>
                                 <div class="form-check mb-2">
-                                    <input class="form-check-input column-toggle" type="checkbox" id="col-method" data-column="13" checked>
+                                    <input class="form-check-input column-toggle" type="checkbox" id="col-method" data-column="14" checked>
                                     <label class="form-check-label" for="col-method">{{ __('field_payment_method') }}</label>
                                 </div>
                                 <div class="form-check mb-2">
-                                    <input class="form-check-input column-toggle" type="checkbox" id="col-note" data-column="14" checked>
+                                    <input class="form-check-input column-toggle" type="checkbox" id="col-note" data-column="15" checked>
                                     <label class="form-check-label" for="col-note">{{ __('field_note') }}</label>
                                 </div>
                                 <div class="dropdown-divider"></div>

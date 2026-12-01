@@ -11,7 +11,7 @@
      Three things are preserved exactly, because changing any of them breaks
      behaviour rather than appearance:
 
-       * the sixteen columns in their existing ORDER. The column chooser
+       * the seventeen columns in their existing ORDER. The column chooser
          addresses them by index, so moving one hides the wrong column.
        * the bulk-select checkbox and the `.fees` hidden input, which is what
          Print Selected posts.
@@ -29,7 +29,7 @@
 
     /*
      * WITH thousands separators. The cells used number_format(..., '.', '') —
-     * an empty separator — so every figure on a sixteen-column money report
+     * an empty separator — so every figure on a seventeen-column money report
      * read as an unbroken run of digits.
      */
     $money = fn ($value) => number_format((float) $value, $decimals);
@@ -70,7 +70,7 @@
                     <small>{{ __('fees_no_match_hint') }}</small>
                 </div>
             @else
-            {{-- Its own scroll container: sixteen columns do not fit a laptop,
+            {{-- Its own scroll container: seventeen columns do not fit a laptop,
                  and without this the whole page goes sideways with them. --}}
             <div class="fees-scroll">
                 <table id="export-table" class="display table nowrap fees-table" style="width:100%">
@@ -86,6 +86,7 @@
                             <th>{{ __('field_receipt') }}</th>
                             <th>{{ __('field_matricule') }}</th>
                             <th>{{ __('field_fees_type') }}</th>
+                            <th>{{ __('Academic year') }}</th>
                             <th class="n">{{ __('field_fee') }}</th>
                             <th class="n">{{ __('field_discount') }}</th>
                             <th class="n">{{ __('field_fine_amount') }}</th>
@@ -126,6 +127,12 @@
                                 @endisset
                             </td>
                             <td><span class="fees-tag fees-tag-flow">{{ $row->category->title ?? '—' }}</span></td>
+                            {{-- Which academic year the fee belongs to: the enrolment it sits on.
+                                 Without it a Year 2 instalment and last year's read the same. --}}
+                            <td class="fees-year">
+                                {{ optional(optional($row->studentEnroll)->session)->title ?? '—' }}
+                                <div class="fees-meta">{{ optional(optional($row->studentEnroll)->semester)->title }}</div>
+                            </td>
                             <td class="n fees-num">{{ $money($row->fee_amount) }}</td>
                             <td class="n fees-num">{{ $money($row->discount_amount) }}</td>
                             <td class="n fees-num">{{ $money($row->fine_amount) }}</td>
@@ -280,8 +287,8 @@
             $('#hideOptionalColumns').on('click', function(e) {
                 e.preventDefault();
                 e.stopPropagation();
-                // Show only: checkbox, #, matricule, fee type, net amount, paid, balance, status, action
-                var minimalColumns = [0, 1, 3, 4, 8, 9, 10, 12, 15]; // Column indices to show
+                // Show only: checkbox, #, matricule, fee type, academic year, net amount, paid, balance, status, action
+                var minimalColumns = [0, 1, 3, 4, 5, 9, 10, 11, 13, 16]; // Column indices to show (5 = academic year)
                 
                 for (var i = 0; i < table.columns().nodes().length; i++) {
                     table.column(i).visible(minimalColumns.includes(i));
@@ -302,12 +309,12 @@
                 $('.column-toggle').each(function() {
                     prefs[$(this).data('column')] = $(this).is(':checked');
                 });
-                localStorage.setItem('feesReportColumnPrefs', JSON.stringify(prefs));
+                localStorage.setItem('feesReportColumnPrefs.v2', JSON.stringify(prefs));
             }
             
             // Load column preferences from localStorage
             function loadColumnPreferences() {
-                var prefs = localStorage.getItem('feesReportColumnPrefs');
+                var prefs = localStorage.getItem('feesReportColumnPrefs.v2');
                 if (prefs) {
                     prefs = JSON.parse(prefs);
                     $('.column-toggle').each(function() {

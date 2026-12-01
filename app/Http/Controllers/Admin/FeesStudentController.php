@@ -1075,6 +1075,21 @@ class FeesStudentController extends Controller
                 return redirect()->back()->withInput();
             }
 
+            // A new fee on an enrolment of a past academic year files this year's
+            // money under last year: how six 2026/2027 payments ended up on
+            // 2025/2026 enrolments before their students had progressed. (Paying
+            // an unpaid fee of an earlier year, above, is still allowed.)
+            $enrolment = StudentEnroll::with('session')->find($request->student);
+            $current = Session::where('current', 1)->where('status', 1)->first();
+            if ($enrolment && $current && (int) $enrolment->session_id !== (int) $current->id) {
+                DB::rollBack();
+                Flasher::addError(__('This enrolment is for :then, but the current academic year is :now, so a new fee would be filed under :then. If the student has moved up, progress them first, then record the payment against this year\'s fees.', [
+                    'then' => optional($enrolment->session)->title, 'now' => $current->title,
+                ]), __('msg_error'));
+
+                return redirect()->back()->withInput();
+            }
+
             // No fee of this type to pay: create it with the amounts entered,
             // then record the payment with its receipt like any other.
             $fee = new Fee;
