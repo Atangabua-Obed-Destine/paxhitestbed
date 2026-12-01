@@ -20,6 +20,13 @@
                         <form class="needs-validation d-inline float-end" novalidate method="get"
                               action="{{ route($route.'.bulk') }}" target="_blank">
                             <input type="hidden" name="students" class="students" value="">
+                            {{-- Leaves off a semester still being taught: one with
+                                 no published marks yet. Can also be switched on
+                                 the print screen itself. --}}
+                            <label class="form-check-label me-3" style="font-size: 13px; cursor: pointer;">
+                                <input type="checkbox" class="form-check-input" name="published_only" value="1">
+                                {{ __('Only semesters with published marks') }}
+                            </label>
                             <button type="submit" class="btn btn-sm btn-dark bulk-print-btn">
                                 <i class="fas fa-print"></i> {{ __('btn_print') }} {{ __('field_selected') }}
                             </button>

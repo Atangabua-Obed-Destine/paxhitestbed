@@ -86,6 +86,25 @@
     // Semester items, in the order a transcript prints them rather than the
     // order the enrolments were raised: a resit sits directly behind the
     // semester it shadows.
+    // "Only semesters with published marks": a transcript printed mid-year
+    // leaves off the semester still being taught, instead of listing its
+    // courses with a dash in every column. Off unless asked for (?published_only=1).
+    // The GPA, credits and the verification snapshot are unchanged by it: they
+    // only ever count published marks, so the semester left off adds nothing.
+    $publishedOnly = $publishedOnly ?? request()->boolean('published_only');
+    $publishedKeys = [];
+    foreach ($transcriptEnrolls as $enroll) {
+        if (!isset($enroll->session) || !isset($enroll->semester)) continue;
+        foreach ($enroll->subjectMarks ?? [] as $mark) {
+            if ($resitOverride->isHidden($enroll->id, $mark->subject_id)) continue;
+            $mark = $resitOverride->replacementFor($enroll->id, $mark->subject_id) ?? $mark;
+            if ($mark->is_visible_to_student) {
+                $publishedKeys[$enroll->session->title . '|' . $enroll->semester->title] = true;
+                break;
+            }
+        }
+    }
+
     $semester_items = [];
     $semester_keys = [];
     foreach (app(\App\Services\Academic\TranscriptSemesterOrder::class)->sort($row->studentEnrolls) as $enroll) {
@@ -98,11 +117,21 @@
             }
 
             $key = $enroll->session->title . '|' . $enroll->semester->title;
+            if ($publishedOnly && !isset($publishedKeys[$key])) {
+                continue;
+            }
             if (!in_array($key, $semester_keys)) {
                 $semester_items[] = [$enroll->session->title, $enroll->semester->title, $enroll->section->title];
                 $semester_keys[] = $key;
             }
         }
+    }
+
+    // The Academic Year line covers only the years the transcript shows.
+    if ($publishedOnly && $semester_items) {
+        $shownYears = collect($semester_items)->pluck(0)->sort()->values();
+        $starting_year = $shownYears->first();
+        $ending_year = $shownYears->last();
     }
 @endphp
 

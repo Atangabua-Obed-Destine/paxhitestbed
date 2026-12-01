@@ -53,6 +53,9 @@
         font-weight: 700;
         cursor: pointer;
       }
+      .bulk-actions { display: flex; align-items: center; gap: 16px; }
+      .bulk-toggle { display: flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
+      .bulk-toggle input { width: 15px; height: 15px; cursor: pointer; }
       .bulk-missing {
         max-width: 210mm;
         margin: 16px auto 0;
@@ -80,7 +83,15 @@
             &middot; {{ count($skipped) }} {{ __('could not be included') }}
         @endif
     </span>
-    <button type="button" onclick="window.print();">{{ __('btn_print') }}</button>
+    <span class="bulk-actions">
+        {{-- Reloads the run with or without the semesters that have no
+             published marks yet, so the choice can be made after looking. --}}
+        <label class="bulk-toggle">
+            <input type="checkbox" id="published-only" @checked(request()->boolean('published_only'))>
+            {{ __('Only semesters with published marks') }}
+        </label>
+        <button type="button" onclick="window.print();">{{ __('btn_print') }}</button>
+    </span>
 </div>
 
 @if(!empty($skipped))
@@ -104,6 +115,14 @@
 
 <!-- Bulk Print Js -->
 <script src="{{ asset('dashboard/plugins/jquery/js/jquery.min.js') }}"></script>
+<script>
+    document.getElementById('published-only').addEventListener('change', function () {
+        var url = new URL(window.location.href);
+        if (this.checked) url.searchParams.set('published_only', '1');
+        else url.searchParams.delete('published_only');
+        window.location.href = url.toString();
+    });
+</script>
 
 </body>
 </html>
