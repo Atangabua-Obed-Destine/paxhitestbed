@@ -73,11 +73,16 @@ DB::beginTransaction();
 try {
     $admin = User::whereHas('roles', fn ($q) => $q->where('name', 'Super Admin'))->where('status', '1')->first();
     Auth::guard('web')->login($admin);
-    $cat = DB::table('fees_categories')->where('title', 'like', '%First%')->value('id') ?? DB::table('fees_categories')->value('id');
-    // Enrolments with no fee of this type yet, so each case is exactly two fees.
-    $enrols = DB::table('student_enrolls as e')->join('students as s', 's.id', '=', 'e.student_id')->where('e.status', '1')->where('s.status', '1')
-        ->whereNotExists(fn ($q) => $q->from('fees')->whereColumn('fees.student_enroll_id', 'e.id')->where('fees.category_id', $cat))
-        ->orderByDesc('e.id')->limit(3)->pluck('e.id')->all();
+    // A fee type and three enrolments that have no fee of that type yet, so each
+    // case below is exactly two fees. First Instalment is preferred; any type will do.
+    $cat = null; $enrols = [];
+    foreach (DB::table('fees_categories')->orderByRaw("title LIKE '%First%' DESC")->orderBy('id')->pluck('id') as $candidate) {
+        $found = DB::table('student_enrolls as e')->join('students as s', 's.id', '=', 'e.student_id')->where('e.status', '1')->where('s.status', '1')
+            ->whereNotExists(fn ($q) => $q->from('fees')->whereColumn('fees.student_enroll_id', 'e.id')->where('fees.category_id', $candidate))
+            ->orderByDesc('e.id')->limit(3)->pluck('e.id')->all();
+        if (count($found) === 3) { $cat = $candidate; $enrols = $found; break; }
+    }
+    if (!$cat) { throw new RuntimeException('No fee type that three active enrolments lack; cannot build the cases.'); }
     $mk = fn ($enrol, $amt, $paid, $payDate, $status) => Fee::create(['student_enroll_id' => $enrol, 'category_id' => $cat, 'fee_amount' => $amt, 'discount_amount' => 0, 'fine_amount' => 0,
         'paid_amount' => $paid, 'assign_date' => '2026-10-24', 'due_date' => '2026-11-23', 'pay_date' => $payDate, 'payment_method' => $paid ? 4 : null, 'status' => $status]);
 
@@ -144,8 +149,12 @@ try {
 
     echo "\n=== the fixed Quick Received ===\n";
     $e = $enrols[0];
+    // A second fee type this student has nothing unpaid in, so the only fee to pay is ours.
+    $freeType = fn (array $not) => DB::table('fees_categories')->whereNotIn('id', $not)
+        ->whereNotExists(fn ($q) => $q->from('fees')->whereColumn('fees.category_id', 'fees_categories.id')->where('fees.student_enroll_id', $e)->whereIn('fees.status', ['0', '2']))
+        ->orderBy('id')->value('id');
     $o4 = $mk($e, 200000, 0, null, '0');
-    $o4->update(['category_id' => DB::table('fees_categories')->where('id', '<>', $cat)->value('id')]);
+    $o4->update(['category_id' => $freeType([$cat])]);
     $cat4 = $o4->category_id;
     $countBefore = Fee::where('student_enroll_id', $e)->where('category_id', $cat4)->count();
     $form = ['student' => $e, 'category' => $cat4, 'fee_amount' => 200000, 'discount_amount' => 0, 'fine_amount' => 0, 'paid_amount' => 80000, 'payment_method' => 2, 'due_date' => '2026-12-23', 'pay_date' => '2026-11-30'];
@@ -158,7 +167,7 @@ try {
     check('the rest pays it off', (float) $o4->fresh()->paid_amount === 200000.0 && (string) $o4->fresh()->status === '1');
     $http($admin, 'POST', '/admin/fees-student-quick-received', array_merge($form, ['paid_amount' => 200000, 'pay_date' => substr((string) $o4->fresh()->pay_date, 0, 10)]));
     check('the same payment again (same amount, same day) is refused as a double entry', Fee::where('student_enroll_id', $e)->where('category_id', $cat4)->count() === $countBefore);
-    $cat5 = DB::table('fees_categories')->whereNotIn('id', [$cat, $cat4])->value('id');
+    $cat5 = $freeType([$cat, $cat4]);
     if ($cat5 && !Fee::where('student_enroll_id', $e)->where('category_id', $cat5)->whereIn('status', ['0', '2'])->exists()) {
         $http($admin, 'POST', '/admin/fees-student-quick-received', array_merge($form, ['category' => $cat5, 'fee_amount' => 30000, 'paid_amount' => 30000]));
         $new = Fee::where('student_enroll_id', $e)->where('category_id', $cat5)->orderByDesc('id')->first();
