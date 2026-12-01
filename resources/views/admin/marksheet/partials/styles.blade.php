@@ -414,6 +414,15 @@
 
     /* An odd number of semesters leaves half a row empty. The totals and the
        key move into that gap rather than starting a new band below it. */
+    /* The details in two wide rows (see the page): five pairs across, so each
+       value gets a little room off its colon and a gutter before the next. */
+    .tp-info-wide .tp-info-label { padding-right: 0; }
+    .tp-info-wide .tp-info-label::after { margin-left: 3px; }
+    .tp-info-wide .tp-info-value { padding-left: 5px; padding-right: 14px; white-space: nowrap; }
+    /* Only the programme title is long enough to need a second line; the rest
+       stay whole, so a name or a date never breaks in two. */
+    .tp-info-wide .tp-info-value.tp-info-wrap { white-space: normal; }
+
     .tp-sem-cell-filler { display: flex; flex-direction: column; gap: 3mm; }
     .tp-sem-cell-filler .tp-summary-bar { margin-top: 0; }
     .tp-sem-cell-filler .tp-key { margin-top: 0; }

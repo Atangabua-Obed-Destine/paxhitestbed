@@ -181,6 +181,10 @@
          run. A <thead> belongs to its own table, so each transcript repeats
          only its own. --}}
     <table class="tp-sheet">
+        {{-- Without the letterhead the sheet has no header at all, so the
+             transcript starts at the top of the page. (It first kept a blank
+             band of the letterhead's height; the school preferred it gone.) --}}
+        @unless($noLetterhead)
         <thead>
             <tr>
                 <td class="tp-sheet-head">
@@ -190,18 +194,11 @@
                          dompdf. With it true the letterhead's image src becomes a local
                          filesystem path (C:\xampp\...), which dompdf can read and a browser
                          cannot — so the logo silently failed to load. --}}
-                    @if($noLetterhead)
-                    {{-- Drawn but invisible: it holds exactly the letterhead's
-                         height on every sheet, and visibility:hidden does not print. --}}
-                    <div class="tp-letterhead-blank" style="visibility: hidden;" aria-hidden="true">
-                        @include('partials.letterhead', ['forPdf' => false])
-                    </div>
-                    @else
                     @include('partials.letterhead', ['forPdf' => false])
-                    @endif
                 </td>
             </tr>
         </thead>
+        @endunless
         <tbody>
             <tr>
                 <td class="tp-sheet-body">
@@ -215,6 +212,62 @@
         </div>
 
         {{-- Student Information --}}
+        @php
+            // The national exam code CNOENC issued this student, shown
+            // only once it has been recorded (Admission → HND Exam
+            // Codes). A student who changed programme keeps the code of
+            // the programme this transcript is for. Two years of HND
+            // means two codes, so each is shown against its level.
+            $examCodes = \App\Models\StudentExamCode::where('student_id', $row->id)
+                ->where(function ($query) use ($selectedProgramId) {
+                    $query->where('program_id', $selectedProgramId)->orWhereNull('program_id');
+                })
+                ->orderBy('level')->get();
+        @endphp
+        @if((bool) optional($marksheet ?? null)->landscape)
+        {{-- On its side the page is 87mm shorter, so the details take two
+             wide rows instead of five narrow ones: the height saved goes to
+             the marks, which is what keeps a student's transcript on one
+             sheet. Same fields, in the same order of importance. --}}
+        @php
+            $gender = [1 => __('gender_male'), 2 => __('gender_female'), 3 => __('gender_other')][(int) $row->gender] ?? '';
+            $infoFields = [
+                [__('Matriculation Number'), '<span class="tp-matricule">' . e($currentEnroll->matricule ?? $row->student_id) . '</span>'],
+                [__('field_name'), e(strtoupper($row->first_name . ' ' . $row->last_name))],
+                [__('field_program'), e($currentEnroll->program->title ?? $row->program->title ?? 'N/A')],
+                [__('field_batch'), e($row->batch->title ?? 'N/A')],
+            ];
+            if ($examCodes->isNotEmpty()) {
+                $infoFields[] = [__('HND Exam Code'), $examCodes->count() === 1
+                    ? '<span class="tp-matricule">' . e($examCodes->first()->code) . '</span>'
+                    : e($examCodes->map(fn ($c) => __('Level :level', ['level' => $c->level]) . ': ' . $c->code)->implode('   '))];
+            }
+            $infoFields[] = [__('field_gender'), e($gender)];
+            $infoFields[] = [__('field_dob'), e(date($setting->date_format ?? 'd-m-Y', strtotime($row->dob)))];
+            $infoFields[] = [__('Academic Year'), e($starting_year) . ($ending_year && $ending_year !== $starting_year ? ' &ndash; ' . e($ending_year) : '')];
+            $infoFields[] = ['Date Issued', e(date('j F Y'))];
+            if ($row->nationality) {
+                $infoFields[] = ['Nationality', e($row->nationality)];
+            }
+            $perRow = (int) ceil(count($infoFields) / 2);
+        @endphp
+        <div class="tp-info-section tp-info-wide">
+            <div class="tp-info-grid">
+                @foreach(array_chunk($infoFields, $perRow) as $infoRow)
+                <div class="tp-info-row">
+                    @foreach($infoRow as [$infoLabel, $infoValue])
+                    <div class="tp-info-cell tp-info-label">{{ $infoLabel }}</div>
+                    <div class="tp-info-cell tp-info-value{{ $infoLabel === __('field_program') ? ' tp-info-wrap' : '' }}">{!! $infoValue !!}</div>
+                    @endforeach
+                    {{-- Empty, not absent: the cells keep the columns lined up. --}}
+                    @for($i = count($infoRow); $i < $perRow; $i++)
+                    <div class="tp-info-cell"></div><div class="tp-info-cell"></div>
+                    @endfor
+                </div>
+                @endforeach
+            </div>
+        </div>
+        @else
         <div class="tp-info-section">
             <div class="tp-info-grid">
                 <div class="tp-info-row">
@@ -229,18 +282,6 @@
                     <div class="tp-info-cell tp-info-label">{{ __('field_batch') }}</div>
                     <div class="tp-info-cell tp-info-value">{{ $row->batch->title ?? 'N/A' }}</div>
                 </div>
-                @php
-                    // The national exam code CNOENC issued this student, shown
-                    // only once it has been recorded (Admission → HND Exam
-                    // Codes). A student who changed programme keeps the code of
-                    // the programme this transcript is for. Two years of HND
-                    // means two codes, so each is shown against its level.
-                    $examCodes = \App\Models\StudentExamCode::where('student_id', $row->id)
-                        ->where(function ($query) use ($selectedProgramId) {
-                            $query->where('program_id', $selectedProgramId)->orWhereNull('program_id');
-                        })
-                        ->orderBy('level')->get();
-                @endphp
                 @if($examCodes->isNotEmpty())
                 <div class="tp-info-row">
                     <div class="tp-info-cell tp-info-label">{{ __('HND Exam Code') }}</div>
@@ -291,6 +332,7 @@
                 @endif
             </div>
         </div>
+        @endif
 
         {{-- Grading Scale: above the results, so the reader knows what a grade
              means before meeting one. The totals follow the table instead. --}}

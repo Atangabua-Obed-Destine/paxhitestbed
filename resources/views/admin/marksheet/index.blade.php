@@ -30,8 +30,8 @@
                             {{-- For students of a partner university studying on
                                  this campus: their transcripts go to that
                                  university, so they are printed without this
-                                 school's letterhead and watermark. The space is
-                                 kept blank for the other university's headed paper. --}}
+                                 school's letterhead and watermark, starting at
+                                 the top of the page. --}}
                             <label class="form-check-label me-3" style="font-size: 13px; cursor: pointer;">
                                 <input type="checkbox" class="form-check-input" name="no_letterhead" value="1">
                                 {{ __('Without letterhead') }}

@@ -2,8 +2,8 @@
 /**
  * Transcripts for a partner university's students (e.g. CATUC students on
  * this campus): pick faculties, then programmes within them, and print the
- * transcripts without this school's letterhead and watermark. The
- * letterhead's space stays blank; the QR verification stays. Rolled back.
+ * transcripts without this school's letterhead and watermark, starting at
+ * the top of the page; the QR verification stays. Rolled back.
  *
  *   php scripts/transcript_faculty_letterhead_test.php
  */
@@ -87,10 +87,10 @@ try {
     $without = $get('/admin/transcript/marksheet-bulk', ['students' => $run, 'no_letterhead' => '1'])->getContent();
     $n = substr_count($with, 'class="tp-page');
     check('both print every transcript', $n === count($runIds) && substr_count($without, 'class="tp-page') === $n, "$n");
-    check('normally the letterhead shows and is not blanked', !str_contains($with, 'tp-letterhead-blank'));
+    check('normally the letterhead shows', substr_count($with, 'class="tp-sheet-head"') === $n);
     check('normally the watermark is there', str_contains($with, 'class="tp-watermark"'));
-    check('without: the letterhead space is kept but blank, on every transcript',
-        substr_count($without, 'class="tp-letterhead-blank" style="visibility: hidden;"') === $n);
+    check('without: no letterhead and no space for one -- the transcript starts at the top',
+        !str_contains($without, 'class="tp-sheet-head"') && !str_contains($without, 'tp-letterhead-blank'));
     check('without: no watermark', !str_contains($without, 'class="tp-watermark"'));
     $institution = trim((string) institution_name());
     $shown = preg_replace('#<div class="tp-letterhead-blank".*?</td>#s', '', $without);
@@ -102,7 +102,7 @@ try {
 
     $sid = StudentEnroll::find($ids[0]);
     $single = $get('/admin/transcript/marksheet-print/' . $sid->student_id, ['enrollment_id' => $sid->id, 'no_letterhead' => '1'])->getContent();
-    check('a single print honours it too', str_contains($single, 'tp-letterhead-blank') && !str_contains($single, 'class="tp-watermark"'));
+    check('a single print honours it too', !str_contains($single, 'class="tp-sheet-head"') && !str_contains($single, 'class="tp-watermark"'));
 } catch (\Throwable $e) {
     $fail++;
     echo '  FAIL  exception: ' . $e->getMessage() . ' @ ' . basename($e->getFile()) . ':' . $e->getLine() . "\n";
