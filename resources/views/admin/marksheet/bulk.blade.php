@@ -94,7 +94,15 @@
             <input type="checkbox" data-param="no_letterhead" @checked(request()->boolean('no_letterhead'))>
             {{ __('Without letterhead') }}
         </label>
-        <button type="button" onclick="window.print();">{{ __('btn_print') }}</button>
+        {{-- Sideways transcripts only (Settings -> Marksheet): scales each
+             one down just enough to fit on one sheet. See partials/shrink. --}}
+        @if((bool) optional($marksheet ?? null)->landscape)
+        <label class="bulk-toggle">
+            <input type="checkbox" data-param="shrink" @checked(request()->boolean('shrink'))>
+            {{ __('Shrink to one page') }}
+        </label>
+        @endif
+        <button type="button" onclick="(window.tpShrinkReady || Promise.resolve()).then(function () { window.print(); });">{{ __('btn_print') }}</button>
     </span>
 </div>
 
@@ -116,6 +124,7 @@
         'transcriptRecord' => $transcript['record'],
     ])
 @endforeach
+@include('admin.marksheet.partials.shrink')
 
 <!-- Bulk Print Js -->
 <script src="{{ asset('dashboard/plugins/jquery/js/jquery.min.js') }}"></script>

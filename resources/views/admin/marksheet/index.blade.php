@@ -36,6 +36,15 @@
                                 <input type="checkbox" class="form-check-input" name="no_letterhead" value="1">
                                 {{ __('Without letterhead') }}
                             </label>
+                            {{-- Only when transcripts print sideways (Settings ->
+                                 Marksheet): each one is scaled down just enough
+                                 to fit on a single sheet. --}}
+                            @if((bool) optional($print ?? null)->landscape)
+                            <label class="form-check-label me-3" style="font-size: 13px; cursor: pointer;">
+                                <input type="checkbox" class="form-check-input" name="shrink" value="1">
+                                {{ __('Shrink to one page') }}
+                            </label>
+                            @endif
                             <button type="submit" class="btn btn-sm btn-dark bulk-print-btn">
                                 <i class="fas fa-print"></i> {{ __('btn_print') }} {{ __('field_selected') }}
                             </button>

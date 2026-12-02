@@ -12,6 +12,7 @@
 <body>
 
 @include('admin.marksheet.partials.page')
+@include('admin.marksheet.partials.shrink')
 
 
 <script type="text/javascript">
@@ -24,7 +25,11 @@
     // too, so the preview is set in the face the sheet was designed in.
     function printNow() {
         var fonts = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
-        fonts.then(function () { window.print(); }, function () { window.print(); });
+        // With ?shrink=1 the sheet is scaled to one page first (partials/shrink).
+        var go = function () {
+            (window.tpShrinkReady || Promise.resolve()).then(function () { window.print(); });
+        };
+        fonts.then(go, go);
     }
     if (document.readyState === 'complete') {
         printNow();
