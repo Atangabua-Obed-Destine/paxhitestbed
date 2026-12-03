@@ -28,6 +28,10 @@
          whole run. The sibling combinator, not :first-of-type: the toolbar
          above is also a div, so the first .tp-page is not the first div. */
       .tp-page ~ .tp-page .tp-watermark { display: none; }
+      /* ...and every page lets it through. Each transcript's white page
+         painted over that one mark, so only the first student's sheet showed
+         a watermark. The paper is white already. */
+      .tp-page { background: transparent; }
     }
     @media screen {
       .bulk-bar {
