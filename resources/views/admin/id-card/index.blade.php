@@ -110,7 +110,7 @@
                                         </td>
                                         <td>
                                             <a href="{{ route('admin.student.show', $student->id) }}">
-                                            <strong style="color: #667eea;">#{{ $row->matricule ?? $student->student_id }}</strong>
+                                            <strong style="color: #667eea;">#<span id="matricule-text-{{ $row->id }}">{{ $row->matricule ?? $student->student_id }}</span></strong>
                                             @if($row->program)
                                                 <br>
                                                 <span class="badge" style="background: {{ $row->program->academic_level == 'M' ? '#f5576c' : ($row->program->academic_level == 'D' ? '#00f2fe' : '#38f9d7') }}; color: white; font-size: 9px;">
@@ -118,6 +118,16 @@
                                                 </span>
                                             @endif
                                             </a>
+                                            {{-- First Semester, Year 1 only: the school handed this
+                                                 intake matricules by hand before the system issued
+                                                 its own (StudentIdCardController::firstSemesterIds). --}}
+                                            @if(in_array($row->id, $matriculeEditable ?? []))
+                                            <a href="#" class="matricule-edit-icon" title="{{ __('btn_edit') }} {{ __('field_matricule') }}"
+                                               style="margin-left: 4px; color: #667eea;"
+                                               onclick="openMatriculeModal(event, {{ $row->id }}, @js($row->matricule ?? $student->student_id), @js(trim($student->first_name . ' ' . $student->last_name)))">
+                                                <i class="fas fa-pen"></i>
+                                            </a>
+                                            @endif
                                         </td>
                                         <td>
                                             <span style="white-space: nowrap;">
@@ -261,6 +271,46 @@
     </div>
 </div>
 
+<!-- Matricule Update Modal -->
+<div class="modal fade" id="matriculeUpdateModal" tabindex="-1" role="dialog" aria-labelledby="matriculeUpdateModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title" id="matriculeUpdateModalLabel">
+                    <i class="fas fa-pen"></i> {{ __('btn_edit') }} {{ __('field_matricule') }}
+                </h5>
+                <button type="button" class="close text-white" data-dismiss="modal" onclick="$('#matriculeUpdateModal').modal('hide');">
+                    <span>&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <form id="matriculeUpdateForm" onsubmit="saveMatricule(); return false;">
+                    @csrf
+                    <p class="mb-2"><strong id="modal-matricule-student"></strong></p>
+                    <div class="form-group">
+                        <label for="modal-matricule" class="form-label">{{ __('field_matricule') }} <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control text-uppercase" id="modal-matricule" maxlength="30" autocomplete="off" style="font-family: monospace; letter-spacing: 1px;">
+                        <small class="form-text text-muted">
+                            <i class="fas fa-info-circle"></i>
+                            {{ __('For First Semester, Year 1 students only. The new number replaces the old one on the student record, the ID card, results and attendance; transcripts already issued keep the number they were issued with.') }}
+                        </small>
+                    </div>
+                    <div id="matricule-error" class="alert alert-danger" style="display: none;"></div>
+                    <div id="matricule-success" class="alert alert-success" style="display: none;"></div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal" onclick="$('#matriculeUpdateModal').modal('hide');">
+                    <i class="fas fa-times"></i> {{ __('btn_close') }}
+                </button>
+                <button type="button" class="btn btn-primary" id="btn-save-matricule" onclick="saveMatricule()">
+                    <i class="fas fa-save"></i> {{ __('btn_save') }}
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
 @endsection
 
 @section('page_js')
@@ -300,6 +350,55 @@
         $('#name-success').hide();
         $('#nameUpdateModal').modal('show');
         setTimeout(function () { $('#modal-first-name').trigger('focus'); }, 500);
+    }
+
+    // Open the matricule-correction modal (First Semester, Year 1 only).
+    var currentMatriculeEnrollId = null;
+    function openMatriculeModal(e, enrollId, matricule, studentName) {
+        if (e) { e.preventDefault(); }
+        currentMatriculeEnrollId = enrollId;
+        $('#modal-matricule-student').text(studentName);
+        $('#modal-matricule').val(matricule || '');
+        $('#matricule-error').hide();
+        $('#matricule-success').hide();
+        $('#matriculeUpdateModal').modal('show');
+        setTimeout(function () { $('#modal-matricule').trigger('focus').trigger('select'); }, 500);
+    }
+
+    // Save it and update the row in place; refused if another student has it.
+    function saveMatricule() {
+        var matricule = $.trim($('#modal-matricule').val()).toUpperCase().replace(/\s+/g, '');
+        if (matricule === '') {
+            $('#matricule-error').text('{{ __("field_matricule") }} {{ __("required_field") }}').show();
+            return;
+        }
+        $('#btn-save-matricule').prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> {{ __("btn_save") }}');
+        $('#matricule-error').hide();
+        $('#matricule-success').hide();
+        $.ajax({
+            url: '{{ url("admin/admission/id-card-update-matricule") }}/' + currentMatriculeEnrollId,
+            type: 'POST',
+            data: { _token: '{{ csrf_token() }}', matricule: matricule },
+            success: function (response) {
+                if (response.success) {
+                    $('#matricule-text-' + currentMatriculeEnrollId).text(response.matricule);
+                    $('#matricule-success').text(response.message).show();
+                    setTimeout(function () { $('#matriculeUpdateModal').modal('hide'); }, 1200);
+                } else {
+                    $('#matricule-error').text(response.message).show();
+                }
+            },
+            error: function (xhr) {
+                var message = '{{ __("msg_updated_error") }}';
+                if (xhr.responseJSON && xhr.responseJSON.message) {
+                    message = xhr.responseJSON.message;
+                }
+                $('#matricule-error').text(message).show();
+            },
+            complete: function () {
+                $('#btn-save-matricule').prop('disabled', false).html('<i class="fas fa-save"></i> {{ __("btn_save") }}');
+            }
+        });
     }
 
     // Save the corrected name via AJAX and update the row in place.

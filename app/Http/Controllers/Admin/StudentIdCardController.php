@@ -177,6 +177,7 @@ class StudentIdCardController extends Controller
 
 
         $data['print'] = IdCardSetting::where('slug', 'student-card')->first();
+        $data['matriculeEditable'] = self::matriculeEditableIds(collect($data['rows']));
 
 
         return view($this->view.'.index', $data);
@@ -315,6 +316,118 @@ class StudentIdCardController extends Controller
                 'success' => false,
                 'message' => implode(' ', \Illuminate\Support\Arr::flatten($e->errors())),
             ], 422);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * The semesters a matricule may still be corrected in: First Semester,
+     * Year 1, not a resit.
+     *
+     * For the 2026/2027 intake only, in practice: the school handed those
+     * students matricules by hand before the system issued its own, so the
+     * system's are brought into line here, as names are. A matricule is
+     * normally generated and never typed, and a student who has gone on to
+     * any later semester keeps theirs -- it is on their results, fees and
+     * documents by then.
+     */
+    public static function firstSemesterIds(): array
+    {
+        return Semester::where('year', 1)->where('semester_type', 1)->where('is_resit', 0)
+            ->pluck('id')->map(fn ($id) => (int) $id)->all();
+    }
+
+    /** Of these enrolments, the ones whose matricule may be edited. */
+    public static function matriculeEditableIds(\Illuminate\Support\Collection $rows): array
+    {
+        $first = self::firstSemesterIds();
+        $candidates = $rows->filter(fn ($e) => in_array((int) $e->semester_id, $first, true));
+        if ($candidates->isEmpty()) {
+            return [];
+        }
+        $movedOn = \App\Models\StudentEnroll::whereIn('student_id', $candidates->pluck('student_id'))
+            ->whereNotIn('semester_id', $first)
+            ->pluck('student_id')->map(fn ($id) => (int) $id)->unique()->all();
+
+        return $candidates->reject(fn ($e) => in_array((int) $e->student_id, $movedOn, true))
+            ->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
+    }
+
+    /**
+     * Correct a First Semester, Year 1 student's matricule (see
+     * firstSemesterIds). Changed wherever it is live -- the student record,
+     * the enrolment and the class attendance taken under it -- and refused if
+     * another student already has it. Transcripts already issued keep the
+     * number they were issued with: they are a record of what was handed out.
+     *
+     * @param int $id Enrollment ID
+     */
+    public function updateMatricule(Request $request, $id)
+    {
+        try {
+            $enroll = \App\Models\StudentEnroll::with('student')->findOrFail($id);
+
+            if (!in_array((int) $enroll->id, self::matriculeEditableIds(collect([$enroll])), true)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => __('Only a student in First Semester, Year 1 can have their matricule changed here.'),
+                ], 422);
+            }
+
+            $new = strtoupper(preg_replace('/\s+/', '', (string) $request->input('matricule')));
+            if (!preg_match('/^[A-Z0-9][A-Z0-9\/-]{2,29}$/', $new)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => __('A matricule is 3 to 30 letters and numbers (a / or - may separate them), with no spaces.'),
+                ], 422);
+            }
+
+            $old = $enroll->matricule ?: $enroll->student->student_id;
+            if ($new === $old) {
+                return response()->json(['success' => true, 'message' => __('msg_updated_successfully'), 'matricule' => $new]);
+            }
+
+            $student = $enroll->student;
+            $taken = \App\Models\Student::where('student_id', $new)->where('id', '<>', $student->id)->exists()
+                || \App\Models\StudentEnroll::where('matricule', $new)->where('student_id', '<>', $student->id)->exists();
+            if ($taken) {
+                $owner = \App\Models\StudentEnroll::with('student')->where('matricule', $new)->first()?->student
+                    ?? \App\Models\Student::where('student_id', $new)->first();
+                return response()->json([
+                    'success' => false,
+                    'message' => __(':matricule already belongs to :name.', [
+                        'matricule' => $new,
+                        'name' => $owner ? trim($owner->first_name . ' ' . $owner->last_name) : __('another student'),
+                    ]),
+                ], 422);
+            }
+
+            \Illuminate\Support\Facades\DB::transaction(function () use ($student, $old, $new) {
+                $enrollIds = \App\Models\StudentEnroll::where('student_id', $student->id)->pluck('id');
+                // One at a time, through the model, so each change is in the
+                // audit log with its old and new value.
+                foreach (\App\Models\StudentEnroll::whereIn('id', $enrollIds)->where('matricule', $old)->get() as $e) {
+                    $e->matricule = $new;
+                    $e->save();
+                }
+                if ($student->student_id === $old) {
+                    $student->student_id = $new;
+                    $student->save();
+                }
+                \Illuminate\Support\Facades\DB::table('student_class_attendances')
+                    ->whereIn('student_enroll_id', $enrollIds)->where('matricule', $old)
+                    ->update(['matricule' => $new, 'updated_at' => now()]);
+            });
+
+            return response()->json([
+                'success' => true,
+                'message' => __('msg_updated_successfully'),
+                'matricule' => $new,
+            ]);
         } catch (\Exception $e) {
             return response()->json([
                 'success' => false,
