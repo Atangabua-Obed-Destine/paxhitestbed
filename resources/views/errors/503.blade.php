@@ -15,7 +15,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>{{ $school }} — Moving to a new server</title>
+<title>{{ $school }} — Under maintenance</title>
 <style>
   *, *::before, *::after { box-sizing: border-box; }
   body {
@@ -46,19 +46,19 @@
 <main class="card">
   <div class="band">
     <div class="school">{{ $school }}</div>
-    <h1>We are moving the portal to a new server</h1>
+    <h1>The portal is under maintenance</h1>
   </div>
   <div class="body">
-    <p>The school portal is closed for a short while as we move it to a new, faster
-       and more secure server. This is planned work, not a fault.</p>
+    <p>The school portal is closed for a short while for scheduled maintenance.
+       This is planned work, not a fault.</p>
     <div class="ok"><b>✓</b><span>All your information — results, fees, payments and documents —
-       is safe and is being moved with the portal. Nothing needs to be done on your part.</span></div>
+       is safe. Nothing needs to be done on your part.</span></div>
     <p>The portal will be back later today. Please check again in a little while.</p>
 
     <div class="fr">
-      <p><strong>Nous déménageons le portail vers un nouveau serveur.</strong></p>
-      <p>Le portail est fermé pour un court moment, le temps de le transférer vers un
-         serveur plus rapide et plus sûr. Il s'agit d'une opération prévue, pas d'une panne.
+      <p><strong>Le portail est en maintenance.</strong></p>
+      <p>Le portail est fermé pour un court moment pour une maintenance programmée.
+         Il s'agit d'une opération prévue, pas d'une panne.
          Toutes vos informations sont en sécurité. Le portail sera de retour plus tard aujourd'hui.</p>
     </div>
 
