@@ -1269,6 +1269,7 @@ Route::middleware(['auth:web', 'XSS', 'license'])->name('admin.')->namespace('Ad
     Route::get('transcript/marksheet-semester-download/{id}/{session}', 'MarksheetController@semesterDownload')->name('marksheet.semester.download');
     Route::get('transcript/marksheet-semester-multiprint', 'MarksheetController@multiPrint')->name('marksheet.semester.multiprint');
     Route::get('transcript/marksheet-bulk', 'MarksheetController@bulk')->name('marksheet.bulk');
+    Route::get('transcript/marksheet-bulk-pdf', 'MarksheetController@bulkPdf')->name('marksheet.bulk.pdf');
     Route::resource('transcript/marksheet-setting', 'MarksheetSettingController');
 
     // Certificate Routes

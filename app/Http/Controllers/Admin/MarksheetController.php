@@ -14,6 +14,7 @@ use App\Models\Batch;
 use App\Models\Grade;
 use App\Models\Setting;
 use App\Models\TranscriptRecord;
+use App\Services\TranscriptPdf;
 use App\Services\TranscriptSnapshotService;
 use Flasher\Laravel\Facade\Flasher;
 
@@ -38,7 +39,7 @@ class MarksheetController extends Controller
 
         $this->middleware('permission:'.$this->access.'-view|'.$this->access.'-print|'.$this->access.'-download', ['only' => ['index','show','semester']]);
         $this->middleware('permission:'.$this->access.'-print', ['only' => ['print','semesterPrint','multiPrint']]);
-        $this->middleware('permission:'.$this->access.'-download', ['only' => ['download','semesterDownload']]);
+        $this->middleware('permission:'.$this->access.'-download', ['only' => ['download','semesterDownload','bulkPdf']]);
     }
 
     /**
@@ -369,6 +370,7 @@ class MarksheetController extends Controller
         $data['route'] = $this->route;
         $data['view'] = $this->view;
         $data['path'] = $this->path;
+        $data['access'] = $this->access;
 
         $ids = collect(explode(',', (string) $request->students))
             ->map(fn ($id) => (int) trim($id))
@@ -439,6 +441,46 @@ class MarksheetController extends Controller
         $data['skipped'] = $skipped;
 
         return view($this->view . '.bulk', $data);
+    }
+
+    /**
+     * The bulk print screen, saved straight to a PDF file.
+     *
+     * The same page, with the same switches (published only, no letterhead,
+     * shrink to one page), rendered by headless Chrome on the server, so the
+     * file is exactly what the printer would produce -- without going through
+     * the browser's print dialog and choosing "Save as PDF".
+     */
+    public function bulkPdf(Request $request, TranscriptPdf $pdf)
+    {
+        if (!$pdf->available()) {
+            abort(503, __('PDF download is not set up on this server. Use Print and choose "Save as PDF".'));
+        }
+
+        $view = $this->bulk($request);
+        if (!$view instanceof \Illuminate\View\View) {
+            return $view;
+        }
+
+        $transcripts = $view->getData()['transcripts'] ?? [];
+        if (count($transcripts) === 0) {
+            Flasher::addError(__('Select at least one student first.'), __('msg_error'));
+
+            return redirect()->route($this->route . '.index');
+        }
+
+        $bytes = $pdf->render($view->render());
+
+        $name = count($transcripts) === 1
+            ? 'Transcript-' . ($transcripts[0]['enroll']->matricule ?: $transcripts[0]['student']->student_id)
+            : 'Transcripts-' . count($transcripts) . '-students-' . date('Y-m-d');
+        $name = preg_replace('/[^A-Za-z0-9._-]+/', '-', $name) . '.pdf';
+
+        return response($bytes, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="' . $name . '"',
+            'Cache-Control' => 'no-store',
+        ]);
     }
 
     /**

@@ -102,6 +102,12 @@
             {{ __('Shrink to one page') }}
         </label>
         @endif
+        {{-- Saves the run as one PDF file, made on the server by the same
+             engine that prints, so it matches the printout page for page.
+             Only where the server has Chrome (App\Services\TranscriptPdf). --}}
+        @if(app(\App\Services\TranscriptPdf::class)->available() && auth()->user()->can($access . '-download'))
+        <button type="button" id="download-pdf" data-url="{{ route($route . '.bulk.pdf', request()->query()) }}">{{ __('Download PDF') }}</button>
+        @endif
         <button type="button" onclick="(window.tpShrinkReady || Promise.resolve()).then(function () { window.print(); });">{{ __('btn_print') }}</button>
     </span>
 </div>
@@ -129,6 +135,38 @@
 <!-- Bulk Print Js -->
 <script src="{{ asset('dashboard/plugins/jquery/js/jquery.min.js') }}"></script>
 <script>
+    // Fetched rather than followed, so the button can say it is working (a
+    // long run takes a while) and say so plainly if it fails.
+    (function () {
+        var btn = document.getElementById('download-pdf');
+        if (!btn) return;
+        var label = btn.textContent;
+        btn.addEventListener('click', function () {
+            if (btn.disabled) return;
+            btn.disabled = true;
+            btn.textContent = @json(__('Preparing PDF...'));
+            fetch(btn.dataset.url, { credentials: 'same-origin' })
+                .then(function (res) {
+                    if (!res.ok) throw new Error(res.status);
+                    var cd = res.headers.get('Content-Disposition') || '';
+                    var m = cd.match(/filename="([^"]+)"/);
+                    return res.blob().then(function (blob) { return { blob: blob, name: m ? m[1] : 'transcripts.pdf' }; });
+                })
+                .then(function (file) {
+                    var a = document.createElement('a');
+                    a.href = URL.createObjectURL(file.blob);
+                    a.download = file.name;
+                    document.body.appendChild(a);
+                    a.click();
+                    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+                })
+                .catch(function () {
+                    alert(@json(__('The PDF could not be made. Please try again, or use Print and choose "Save as PDF".')));
+                })
+                .then(function () { btn.disabled = false; btn.textContent = label; });
+        });
+    })();
+
     document.querySelectorAll('.bulk-toggle input[data-param]').forEach(function (box) {
         box.addEventListener('change', function () {
             var url = new URL(window.location.href);
