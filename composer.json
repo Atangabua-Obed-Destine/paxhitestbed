@@ -13,6 +13,7 @@
         "barryvdh/laravel-dompdf": "2.2",
         "bigbharatjain/laravel-clickatell": "^1.0",
         "doctrine/dbal": "^3.5",
+        "edutrustpay/reporting-contract": "@dev",
         "guzzlehttp/guzzle": "^7.2",
         "intervention/image": "^2.7",
         "kingflamez/laravelrave": "^4.2.1",
@@ -26,6 +27,7 @@
         "namshi/smscountry": "^1.0",
         "obydul/laraskrill": "^1.2.0",
         "php-flasher/flasher-toastr-laravel": "^1.15",
+        "phpoffice/phpword": "^1.4",
         "rahulreghunath/textlocal": "^1.0",
         "razorpay/razorpay": "^2.9",
         "simplesoftwareio/simple-qrcode": "*",
@@ -36,8 +38,7 @@
         "twilio/sdk": "^8.2",
         "unicodeveloper/laravel-paystack": "^1.2",
         "vonage/client": "^4.0",
-        "yajra/laravel-datatables-oracle": "*",
-        "edutrustpay/reporting-contract": "@dev"
+        "yajra/laravel-datatables-oracle": "*"
     },
     "require-dev": {
         "spatie/ignition": "^1.0",

@@ -15,6 +15,7 @@ use App\Models\Grade;
 use App\Models\Setting;
 use App\Models\TranscriptRecord;
 use App\Services\TranscriptPdf;
+use App\Services\TranscriptWord;
 use App\Services\TranscriptSnapshotService;
 use Flasher\Laravel\Facade\Flasher;
 
@@ -39,7 +40,7 @@ class MarksheetController extends Controller
 
         $this->middleware('permission:'.$this->access.'-view|'.$this->access.'-print|'.$this->access.'-download', ['only' => ['index','show','semester']]);
         $this->middleware('permission:'.$this->access.'-print', ['only' => ['print','semesterPrint','multiPrint']]);
-        $this->middleware('permission:'.$this->access.'-download', ['only' => ['download','semesterDownload','bulkPdf']]);
+        $this->middleware('permission:'.$this->access.'-download', ['only' => ['download','semesterDownload','bulkPdf','bulkWord']]);
     }
 
     /**
@@ -478,6 +479,44 @@ class MarksheetController extends Controller
 
         return response($bytes, 200, [
             'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="' . $name . '"',
+            'Cache-Control' => 'no-store',
+        ]);
+    }
+
+    /**
+     * The bulk print screen as a Word document, with editable tables. Built
+     * from the same rendered page as the printout and the PDF, so the figures
+     * are the page's own (see App\Services\TranscriptWord).
+     */
+    public function bulkWord(Request $request, TranscriptWord $word)
+    {
+        if (!$word->available()) {
+            abort(503, __('Word download is not set up on this server.'));
+        }
+
+        $view = $this->bulk($request);
+        if (!$view instanceof \Illuminate\View\View) {
+            return $view;
+        }
+
+        $data = $view->getData();
+        $transcripts = $data['transcripts'] ?? [];
+        if (count($transcripts) === 0) {
+            Flasher::addError(__('Select at least one student first.'), __('msg_error'));
+
+            return redirect()->route($this->route . '.index');
+        }
+
+        $bytes = $word->render($view->render(), (bool) optional($data['marksheet'] ?? null)->landscape, $request->boolean('shrink'));
+
+        $name = count($transcripts) === 1
+            ? 'Transcript-' . ($transcripts[0]['enroll']->matricule ?: $transcripts[0]['student']->student_id)
+            : 'Transcripts-' . count($transcripts) . '-students-' . date('Y-m-d');
+        $name = preg_replace('/[^A-Za-z0-9._-]+/', '-', $name) . '.docx';
+
+        return response($bytes, 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
             'Content-Disposition' => 'attachment; filename="' . $name . '"',
             'Cache-Control' => 'no-store',
         ]);
