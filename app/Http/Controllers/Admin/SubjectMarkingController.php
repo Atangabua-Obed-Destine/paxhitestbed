@@ -1352,6 +1352,10 @@ class SubjectMarkingController extends Controller
             return redirect()->back();
         }
 
+        // Asked before the update: did anyone actually change a mark while it
+        // was hidden? (Unpublishing does not unlock them.)
+        $corrected = $subjectMarking->marksChangedSince($subjectMarking->unpublished_at);
+
         try {
             // Update subject marking - set to NULL to follow workflow
             $subjectMarking->update([
@@ -1375,6 +1379,13 @@ class SubjectMarkingController extends Controller
                 "Result for {$studentName} has been republished successfully.",
                 __('Result Republished')
             );
+
+            if (!$corrected) {
+                Flasher::addWarning(
+                    __('No mark on this result was changed while it was unpublished, so the student and the transcript see the same figures as before. Saved marks are locked and cannot be edited on the Exam Marking screen; to correct one, use the Correction button (the pen) beside the result on this page.'),
+                    __('Nothing was corrected')
+                );
+            }
 
         } catch (\Exception $e) {
             Flasher::addError('Failed to republish result: ' . $e->getMessage(), __('Error'));

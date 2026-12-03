@@ -113,6 +113,40 @@ class SubjectMarking extends Model
     }
 
     /**
+     * Whether any mark on this result was changed after $since: one of its
+     * exam entries (Final, CA...) saved, or its own marks or total edited.
+     *
+     * Asked when a result is republished. Unpublishing does not unlock its
+     * marks, so a correction attempted on the Exam Marking screen can come to
+     * nothing (a locked mark's box is greyed out there) and the result goes
+     * back out unchanged -- which reads as "the transcript did not update".
+     */
+    public function marksChangedSince($since): bool
+    {
+        if (!$since) {
+            return true;
+        }
+
+        $examSaved = Exam::where('student_enroll_id', $this->student_enroll_id)
+            ->where('subject_id', $this->subject_id)
+            ->where('updated_at', '>=', $since)
+            ->exists();
+        if ($examSaved) {
+            return true;
+        }
+
+        return AuditLog::where('auditable_type', 'like', '%SubjectMarking')
+            ->where('auditable_id', $this->id)
+            ->where('created_at', '>=', $since)
+            ->where(function ($q) {
+                foreach (['exam_marks', 'attendances', 'assignments', 'activities', 'total_marks'] as $field) {
+                    $q->orWhere('new_values', 'like', '%' . $field . '%');
+                }
+            })
+            ->exists();
+    }
+
+    /**
      * Check if result is visible to student.
      * Logic: 
      * - If override is TRUE, force visible regardless of workflow
