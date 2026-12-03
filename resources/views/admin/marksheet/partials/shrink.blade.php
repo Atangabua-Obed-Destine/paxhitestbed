@@ -12,9 +12,10 @@
     the printer sees a one-page document. A zoomed sheet keeps its 100% width
     (the browser resolves it before scaling), so it still spans the page, and
     its columns get relatively wider and wrap less, which is itself part of
-    the saving. Never below 60%: past that a transcript stops being
-    comfortably readable, so one that still does not fit runs onto a second
-    sheet at 60% rather than becoming unreadable on one.
+    the saving. One page is forced: the school asked for every transcript on a
+    single sheet however long it is (it first stopped at 60% and let a long
+    one run onto a second sheet). The 20% floor is only a safety net for a
+    page that cannot be measured; real transcripts land well above it.
 
     Portrait is left alone: the school asked for this on the sideways layout,
     and a shrunken portrait transcript is the one registrars query.
@@ -31,7 +32,7 @@
 <script type="text/javascript">
 (function () {
     "use strict";
-    var MIN = 0.6;
+    var MIN = 0.2;
     // A few pixels of slack for the printer's rounding.
     var SLACK = 6;
 
