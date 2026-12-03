@@ -32,10 +32,10 @@ class SitemapController extends Controller
                     ->where('status', '1')
                     ->get(['slug', 'updated_at']);
 
-        $programs = Program::where('is_active', '1')
+        $programs = Program::where('status', '1')
                           ->get(['slug', 'updated_at']);
 
-        $faculties = Faculty::where('is_active', '1')
+        $faculties = Faculty::where('status', '1')
                            ->get(['slug', 'updated_at']);
 
         $projects = Project::where('is_active', '1')
