@@ -1,12 +1,13 @@
 {{-- The totals and the key to the transcript.
 
-     Kept in one partial because they move together: with an odd number of
-     semesters they fill the empty half of the last row rather than starting a
-     new band underneath it, and with an even number they follow the marks as
-     before. --}}
+     Upright, they follow the marks together. Sideways, the page asks for one
+     at a time (tpPart = 'summary' or 'key'): the totals run across the page
+     and the key shares a band with the verification and signature. --}}
         {{-- Summary: the totals read after the results they are drawn from.
              Academic standing is left off — it is awarded on graduation, and a
              transcript issued mid-programme should not appear to confer one. --}}
+        @php $tpPart = $tpPart ?? 'all'; @endphp
+        @if($tpPart !== 'key')
         <div class="tp-summary-bar">
             <div class="tp-summary-item">
                 <span class="tp-summary-label">Cumulative GPA</span>
@@ -26,6 +27,8 @@
             </div>
         </div>
 
+        @endif
+        @if($tpPart !== 'summary')
         {{-- Key: what every column and abbreviation on this transcript means, so
              it can be read by someone outside the school. --}}
         <div class="tp-key">
@@ -58,3 +61,4 @@
                 <div class="tp-key-item"><span class="tp-key-term">&mdash;</span> No mark published yet.</div>
             </div>
         </div>
+        @endif

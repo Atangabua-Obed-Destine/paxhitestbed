@@ -355,15 +355,16 @@
             $tpLandscape = (bool) (optional($marksheet ?? null)->landscape);
             $tpTwoUp = $tpLandscape && count($semester_items) > 1;
 
-            // An odd number of semesters leaves half of the last row empty.
-            // The totals and the key go in that gap instead of opening a new
-            // band below it, which is the whole point of pairing them up.
-            $tpFillTotalsInGrid = $tpTwoUp && (count($semester_items) % 2 === 1);
+
+            // Sideways, the semesters run down two columns, in order, split
+            // where the columns come out closest in height -- so a short
+            // resit sits under its semester instead of beside a long one with
+            // blank space below it. Each table is drawn into a buffer first
+            // so its height can be counted before the columns are laid out.
+            $tpSemTables = [];
         @endphp
 
-        @if($tpTwoUp)
-        <div class="tp-sem-grid">
-        @else
+        @if(!$tpTwoUp)
         <table class="tp-records-table">
             <thead>
                 <tr>
@@ -381,7 +382,7 @@
         @endif
 
             @foreach($semester_items as $semIdx => $semester_item)
-            @if($tpTwoUp)<div class="tp-sem-cell"><table class="tp-records-table">@endif
+            @if($tpTwoUp)@php ob_start(); @endphp<div class="tp-sem-cell"><table class="tp-records-table">@endif
             <tbody>
                 {{-- Semester Header --}}
                 <tr class="tp-sem-header">
@@ -482,22 +483,43 @@
                     <td colspan="5" style="text-align:right; font-size:8.5px; color:#555;">Credits Earned: {{ number_format($sem_earned, 1) }} / {{ number_format($sem_credits, 1) }}</td>
                 </tr>
             </tbody>
-            @if($tpTwoUp)</table></div>@endif
+            @if($tpTwoUp)</table></div>@php $tpSemTables[] = ob_get_clean(); @endphp@endif
             @endforeach
 
-            @if($tpFillTotalsInGrid)
-            <div class="tp-sem-cell tp-sem-cell-filler">
-                @include('admin.marksheet.partials.totals')
-            </div>
-            @endif
-
         @if($tpTwoUp)
+        @php
+            // Height of each table in rows, a long course title counting as
+            // the two lines it wraps to at half the page's width.
+            $tpWeights = array_map(function ($html) {
+                preg_match_all('#<td class="tp-td-title">([^<]*)</td>#', $html, $m);
+                $wrapped = count(array_filter($m[1], fn ($t) => mb_strlen(html_entity_decode(trim($t))) > 42));
+                return substr_count($html, '<tr') + $wrapped;
+            }, $tpSemTables);
+            $tpSplit = 1;
+            $tpBest = PHP_INT_MAX;
+            for ($i = 1; $i < count($tpWeights); $i++) {
+                $tall = max(array_sum(array_slice($tpWeights, 0, $i)), array_sum(array_slice($tpWeights, $i)));
+                if ($tall < $tpBest) { $tpBest = $tall; $tpSplit = $i; }
+            }
+        @endphp
+        <div class="tp-sem-cols">
+            <div class="tp-sem-col">{!! implode('', array_slice($tpSemTables, 0, $tpSplit)) !!}</div>
+            <div class="tp-sem-col">{!! implode('', array_slice($tpSemTables, $tpSplit)) !!}</div>
         </div>
         @else
         </table>
         @endif
 
-        @if(!$tpFillTotalsInGrid)
+        @if($tpLandscape)
+        {{-- Sideways: the totals across the page, then one band with the key
+             on the left and the verification and signature on the right,
+             rather than a band for each. --}}
+        @include('admin.marksheet.partials.totals', ['tpPart' => 'summary'])
+        <div class="tp-bottom">
+            <div class="tp-bottom-key">
+                @include('admin.marksheet.partials.totals', ['tpPart' => 'key'])
+            </div>
+        @else
         @include('admin.marksheet.partials.totals')
         @endif
 
@@ -545,6 +567,9 @@
                 </div>
             </div>
         </div>
+        @if($tpLandscape)
+        </div>{{-- end .tp-bottom --}}
+        @endif
 
         {{-- End marker --}}
         <div class="tp-end-marker">End of Transcript</div>

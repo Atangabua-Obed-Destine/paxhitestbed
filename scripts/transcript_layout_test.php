@@ -516,16 +516,18 @@ if (!$marksheet || !\Illuminate\Support\Facades\Schema::hasColumn('marksheet_set
         $request->setLaravelSession(app('session.store'));
         $html = $kernel->handle($request)->getContent();
 
-        check('semesters are laid out in a grid rather than stacked',
-            str_contains($html, 'tp-sem-grid') && str_contains($html, 'tp-sem-cell'),
-            'without the grid they are still one above the other');
+        // Two columns, each table under the one before it, split where the
+        // columns come out closest in height (a short resit under its
+        // semester, not beside a long one with blank space below it).
+        check('semesters are laid out in two columns rather than stacked',
+            substr_count($html, 'class="tp-sem-col"') === 2 && str_contains($html, 'tp-sem-cell'),
+            'without the columns they are still one above the other');
 
         check('the page itself is turned sideways',
             str_contains($html, 'size: A4 landscape') && str_contains($html, 'width: 297mm'),
             'a grid on a portrait page gives two narrow columns, not two semesters');
 
-        // An odd number of semesters leaves half a row empty; the totals and the
-        // key belong in it rather than starting a band of their own.
+        // An odd number of semesters must still balance across both columns.
         $odd = null;
         foreach (Student::with('studentEnrolls.semester')->limit(300)->get() as $candidate) {
             foreach ($candidate->studentEnrolls->groupBy('matricule') as $enrolls) {
@@ -548,9 +550,14 @@ if (!$marksheet || !\Illuminate\Support\Facades\Schema::hasColumn('marksheet_set
             $request->setLaravelSession(app('session.store'));
             $oddHtml = $kernel->handle($request)->getContent();
 
-            check('an odd semester shares its row with the totals and the key',
-                str_contains($oddHtml, 'tp-sem-cell-filler'),
-                'otherwise half the last row is blank and the totals open a new band below it');
+            // No half-empty row to fill any more: the columns are balanced, the
+            // totals run across under them, and the key shares one band with
+            // the verification and the signature.
+            preg_match_all('#<div class="tp-sem-col">(.*?)</div>\s*(?=<div class="tp-sem-col">|</div>)#s', $oddHtml, $cols);
+            check('an odd number of semesters still fills both columns',
+                count($cols[1]) === 2 && substr_count($cols[1][0], 'tp-sem-cell') >= 1 && substr_count($cols[1][1], 'tp-sem-cell') >= 1);
+            check('the key shares a band with the verification and the signature',
+                (bool) preg_match('#class="tp-bottom".*?class="tp-key".*?class="tp-footer-section"#s', $oddHtml));
         }
     } finally {
         \App\Models\MarksheetSetting::where('status', '1')->update(['landscape' => $landscapeBefore]);

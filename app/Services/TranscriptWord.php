@@ -161,54 +161,51 @@ class TranscriptWord
             }
         }
 
-        // The semesters: two to a row on a sideways page, as printed.
-        $sems = $p['semesters'];
-        if ($p['twoUp']) {
-            $half = (int) ($width / 2);
+        // The semesters. Sideways, in the page's two columns, each table under
+        // the one before it -- the same split as the printout.
+        $tight = ['spaceBefore' => 0, 'spaceAfter' => 0];
+        if ($p['columns']) {
+            $gap = 280;
+            $half = (int) (($width - $gap) / 2);
             $grid = $section->addTable(['layout' => 'fixed', 'cellMarginLeft' => 0, 'cellMarginRight' => 0]);
-            foreach (array_chunk($sems, 2) as $pair) {
-                $grid->addRow();
-                foreach ([0, 1] as $j) {
-                    $cell = $grid->addCell($half, ['valign' => 'top']);
-                    if (isset($pair[$j])) {
-                        $this->semester($cell, $pair[$j], $half - 170, $k, true);
-                        $cell->addText('', [], $tight);
-                    } elseif ($p['fillerTotals']) {
-                        $this->totals($cell, $p, $half - 170, $k, 2);
-                    }
+            $grid->addRow();
+            foreach ($p['columns'] as $j => $column) {
+                $cell = $grid->addCell($half + ($j === 0 ? $gap : 0), ['valign' => 'top']);
+                foreach ($column as $sem) {
+                    $this->semester($cell, $sem, $half, $k, true);
+                    $cell->addText('', ['size' => 4], $tight);
                 }
             }
         } else {
-            foreach ($sems as $sem) {
+            foreach ($p['semesters'] as $sem) {
                 $this->semester($section, $sem, $width, $k, false);
                 $section->addText('', ['size' => 4], $tight);
             }
         }
-        if (!$p['fillerTotals']) {
-            $this->totals($section, $p, $width, $k, $landscape ? 4 : 3);
-        }
 
-        // Verification on the left, the Registrar's signature on the right.
-        $foot = $section->addTable(['layout' => 'fixed', 'cellMarginTop' => $k < 1 ? 40 : 120]);
-        $foot->addRow();
-        $left = $foot->addCell((int) ($width * 0.62), ['valign' => 'bottom']);
-        if ($p['verifyUrl'] !== '') {
-            $inner = $left->addTable(['layout' => 'fixed']);
-            $inner->addRow();
-            $qr = $this->qrImage($p['verifyUrl']);
-            $inner->addCell(1250, ['valign' => 'center'])->addImage($qr, ['unit' => ImageStyle::UNIT_PT, 'width' => $k < 1 ? 42 : 54, 'height' => $k < 1 ? 42 : 54]);
-            $text = $inner->addCell((int) ($width * 0.62) - 1300, ['valign' => 'center']);
-            $text->addText(Str::upper($p['verifyTitle']), ['size' => round(7 * $k, 1), 'bold' => true, 'spacing' => 20], $tight);
-            foreach ($p['verifyLines'] as $line) {
-                $text->addText($line, ['size' => round(6.5 * $k, 1), 'color' => '444444'], $tight);
-            }
+        $this->summary($section, $p, $width, $k);
+
+        if ($landscape) {
+            // One band: the key on the left, the verification above the
+            // Registrar's line on the right.
+            $band = $section->addTable(['layout' => 'fixed', 'cellMarginTop' => 60]);
+            $band->addRow();
+            $keyW = (int) ($width * 0.58);
+            $this->key($band->addCell($keyW, ['valign' => 'top']), $p, $keyW - 200, $k, 2);
+            $side = $band->addCell($width - $keyW, ['valign' => 'top']);
+            $this->verification($side, $p, $width - $keyW, $k);
+            $side->addText('', [], ['spaceBefore' => $k < 1 ? 300 : 500, 'spaceAfter' => 0]);
+            $this->signature($side, $p, $width - $keyW - 100, $k);
+        } else {
+            $this->key($section, $p, $width, $k, 3);
+            // Verification on the left, the Registrar's signature on the right.
+            $foot = $section->addTable(['layout' => 'fixed', 'cellMarginTop' => $k < 1 ? 40 : 120]);
+            $foot->addRow();
+            $this->verification($foot->addCell((int) ($width * 0.62), ['valign' => 'bottom']), $p, (int) ($width * 0.62), $k);
+            $right = $foot->addCell((int) ($width * 0.38), ['valign' => 'bottom']);
+            $right->addText('', [], ['spaceBefore' => $k < 1 ? 380 : 900, 'spaceAfter' => 0]);
+            $this->signature($right, $p, (int) ($width * 0.36), $k);
         }
-        $right = $foot->addCell((int) ($width * 0.38), ['valign' => 'bottom']);
-        $right->addText('', [], ['spaceBefore' => $k < 1 ? 380 : 900, 'spaceAfter' => 0]);
-        $sig = $right->addTable(['layout' => 'fixed']);
-        $sig->addRow();
-        $sig->addCell((int) ($width * 0.36), ['borderTopSize' => 8, 'borderTopColor' => '1A1A1A'])
-            ->addText(Str::upper($p['registrar']), ['size' => round(7 * $k, 1), 'bold' => true, 'spacing' => 20], $center);
 
         if ($p['end'] !== '') {
             $section->addText('— — —   ' . Str::upper($p['end']) . '   — — —', ['size' => round(6 * $k, 1), 'color' => '999999', 'spacing' => 40], $center + ['spaceBefore' => 80]);
@@ -263,38 +260,69 @@ class TranscriptWord
         }
     }
 
-    protected function totals($container, array $p, int $width, float $k, int $keyColumns): void
+    protected function summary($container, array $p, int $width, float $k): void
     {
+        if (!$p['summary']) {
+            return;
+        }
+        $center = ['spaceBefore' => 0, 'spaceAfter' => 0, 'alignment' => Jc::CENTER];
+        $n = count($p['summary']);
+        $box = $container->addTable(['layout' => 'fixed', 'borderSize' => 12, 'borderColor' => '1A1A1A', 'cellMarginTop' => 30, 'cellMarginBottom' => 30]);
+        $box->addRow();
+        foreach ($p['summary'] as $i => [$label, $value]) {
+            $cell = $box->addCell((int) ($width / $n), ['borderRightSize' => $i < $n - 1 ? 4 : 0, 'borderRightColor' => '999999']);
+            $cell->addText(Str::upper($label), ['size' => round(6 * $k, 1), 'color' => '555555', 'spacing' => 20], $center);
+            $cell->addText($value, ['name' => 'Georgia', 'bold' => true, 'size' => round(($i === 0 ? 14 : 12) * $k)], $center);
+        }
+    }
+
+    protected function key($container, array $p, int $width, float $k, int $keyColumns): void
+    {
+        if (!$p['key']) {
+            return;
+        }
         $tight = ['spaceBefore' => 0, 'spaceAfter' => 0];
-        $center = $tight + ['alignment' => Jc::CENTER];
-
-        if ($p['summary']) {
-            $n = count($p['summary']);
-            $box = $container->addTable(['layout' => 'fixed', 'borderSize' => 12, 'borderColor' => '1A1A1A', 'cellMarginTop' => 40, 'cellMarginBottom' => 40]);
-            $box->addRow();
-            foreach ($p['summary'] as $i => [$label, $value]) {
-                $cell = $box->addCell((int) ($width / $n), ['borderRightSize' => $i < $n - 1 ? 4 : 0, 'borderRightColor' => '999999']);
-                $cell->addText(Str::upper($label), ['size' => round(6 * $k, 1), 'color' => '555555', 'spacing' => 20], $center);
-                $cell->addText($value, ['name' => 'Georgia', 'bold' => true, 'size' => round(($i === 0 ? 14 : 12) * $k)], $center);
+        $container->addText(Str::upper($p['keyTitle'] ?: 'Key to this Transcript'), ['size' => round(6.5 * $k, 1), 'bold' => true, 'spacing' => 20],
+            $tight + ['alignment' => Jc::CENTER, 'spaceBefore' => $k < 1 ? 40 : 100, 'spaceAfter' => 20]);
+        $perCol = (int) ceil(count($p['key']) / $keyColumns);
+        $cols = array_chunk($p['key'], $perCol);
+        $key = $container->addTable(['layout' => 'fixed', 'borderTopSize' => 4, 'borderTopColor' => '999999', 'cellMarginLeft' => 20]);
+        $colW = (int) ($width / $keyColumns);
+        for ($r = 0; $r < $perCol; $r++) {
+            $key->addRow();
+            foreach ($cols as $c) {
+                [$term, $def] = $c[$r] ?? ['', ''];
+                $key->addCell((int) ($colW * 0.3))->addText($term, ['size' => round(6 * $k, 1), 'bold' => true], $tight);
+                $key->addCell((int) ($colW * 0.7))->addText($def, ['size' => round(6 * $k, 1), 'color' => '444444'], $tight);
             }
         }
+    }
 
-        if ($p['key']) {
-            $container->addText(Str::upper($p['keyTitle'] ?: 'Key to this Transcript'), ['size' => round(6.5 * $k, 1), 'bold' => true, 'spacing' => 20],
-                $center + ['spaceBefore' => $k < 1 ? 40 : 100, 'spaceAfter' => 20]);
-            $perCol = (int) ceil(count($p['key']) / $keyColumns);
-            $cols = array_chunk($p['key'], $perCol);
-            $key = $container->addTable(['layout' => 'fixed', 'borderTopSize' => 4, 'borderTopColor' => '999999', 'cellMarginLeft' => 20]);
-            $colW = (int) ($width / $keyColumns);
-            for ($r = 0; $r < $perCol; $r++) {
-                $key->addRow();
-                foreach ($cols as $c) {
-                    [$term, $def] = $c[$r] ?? ['', ''];
-                    $key->addCell((int) ($colW * 0.3))->addText($term, ['size' => round(6 * $k, 1), 'bold' => true], $tight);
-                    $key->addCell((int) ($colW * 0.7))->addText($def, ['size' => round(6 * $k, 1), 'color' => '444444'], $tight);
-                }
-            }
+    /** The QR code beside "Verify this transcript", its address and reference. */
+    protected function verification($container, array $p, int $width, float $k): void
+    {
+        if ($p['verifyUrl'] === '') {
+            return;
         }
+        $tight = ['spaceBefore' => 0, 'spaceAfter' => 0];
+        $inner = $container->addTable(['layout' => 'fixed']);
+        $inner->addRow();
+        $qr = $this->qrImage($p['verifyUrl']);
+        $inner->addCell(1250, ['valign' => 'center'])->addImage($qr, ['unit' => ImageStyle::UNIT_PT, 'width' => $k < 1 ? 42 : 54, 'height' => $k < 1 ? 42 : 54]);
+        $text = $inner->addCell(max(1500, $width - 1300), ['valign' => 'center']);
+        $text->addText(Str::upper($p['verifyTitle']), ['size' => round(7 * $k, 1), 'bold' => true, 'spacing' => 20], $tight);
+        foreach ($p['verifyLines'] as $line) {
+            $text->addText($line, ['size' => round(6.5 * $k, 1), 'color' => '444444'], $tight);
+        }
+    }
+
+    protected function signature($container, array $p, int $width, float $k): void
+    {
+        $sig = $container->addTable(['layout' => 'fixed']);
+        $sig->addRow();
+        $sig->addCell($width, ['borderTopSize' => 8, 'borderTopColor' => '1A1A1A'])
+            ->addText(Str::upper($p['registrar']), ['size' => round(7 * $k, 1), 'bold' => true, 'spacing' => 20],
+                ['spaceBefore' => 0, 'spaceAfter' => 0, 'alignment' => Jc::CENTER]);
     }
 
     // ---------------------------------------------------------------- pictures
@@ -404,10 +432,8 @@ class TranscriptWord
                 ];
             }
 
-            $p['twoUp'] = $xp->query(".//div[{$cls('tp-sem-grid')}]", $page)->length > 0;
-            $p['fillerTotals'] = $xp->query(".//div[{$cls('tp-sem-cell-filler')}]", $page)->length > 0;
             $p['semesters'] = [];
-            foreach ($xp->query(".//table[{$cls('tp-records-table')}]/tbody", $page) as $tbody) {
+            $parseSemester = function (\DOMNode $tbody) use ($xp, $text) {
                 $sem = ['header' => '', 'cols' => [], 'rows' => [], 'subtotal' => [], 'gpa' => []];
                 foreach ($xp->query('./tr', $tbody) as $tr) {
                     /** @var DOMElement $tr */
@@ -429,7 +455,19 @@ class TranscriptWord
                         $sem['rows'][] = array_column($cells, 0);
                     }
                 }
-                $p['semesters'][] = $sem;
+                return $sem;
+            };
+            foreach ($xp->query(".//table[{$cls('tp-records-table')}]/tbody", $page) as $tbody) {
+                $p['semesters'][] = $parseSemester($tbody);
+            }
+            // Sideways: the page's own two columns, as laid out for print.
+            $p['columns'] = [];
+            foreach ($xp->query(".//div[{$cls('tp-sem-cols')}]/div[{$cls('tp-sem-col')}]", $page) as $col) {
+                $column = [];
+                foreach ($xp->query(".//table[{$cls('tp-records-table')}]/tbody", $col) as $tbody) {
+                    $column[] = $parseSemester($tbody);
+                }
+                $p['columns'][] = $column;
             }
 
             $p['summary'] = [];

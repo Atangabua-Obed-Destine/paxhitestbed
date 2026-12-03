@@ -367,21 +367,25 @@
     }
 
     @if($tpLandscape)
-    /* --- Two semesters to a row ---
-       Each semester becomes a table of its own so the pair can sit side by
-       side; every tbody already carries its own column headers, so a standalone
-       table still reads correctly on its own. */
-    .tp-sem-grid {
+    /* --- The semesters in two columns ---
+       Each semester is a table of its own; the page splits them, in order,
+       into two columns of about equal height (see the page), so a short
+       resit sits under its semester rather than beside a long one with blank
+       space below it. Every tbody carries its own column headers, so a
+       standalone table still reads correctly on its own. */
+    .tp-sem-cols {
       display: flex;
-      flex-wrap: wrap;
       gap: 5mm;
       align-items: flex-start;
     }
-    .tp-sem-cell {
-      /* calc keeps the pair honest when the gap changes; min-width:0 stops a
-         long course title forcing the cell wider than its half. */
-      flex: 1 1 calc(50% - 2.5mm);
+    .tp-sem-col {
+      /* min-width:0 stops a long course title forcing a column wider than
+         its half. */
+      flex: 1 1 0;
       min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 3mm;
     }
     .tp-sem-cell > table {
       width: 100%;
@@ -390,10 +394,26 @@
     /* Half the width means half the room for a course title, so the type scale
        comes down with it rather than wrapping every title onto three lines. */
     .tp-sem-cell .tp-records-table tbody td { font-size: 9px; }
-    .tp-sem-cell .tp-col-headers th { font-size: 7.5px; }
+    .tp-sem-cell .tp-col-headers th { font-size: 7px; }
     .tp-sem-cell .tp-sem-header td { font-size: 9px; }
-    .tp-sem-cell .tp-col-title { width: 30%; }
-    .tp-sem-cell .tp-col-code { width: 13%; }
+    /* Rows set close, single-spaced, as a register is: the padding and the
+       font's own leading were half of every row's height. */
+    .tp-sem-cell .tp-records-table tbody td { padding: 0 3px; line-height: 1.15; }
+    .tp-sem-cell .tp-col-headers th { padding: 1px 3px; line-height: 1.1; }
+    .tp-sem-cell .tp-sem-header td { padding: 2px 3px 1px; }
+    .tp-sem-cell .tp-sem-subtotal td { padding: 1.5px 3px 0; }
+    .tp-sem-cell .tp-sem-gpa td { padding: 0 3px 2px; }
+    /* The course title takes the width the figures do not need, so fewer
+       titles wrap onto a second line. */
+    .tp-sem-cell .tp-col-code { width: 11%; }
+    .tp-sem-cell .tp-col-title { width: 36%; }
+    .tp-sem-cell .tp-col-type { width: 5%; }
+    .tp-sem-cell .tp-col-cv { width: 7%; }
+    .tp-sem-cell .tp-col-att { width: 9%; }
+    .tp-sem-cell .tp-col-ern { width: 8%; }
+    .tp-sem-cell .tp-col-gpt { width: 8%; }
+    .tp-sem-cell .tp-col-grd { width: 6%; }
+    .tp-sem-cell .tp-col-qpt { width: 10%; }
     @endif
 
     @if($tpLandscape)
@@ -412,8 +432,6 @@
     .tp-grade-scale-title { margin-bottom: 2px; padding-bottom: 1px; }
     .tp-key-grid { column-count: 4; }
 
-    /* An odd number of semesters leaves half a row empty. The totals and the
-       key move into that gap rather than starting a new band below it. */
     /* The details in two wide rows (see the page): five pairs across, so each
        value gets a little room off its colon and a gutter before the next. */
     .tp-info-wide .tp-info-label { padding-right: 0; }
@@ -423,10 +441,34 @@
        stay whole, so a name or a date never breaks in two. */
     .tp-info-wide .tp-info-value.tp-info-wrap { white-space: normal; }
 
-    .tp-sem-cell-filler { display: flex; flex-direction: column; gap: 3mm; }
-    .tp-sem-cell-filler .tp-summary-bar { margin-top: 0; }
-    .tp-sem-cell-filler .tp-key { margin-top: 0; }
-    .tp-sem-cell-filler .tp-key-grid { column-count: 2; }
+    /* The foot in one band: the key on the left, the verification above the
+       Registrar's line on the right. Two bands (key, then verification and
+       signature) were what carried the foot of a long record onto a second
+       sheet. */
+    .tp-bottom {
+      display: flex;
+      gap: 8mm;
+      align-items: stretch;
+      margin-top: 5px;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+    .tp-bottom-key { flex: 1 1 58%; min-width: 0; }
+    .tp-bottom .tp-key { margin-top: 0; }
+    .tp-bottom .tp-key-grid { column-count: 2; }
+    .tp-bottom .tp-footer-section { flex: 1 1 42%; min-width: 0; margin-top: 0; display: flex; }
+    .tp-bottom .tp-foot {
+      flex-direction: column;
+      align-items: stretch;
+      justify-content: space-between;
+      gap: 6px;
+      width: 100%;
+      margin-top: 0;
+      padding-top: 0;
+      border-top: 0;
+    }
+    .tp-bottom .tp-signatures { flex: 0 0 auto; width: 100%; }
+    .tp-bottom .tp-sig-block { padding-top: 22px; }
     @endif
 
     /* --- Academic Records Table --- */
