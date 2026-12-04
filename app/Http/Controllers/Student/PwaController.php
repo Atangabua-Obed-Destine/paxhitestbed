@@ -32,8 +32,13 @@ class PwaController extends Controller
 
         $manifest = [
             'id' => $this->scope(),
-            'name' => $name,
-            'short_name' => config('pwa.short_name') ?: $this->shorten($name),
+            // "Student" in the name, so beside the staff app (Admin\StaffPwaController)
+            // on one phone the two are told apart; the short name is the
+            // school's own (PWA_SHORT_NAME, else the app name, e.g. PAXHI),
+            // not the full title cut to twelve letters ("PAX HIGHER I").
+            'name' => __(':school Student', ['school' => $name]),
+            'short_name' => __(':school Student', ['school' => config('pwa.short_name')
+                ?: (mb_strlen((string) config('app.name')) <= 12 ? (string) config('app.name') : $this->shorten($name))]),
             'description' => __('The student portal for :school', ['school' => $name]),
             'start_url' => route('student.login'),
             'scope' => $this->scope(),

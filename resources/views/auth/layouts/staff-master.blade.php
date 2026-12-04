@@ -3,6 +3,23 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    {{-- The staff portal installs as its own app (App\Http\Controllers\Admin\StaffPwaController);
+         on its own host (staff.paxhi.org) separately from the student app. --}}
+    @if(config('pwa.enabled'))
+        <link rel="manifest" href="{{ route('admin.pwa.manifest') }}">
+        <meta name="theme-color" content="{{ config('pwa.staff_theme_color', '#1a1a1a') }}">
+        <meta name="mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-title" content="{{ __(':school Staff', ['school' => config('pwa.short_name') ?: config('app.name')]) }}">
+        <link rel="apple-touch-icon" href="{{ asset('pwa/icon-192.png') }}">
+        <script>
+            if ('serviceWorker' in navigator) {
+                window.addEventListener('load', function () {
+                    navigator.serviceWorker.register(@json(route('admin.pwa.sw')), { scope: @json(rtrim(url('admin'), '/') . '/') }).catch(function () {});
+                });
+            }
+        </script>
+    @endif
     <meta name="robots" content="noindex">
     <title>@yield('title') - {{ institution_name() }}</title>
 

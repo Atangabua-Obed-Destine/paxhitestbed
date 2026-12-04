@@ -164,6 +164,12 @@ Route::get('locale/language/{locale}', function ($locale) {
 
 // Auth Routes
 Route::middleware(['XSS'])->prefix('admin')->group(function () {
+    // The staff portal as an installable app (App\Http\Controllers\Admin\StaffPwaController).
+    // Open to guests: the login page is where it is installed from.
+    Route::get('manifest.webmanifest', [\App\Http\Controllers\Admin\StaffPwaController::class, 'manifest'])->name('admin.pwa.manifest');
+    Route::get('sw.js', [\App\Http\Controllers\Admin\StaffPwaController::class, 'serviceWorker'])->name('admin.pwa.sw');
+    Route::get('offline', [\App\Http\Controllers\Admin\StaffPwaController::class, 'offline'])->name('admin.pwa.offline');
+
     // Auth::routes();
     Auth::routes(['register' => false]);
     

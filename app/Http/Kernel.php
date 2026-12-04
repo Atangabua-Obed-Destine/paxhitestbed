@@ -19,6 +19,8 @@ class Kernel extends HttpKernel
         \App\Http\Middleware\TrimStrings::class,
         \Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull::class,
         \App\Http\Middleware\TrustProxies::class,
+        // Each portal on its own address (config/portals.php); off unless set.
+        \App\Http\Middleware\PortalHosts::class,
         \App\Http\Middleware\DDoSProtection::class,
         \App\Http\Middleware\SQLInjectionProtection::class,
         \App\Http\Middleware\SecurityHeaders::class,
