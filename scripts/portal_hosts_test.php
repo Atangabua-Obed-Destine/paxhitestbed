@@ -66,5 +66,41 @@ check('the staff app has its own worker, limited to /admin/', $sw[0] === 200 && 
 check('which never caches a page', !str_contains($sw[2]->getContent(), "request.mode === 'navigate') {\n    event.respondWith(caches"));
 check('the staff login offers the install', str_contains($hit('https://staff.paxhi.org/admin/login')[2]->getContent(), 'admin/manifest.webmanifest'));
 
+echo "\n=== \"Login as student\" across the two addresses ===\n";
+$cookieJar = [];
+$visit = function (string $url) use ($kernel, &$cookieJar) {
+    $r = Illuminate\Http\Request::create($url, 'GET', [], $cookieJar);
+    $res = $kernel->handle($r);
+    $kernel->terminate($r, $res);
+    foreach ($res->headers->getCookies() as $c) { $cookieJar[$c->getName()] = $c->getValue(); }
+    return [$res->getStatusCode(), (string) $res->headers->get('Location')];
+};
+$admin = App\User::where('is_admin', 1)->where('status', '1')->first();
+$student = App\Models\Student::where('status', '1')->whereHas('studentEnrolls')->first();
+if ($admin && $student && $admin->can('student-edit')) {
+    Illuminate\Support\Facades\Auth::guard('web')->login($admin);
+    $go = $visit('https://staff.paxhi.org/admin/admission/student/' . $student->id . '/impersonate');
+    $handed = $go[0] === 302 && preg_match('#^https://student\.paxhi\.org/student/impersonate/[A-Za-z0-9]{48}$#', $go[1]);
+    check('impersonating from the staff address hands over to the student address', (bool) $handed, $go[1]);
+    Illuminate\Support\Facades\Auth::guard('web')->logout();
+    $cookieJar = [];
+    $in = $visit($go[1]);
+    check('the student address signs the admin in as the student', $in[0] === 302 && $in[1] === 'https://student.paxhi.org' . parse_url(route('student.dashboard.index'), PHP_URL_PATH)
+        && (int) Illuminate\Support\Facades\Auth::guard('student')->id() === (int) $student->id, $in[1]);
+    check('with the impersonation banner\'s marker set', (int) app('session.store')->get('impersonate_admin_id') === (int) $admin->id);
+    $leave = $visit('https://student.paxhi.org/student/leave-impersonation');
+    check('leaving goes back to the student list on the staff address', $leave[1] === 'https://staff.paxhi.org/admin/admission/student', $leave[1]);
+    Illuminate\Support\Facades\Auth::guard('student')->logout();
+    $cookieJar = [];
+    $again = $visit($go[1]);
+    check('the pass works only once', str_contains($again[1], '/student/login') && !Illuminate\Support\Facades\Auth::guard('student')->check(), $again[1]);
+    $token = App\Support\PortalHandoff::issue((int) $admin->id, (int) $student->id);
+    Illuminate\Support\Facades\Cache::forget('portal-handoff:' . hash('sha256', $token));
+    $cookieJar = [];
+    check('an expired pass signs nobody in', str_contains($visit('https://student.paxhi.org/student/impersonate/' . $token)[1], '/student/login'));
+} else {
+    echo "  SKIP  no admin with student-edit, or no student\n";
+}
+
 echo "\n$pass passed, $fail failed\n";
 exit($fail ? 1 : 0);

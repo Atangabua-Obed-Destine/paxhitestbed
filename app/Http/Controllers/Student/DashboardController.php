@@ -550,7 +550,15 @@ class DashboardController extends Controller
         if (session()->has('impersonate_admin_id')) {
             session()->forget('impersonate_admin_id');
             Auth::guard('student')->logout();
-            
+
+            // Back to the student list -- on the staff address when the portals
+            // have their own (config/portals.php), where the admin is still
+            // signed in.
+            $staffHost = (string) config('portals.staff_host');
+            if ($staffHost !== '' && strtolower(request()->getHost()) !== strtolower($staffHost)) {
+                return redirect()->away(request()->getScheme() . '://' . $staffHost . parse_url(route('admin.student.index'), PHP_URL_PATH));
+            }
+
             // Redirect back to admin students list
             return redirect()->route('admin.student.index');
         }

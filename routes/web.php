@@ -1522,6 +1522,10 @@ Route::prefix('student')->name('student.')->namespace('Student')->group(function
     Route::get('/sw.js', 'PwaController@serviceWorker')->name('pwa.sw');
     Route::get('/offline', 'PwaController@offline')->name('pwa.offline');
 
+    // "Login as student" arriving from the staff address with a one-time pass
+    // (App\Support\PortalHandoff). Open to guests: the pass is the credential.
+    Route::get('/impersonate/{token}', 'ImpersonationController@enter')->where('token', '[A-Za-z0-9]{48}')->name('impersonate.enter');
+
     Route::namespace('Auth')->group(function(){
 
         // Login Routes

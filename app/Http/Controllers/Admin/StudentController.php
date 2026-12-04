@@ -1506,6 +1506,16 @@ class StudentController extends Controller
 
         $student = Student::findOrFail($id);
 
+        // With the portals on their own addresses (config/portals.php) the
+        // student portal keeps its own session, so the sign-in is handed over
+        // to it with a one-time pass instead of being made here.
+        $studentHost = (string) config('portals.student_host');
+        if ($studentHost !== '' && strtolower(request()->getHost()) !== strtolower($studentHost)) {
+            $token = \App\Support\PortalHandoff::issue((int) Auth::guard('web')->id(), (int) $student->id);
+
+            return redirect()->away(request()->getScheme() . '://' . $studentHost . '/student/impersonate/' . $token);
+        }
+
         // Store the original admin ID in the session
         session()->put('impersonate_admin_id', Auth::guard('web')->user()->id);
 
