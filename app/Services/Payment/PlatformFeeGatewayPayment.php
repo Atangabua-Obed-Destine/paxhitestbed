@@ -127,8 +127,10 @@ class PlatformFeeGatewayPayment
             'redirectUrl' => route('payment.fapshi.return', $transaction->id),
         ];
 
-        if (filled($student->email)) {
-            $payload['email'] = $student->email;
+        // Optional to Fapshi, but a malformed one ("name@com") makes it refuse
+        // the whole payment, so the student could never pay. Leave it out.
+        if ($email = $this->gatewayEmail($student->email)) {
+            $payload['email'] = $email;
         }
 
         $transaction->raw_request = $payload;
@@ -573,6 +575,18 @@ class PlatformFeeGatewayPayment
         $safe = preg_replace('/[^A-Za-z0-9_-]/', '', (string) $value) ?: 'STUDENT';
 
         return Str::limit($safe, 100, '');
+    }
+
+    /** The student's email if it is a real-looking address (domain with a dot), else null. */
+    protected function gatewayEmail(?string $value): ?string
+    {
+        $email = trim((string) $value);
+
+        if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return null;
+        }
+
+        return str_contains(substr(strrchr($email, '@'), 1), '.') ? $email : null;
     }
 
     /** Fapshi's own confirmation date, where it gave a usable one. */

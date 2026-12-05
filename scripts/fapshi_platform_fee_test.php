@@ -460,6 +460,22 @@ try {
     check('the old one is marked expired', 'expired', $transaction->refresh()->status);
     check('and there are now two transactions', $transactionsBefore + 2, FapshiTransaction::count());
 
+    echo "\n=== 5a. a malformed email never blocks a payment ===\n";
+
+    // Live: Fapshi answered 400 "Invalid email address" for "ngeh6email@com"
+    // and the student could not pay at all. The email is optional to Fapshi.
+    $emailStudent = Student::findOrFail(CLEAN_STUDENT_4);
+    $emailBefore = $emailStudent->email;
+    foreach (['suite.nodot@com' => null, 'suite not an email' => null, ' suite.payer@gmail.com ' => 'suite.payer@gmail.com'] as $given => $sent) {
+        unsettle($emailStudent);
+        DB::table('students')->where('id', $emailStudent->id)->update(['email' => $given]);
+        fakeInitiateOk('FAPSHI-EMAIL');
+        $r = gateway()->initiate($emailStudent->refresh());
+        check("email " . json_encode($given) . " -> sent as " . json_encode($sent), $sent, $r['ok'] ? ($r['transaction']->raw_request['email'] ?? null) : 'refused');
+    }
+    DB::table('students')->where('id', $emailStudent->id)->update(['email' => $emailBefore]);
+    unsettle($emailStudent->refresh());
+
     echo "\n=== 5b. a student whose enrolment has no session ===\n";
 
     // 39 enrolments on this database carry no session. Matching with
