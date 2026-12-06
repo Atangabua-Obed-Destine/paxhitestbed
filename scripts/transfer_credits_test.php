@@ -35,6 +35,9 @@ function check($label, $ok, $detail = '') {
 }
 
 $PROGRAM = 1;
+// Where staff pages live: on a server with its own staff address, any other
+// address redirects there (AppHttpMiddlewarePortalHosts).
+$STAFF = config('portals.staff_host') ? 'https://' . config('portals.staff_host') : '';
 $entry = Semester::where('year', 2)->where('semester_type', 1)->where('is_resit', 0)->first();
 $session = DB::table('sessions')->where('current', 1)->first();
 $sectionId = DB::table('enroll_subjects')->where('program_id', $PROGRAM)->where('semester_id', 1)->value('section_id');
@@ -168,10 +171,10 @@ try {
     TransferCredits::forget();
     $kernel = app(Illuminate\Contracts\Http\Kernel::class);
     app()["env"] = "testing"; // CSRF is checked by the framework's own tests; here the session token cannot ride along
-    $post = function (array $extra) use ($kernel, $transfer, $input) {
+    $post = function (array $extra) use ($kernel, $transfer, $input, $STAFF) {
         $params = array_merge(['_method' => 'PUT', '_token' => app('session.store')->token(), 'university_name' => 'Test Institute of Health',
             'date' => date('Y-m-d'), 'credits' => $input], $extra);
-        $r = Illuminate\Http\Request::create('/admin/admission/student-transfer-in/' . $transfer->id, 'POST', $params);
+        $r = Illuminate\Http\Request::create($STAFF . '/admin/admission/student-transfer-in/' . $transfer->id, 'POST', $params);
         $r->setLaravelSession(app('session.store'));
         $res = $kernel->handle($r);
         return $res;
@@ -182,13 +185,13 @@ try {
     check('but shows what would be saved', (app('session.store')->get('transferPreview')['credited'] ?? null) === 4);
     $res = $post(['confirm' => 1]);
     check('"Confirm and save" saves', TransferCredit::where('student_id', $student->id)->where('decision', 'credited')->count() === 4);
-    $get = Illuminate\Http\Request::create('/admin/admission/student-transfer-in/' . $transfer->id . '/edit', 'GET');
+    $get = Illuminate\Http\Request::create($STAFF . '/admin/admission/student-transfer-in/' . $transfer->id . '/edit', 'GET');
     $page = $kernel->handle($get);
     $body = (string) $page->getContent();
     check('the evaluation page opens', $page->getStatusCode() === 200, (string) $page->getStatusCode());
     check('listing our courses by semester', str_contains($body, e($s1[3]->title)) && str_contains($body, 'tc-semester'));
     check('with the saved decision and mark filled in', str_contains($body, 'value="14"') && str_contains($body, 'value="ANA101"'));
-    $list = $kernel->handle(Illuminate\Http\Request::create('/admin/admission/student-transfer-in', 'GET'));
+    $list = $kernel->handle(Illuminate\Http\Request::create($STAFF . '/admin/admission/student-transfer-in', 'GET'));
     check('the transfer list shows the evaluation', str_contains((string) $list->getContent(), '4 credited, ' . ($all - 4) . ' owed'));
     $bad = $post(['confirm' => 1, 'credits' => [$s1[0]->id => ['decision' => 'credited', 'source_title' => 'X', 'source_mark' => '6', 'source_scale' => 20]]]);
     check('a failing mark is refused even with confirm', (float) TransferCredit::where('student_id', $student->id)->where('subject_id', $s1[0]->id)->value('marks') === 70.0);
@@ -197,7 +200,7 @@ try {
     Illuminate\Support\Facades\Mail::fake();
     $batch = DB::table('batches')->where('status', '1')->orderByDesc('id')->value('id');
     $email = 'transfer.form.' . random_int(1000, 9999) . '@example.test';
-    $create = Illuminate\Http\Request::create('/admin/admission/student-transfer-in', 'POST', [
+    $create = Illuminate\Http\Request::create($STAFF . '/admin/admission/student-transfer-in', 'POST', [
         '_token' => app('session.store')->token(),
         'batch' => $batch, 'program' => $PROGRAM, 'session' => $session->id, 'semester' => $entry->id, 'section' => $sectionId,
         'admission_date' => date('Y-m-d'), 'first_name' => 'Form', 'last_name' => 'Transfer', 'email' => $email,
