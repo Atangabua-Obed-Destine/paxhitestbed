@@ -156,7 +156,9 @@ class ApplicationCompleteness
 
             foreach (DegreeTypeFormConfig::documents($degreeType, $application) as $key => $document) {
                 if (!empty($document['required']) && !isset($held[$key])) {
-                    $add(6, $document['name'] ?? $key);
+                    // Requirements carry their display name under 'label'; the
+                    // bare key ("birth_certificate") is a last resort.
+                    $add(6, $document['label'] ?? $document['name'] ?? $key);
                 }
             }
         }

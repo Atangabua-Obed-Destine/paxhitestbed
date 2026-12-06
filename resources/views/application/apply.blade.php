@@ -197,6 +197,8 @@
         .review-label { font-size: 0.8rem; color: #6c757d; display: block; margin-bottom: 0.25rem; }
         .review-value { font-weight: 500; color: #212529; }
         
+        .application-header-logo { max-height: 110px; width: auto; }
+        @media (max-width: 575.98px) { .application-header-logo { max-height: 72px; margin-bottom: .5rem; } }
         .wizard-footer { display: flex; justify-content: space-between; margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid #e9ecef; }
     </style>
 
@@ -222,11 +224,23 @@
                 </div>
 
                 <!-- Header with Logos and Title -->
+                @php
+                    // On a phone the three columns stack, so a right logo lands
+                    // under the welcome text. Show it only beside the title on
+                    // wider screens, and not at all when it is the same picture
+                    // as the left one (both slots hold the same logo on paxhi).
+                    $headerLogoLeft = is_file('uploads/application-setting/'.$applicationSetting->logo_left) ? $applicationSetting->logo_left : null;
+                    $headerLogoRight = is_file('uploads/application-setting/'.$applicationSetting->logo_right) ? $applicationSetting->logo_right : null;
+                    if ($headerLogoRight && $headerLogoRight === $headerLogoLeft) {
+                        $headerLogoRight = null;
+                    }
+                    $headerBodyText = trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags((string) $applicationSetting->body))));
+                @endphp
                 <div class="row mt-2 mb-4 align-items-center">
                     <div class="col-sm-2 text-center">
                         <div class="inner">
-                            @if(is_file('uploads/application-setting/'.$applicationSetting->logo_left))
-                                <img src="{{ asset('uploads/application-setting/'.$applicationSetting->logo_left) }}" class="img-fluid" alt="Left Logo">
+                            @if($headerLogoLeft)
+                                <img src="{{ asset('uploads/application-setting/'.$headerLogoLeft) }}" class="img-fluid application-header-logo" alt="{{ $applicationSetting->title }}">
                             @endif
                         </div>
                     </div>
@@ -234,10 +248,10 @@
                         <h2 class="mb-2">{{ $applicationSetting->title }}</h2>
                         <p class="mb-0">{!! strip_tags($applicationSetting->body, '<br><b><i><strong><u><a><span><del>') !!}</p>
                     </div>
-                    <div class="col-sm-2 text-center">
+                    <div class="col-sm-2 text-center d-none d-sm-block">
                         <div class="inner">
-                            @if(is_file('uploads/application-setting/'.$applicationSetting->logo_right))
-                                <img src="{{ asset('uploads/application-setting/'.$applicationSetting->logo_right) }}" class="img-fluid" alt="Right Logo">
+                            @if($headerLogoRight)
+                                <img src="{{ asset('uploads/application-setting/'.$headerLogoRight) }}" class="img-fluid application-header-logo" alt="">
                             @endif
                         </div>
                     </div>
@@ -248,14 +262,16 @@
                     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center">
                         <strong>{{ __('Important: Complete every section and have digital copies of required documents ready before you begin.') }}</strong>
                         @if($feeCfg && !empty($feeCfg['fee_enabled']))
-                        <span class="mt-2 mt-md-0">{{ __('Application Fee:') }} {{ number_format($feeCfg['fee_amount']) }} {{ __('FCFA (non-refundable). Upload the payment receipt after submitting.') }}</span>
+                        <span class="mt-2 mt-md-0">{{ __('Application Fee:') }} {{ number_format($feeCfg['fee_amount']) }} {{ __('FCFA (non-refundable). You pay it at the last step, once every section is complete. Your application is sent as soon as the payment is confirmed.') }}</span>
                         @endif
                     </div>
                 </div>
                 @if(isset($degreeType) && $degreeType)
                 <div class="alert alert-light border" role="alert">
                     <span class="badge badge-pill badge-primary">{{ $degreeType->title }}</span>
-                    @if(!empty($settings['intro_html']))
+                    {{-- Skip the programme intro when it only repeats the line under the title. --}}
+                    @if(!empty($settings['intro_html'])
+                        && trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($settings['intro_html'])))) !== $headerBodyText)
                         <span class="ms-2">{!! strip_tags($settings['intro_html'], '<br><b><i><strong><u><a><span>') !!}</span>
                     @endif
                 </div>
