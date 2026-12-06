@@ -734,12 +734,8 @@
                             <!-- Form Start--->
                             <fieldset class="row scheduler-border">
                               <div class="form-group col-md-4">
-                                  <label for="transfer_id">{{ __('field_transfer_id') }} <span>*</span></label>
-                                  <input type="text" class="form-control autonumber" name="transfer_id" id="transfer_id" value="{{ old('transfer_id') }}" required>
-
-                                  <div class="invalid-feedback">
-                                  {{ __('required_field') }} {{ __('field_transfer_id') }}
-                                  </div>
+                                  <label for="transfer_id">{{ __('Reference (optional)') }}</label>
+                                  <input type="text" class="form-control" name="transfer_id" id="transfer_id" value="{{ old('transfer_id') }}">
                               </div>
 
                               <div class="form-group col-md-4">
@@ -771,16 +767,10 @@
                             </fieldset>
 
                             <!-- Academic Info -->
-                            <fieldset class="row scheduler-border">
-                            <legend>{{ __('field_transfer_credits') }}</legend>
-                            <div class="container-fluid">
-
-                            <div id="newTField" class="clearfix"></div>
-                            <div class="form-group">
-                                <button id="addField" type="button" class="btn btn-info"><i class="fas fa-plus"></i> {{ __('btn_add_new') }}</button>
+                            <div class="alert alert-info">
+                                <i class="fas fa-info-circle"></i>
+                                {{ __('Transfer credits come next. After saving, the credit evaluation opens: for each of our courses before the semester chosen above, you credit it from the previous school\'s transcript (with the mark obtained there) or leave it owed for the student to take here.') }}
                             </div>
-                            </div>
-                            </fieldset>
                             <!-- Form End--->
                         </section>
                     </form>

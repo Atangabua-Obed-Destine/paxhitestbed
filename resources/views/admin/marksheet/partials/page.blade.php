@@ -39,8 +39,11 @@
     foreach ($row->studentEnrolls as $item) {
         if ($item->program_id != $selectedProgramId || $item->matricule != $currentEnroll->matricule) continue;
 
-        if (!$starting_year && $item->session) $starting_year = $item->session->title;
-        if ($item->session) $ending_year = $item->session->title;
+        // Credits brought from a previous school are not a year spent here.
+        if ($item->session && !$item->is_transfer_credit) {
+            if (!$starting_year) $starting_year = $item->session->title;
+            $ending_year = $item->session->title;
+        }
 
         if (isset($item->subjectMarks)) {
             foreach ($item->subjectMarks as $mark) {
@@ -386,7 +389,8 @@
             <tbody>
                 {{-- Semester Header --}}
                 <tr class="tp-sem-header">
-                    <td colspan="9">{{ $semester_item[1] }} &mdash; {{ $semester_item[0] }} (Section: {{ $semester_item[2] }})</td>
+                    {{-- Transferred credits carry no section of ours. --}}
+                    <td colspan="9">{{ $semester_item[1] }} &mdash; {{ $semester_item[0] }}@if($semester_item[2] !== '') (Section: {{ $semester_item[2] }})@endif</td>
                 </tr>
                 {{-- Column Headers --}}
                 <tr class="tp-col-headers">

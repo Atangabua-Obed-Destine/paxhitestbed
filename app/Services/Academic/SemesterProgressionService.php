@@ -435,6 +435,7 @@ class SemesterProgressionService
             return round($mark->total_marks) >= 50;
         })
         ->pluck('subject_id')
+        ->merge(app(TransferCredits::class)->validatedSubjectIds((int) $student->id, (int) $enrollment->program_id))
         ->unique();
 
         // 1. Check courses assigned to the target semester in enrollment structure

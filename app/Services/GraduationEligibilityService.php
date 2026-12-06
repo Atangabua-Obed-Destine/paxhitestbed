@@ -144,7 +144,15 @@ class GraduationEligibilityService
             // Use the latest entry (by created_at or highest mark)
             return $subjectMarks->sortByDesc('created_at')->first();
         });
-        
+
+        // Courses credited from a transfer student's previous school count as
+        // taken, unless the course was also taken here (then that mark stands).
+        foreach (app(\App\Services\Academic\TransferCredits::class)->graduationMarks((int) $student->id, $programId) as $credit) {
+            if (!$latestMarks->has($credit->subject_id)) {
+                $latestMarks->put($credit->subject_id, $credit);
+            }
+        }
+
         return $latestMarks->values();
     }
     

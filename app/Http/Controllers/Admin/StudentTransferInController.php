@@ -27,6 +27,7 @@ use App\Models\Batch;
 use App\Support\ApplicationDocumentRequirements;
 use App\Models\ProgramSemesterFee;
 use App\Models\Fee;
+use App\Services\Academic\TransferCreditEvaluation;
 use Illuminate\Support\Facades\Log;
 
 class StudentTransferInController extends Controller
@@ -126,7 +127,7 @@ class StudentTransferInController extends Controller
             'dob' => 'required|date',
             'photo' => 'nullable|image',
             'signature' => 'nullable|image',
-            'transfer_id' => 'required',
+            'transfer_id' => 'nullable|string|max:191',
             'university_name' => 'required',
             'date' => 'required|date',
         ]);
@@ -150,6 +151,7 @@ class StudentTransferInController extends Controller
 
         // Insert Data
         DB::beginTransaction();
+        try {
 
         $student = new Student;
         $student->batch_id = $request->batch;
@@ -347,51 +349,50 @@ class StudentTransferInController extends Controller
         $enroll->save();
 
 
-        // Assign Subjects
-        $enrollSubject = EnrollSubject::where('program_id', $request->program)->where('semester_id', $request->semester)->where('section_id', $request->section)->first();
+        // No courses are attached here, as for an admitted application: the
+        // student registers their own on Course Registration, which also
+        // offers the earlier courses left owed by the credit evaluation.
 
-        if(isset($enrollSubject)){
-            foreach($enrollSubject->subjects as $subject){
-                // Attach Subject
-                $enroll->subjects()->attach($subject->id);
-            }
-        }
-
-        // Auto-assign fees for current and future semesters only (Transfer-In Smart Logic)
-        $this->autoAssignTransferInFees($enroll);
+        // Fees by the same rule as every other student: this semester and the
+        // rest of its year, from Year 1's set-up when this year has none of its
+        // own. (The older per-semester lookup found nothing for Year 2 and so
+        // billed a Year 2 transfer nothing at all.)
+        app(\App\Services\AnnualFeeAssignment::class)->assign($enroll, Auth::guard('web')->id());
 
 
         //Student Transfer Info
         $transfer = new StudentTransfer;
         $transfer->student_id = $student->id;
-        $transfer->transfer_id = $request->transfer_id;
+        // A reference is optional on the form; the table needs one.
+        $transfer->transfer_id = $request->transfer_id ?: 'TR-' . $student->student_id;
         $transfer->university_name = $request->university_name;
         $transfer->date = $request->date;
         $transfer->note = $request->note;
         $transfer->status = '0';
         $transfer->created_by = Auth::guard('web')->user()->id;
         $transfer->save();
-
-
-        // Transfer Credits
-        if(is_array($request->t_subjects)){
-        foreach($request->t_subjects as $key => $t_subject)
-        {
-            $creadit = new TransferCreadit;
-            $creadit->student_id = $student->id;
-            $creadit->program_id = $request->program;
-            $creadit->session_id = $request->t_sessions[$key];
-            $creadit->semester_id = $request->t_semesters[$key];
-            $creadit->subject_id = $request->t_subjects[$key];
-            $creadit->marks = $request->marks[$key];
-            $creadit->save();
-        }}
         DB::commit();
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            report($e);
+            Flasher::addError(__('The student could not be saved: :error', ['error' => $e->getMessage()]), __('msg_error'));
 
+            return redirect()->back()->withInput();
+        }
 
         Flasher::addSuccess(__('msg_created_successfully'), __('msg_success'));
 
-        return redirect()->route($this->route.'.index');
+        // The student's portal login, as an admitted applicant gets.
+        $credentials = app(\App\Services\StudentCredentialsMailer::class)->send($student, $password);
+        if ($credentials['sent'] ?? false) {
+            Flasher::addSuccess(__('Portal login details emailed to :email.', ['email' => $student->email]), __('msg_success'));
+        } else {
+            Flasher::addWarning(__('The portal login could not be emailed. Send it from the student record.'), __('Warning'));
+        }
+
+        // Straight on to the credit evaluation: which earlier courses are
+        // credited from the previous school and which are owed.
+        return redirect()->route($this->route.'.edit', $transfer->id);
     }
 
     /**
@@ -421,12 +422,9 @@ class StudentTransferInController extends Controller
         $data['access'] = $this->access;
 
 
-        $data['sessions'] = Session::where('status', '1')->orderBy('id', 'desc')->get();
-        $data['semesters'] = Semester::where('status', '1')->orderBy('id', 'asc')->get();
-        $data['subjects'] = Subject::where('status', '1')->orderBy('code', 'asc')->get();
-
-        $data['row'] = StudentTransfer::find($id);
-
+        $data['row'] = StudentTransfer::with('student')->findOrFail($id);
+        $data['context'] = app(TransferCreditEvaluation::class)->context($data['row']);
+        $data['scales'] = TransferCreditEvaluation::SCALES;
 
         return view($this->view.'.edit', $data);
     }
@@ -442,55 +440,49 @@ class StudentTransferInController extends Controller
     {
         // Field Validation
         $request->validate([
-            'transfer_id' => 'required',
-            'university_name' => 'required',
+            'transfer_id' => 'nullable|string|max:191',
+            'university_name' => 'required|string|max:191',
             'date' => 'required|date',
+            'credits' => 'nullable|array',
         ]);
 
+        $transfer = StudentTransfer::with('student')->findOrFail($id);
+        $evaluation = app(TransferCreditEvaluation::class);
+        $context = $evaluation->context($transfer);
 
-        DB::beginTransaction();
-        // Update Data
-        $transfer = StudentTransfer::find($id);
-        $transfer->transfer_id = $request->transfer_id;
-        $transfer->university_name = $request->university_name;
-        $transfer->date = $request->date;
-        $transfer->note = $request->note;
-        $transfer->updated_by = Auth::guard('web')->user()->id;
-        $transfer->save();
+        if (!$context['enrolment']) {
+            Flasher::addError(__('This student has no enrolment yet, so there is nothing to evaluate against.'), __('msg_error'));
 
+            return redirect()->back()->withInput();
+        }
 
-        // Transfer Credits
-        if(is_array($request->t_subjects)){
-        foreach($request->t_subjects as $key => $t_subject)
-        {
-            if(isset($request->t_creadit_id[$key])){
+        $checked = $evaluation->check($context, (array) $request->input('credits', []));
 
-                $creadit = TransferCreadit::find($request->t_creadit_id[$key]);
-                $creadit->program_id = $request->t_programs[$key];
-                $creadit->session_id = $request->t_sessions[$key];
-                $creadit->semester_id = $request->t_semesters[$key];
-                $creadit->subject_id = $request->t_subjects[$key];
-                $creadit->marks = $request->marks[$key];
-                $creadit->save();
-            }
-            else{
+        if ($checked['errors']) {
+            return redirect()->back()->withInput()->withErrors($checked['errors']);
+        }
 
-                $creadit = new TransferCreadit;
-                $creadit->student_id = $request->student_id;
-                $creadit->program_id = $request->t_programs[$key];
-                $creadit->session_id = $request->t_sessions[$key];
-                $creadit->semester_id = $request->t_semesters[$key];
-                $creadit->subject_id = $request->t_subjects[$key];
-                $creadit->marks = $request->marks[$key];
-                $creadit->save();
-            }
-        }}
-        DB::commit();
+        // Nothing is written until the registry has seen what will be saved.
+        if (!$request->boolean('confirm')) {
+            return redirect()->back()->withInput()->with('transferPreview', $checked['summary']);
+        }
 
+        DB::transaction(function () use ($transfer, $request, $evaluation, $context, $checked) {
+            $transfer->transfer_id = $request->transfer_id ?: $transfer->transfer_id;
+            $transfer->university_name = $request->university_name;
+            $transfer->date = $request->date;
+            $transfer->note = $request->note;
+            $transfer->updated_by = Auth::guard('web')->id();
+            $transfer->save();
 
-        Flasher::addSuccess(__('msg_updated_successfully'), __('msg_success'));
+            $evaluation->save($transfer, $context, $checked['rows'], Auth::guard('web')->id());
+        });
 
-        return redirect()->back();
+        Flasher::addSuccess(__('Credit evaluation saved: :credited credited, :owed owed.', [
+            'credited' => $checked['summary']['credited'], 'owed' => $checked['summary']['owed'],
+        ]), __('msg_success'));
+
+        return redirect()->route($this->route.'.edit', $transfer->id);
     }
 
     /**
@@ -504,148 +496,4 @@ class StudentTransferInController extends Controller
         //
     }
 
-    /**
-     * Auto-assign fees for transfer-in students (current and future semesters only)
-     *
-     * @param  \App\Models\StudentEnroll  $enrollment
-     * @return void
-     */
-    private function autoAssignTransferInFees($enrollment)
-    {
-        try {
-            // Get the semester
-            $semester = Semester::find($enrollment->semester_id);
-            
-            // Skip if semester not found or is resit
-            if (!$semester || $semester->is_resit) {
-                Log::info("Skipping fee assignment - semester is resit or not found");
-                return;
-            }
-
-            $academicYear = $semester->year;
-            $currentSemesterType = $semester->semester_type;
-
-            Log::info("Starting transfer-in fee assignment for Year {$academicYear}, Current Semester Type: {$currentSemesterType}");
-
-            // Get all regular semesters for this academic year
-            $yearSemesters = Semester::where('year', $academicYear)
-                ->where('is_resit', 0)
-                ->where('status', 1)
-                ->whereHas('programs', function($query) use ($enrollment) {
-                    $query->where('program_id', $enrollment->program_id);
-                })
-                ->orderBy('semester_type', 'asc')
-                ->get();
-
-            if ($yearSemesters->isEmpty()) {
-                Log::warning("No semesters found for Year {$academicYear} and Program {$enrollment->program_id}");
-                return;
-            }
-
-            Log::info("Found {$yearSemesters->count()} year semesters", [
-                'semesters' => $yearSemesters->pluck('title', 'id')->toArray()
-            ]);
-
-            // Get all student's enrollments for duplicate checking
-            $studentEnrollments = StudentEnroll::where('student_id', $enrollment->student_id)
-                ->where('program_id', $enrollment->program_id)
-                ->pluck('id')
-                ->toArray();
-
-            $feesAssigned = 0;
-            $feesSkipped = 0;
-
-            foreach ($yearSemesters as $yearSemester) {
-                // SMART LOGIC: Only assign fees for current and future semesters
-                // Skip past semesters (semester_type < current semester_type)
-                if ($yearSemester->semester_type < $currentSemesterType) {
-                    Log::info("Skipping past semester: {$yearSemester->title} (Type {$yearSemester->semester_type} < Current {$currentSemesterType})");
-                    continue;
-                }
-
-                Log::info("Processing semester: {$yearSemester->title} (Type {$yearSemester->semester_type})");
-
-                // Get configured fees for this semester
-                $configuredFees = ProgramSemesterFee::where('program_id', $enrollment->program_id)
-                    ->where('semester_id', $yearSemester->id)
-                    ->where('status', 1)
-                    ->with('feesCategory')
-                    ->get();
-
-                if ($configuredFees->isEmpty()) {
-                    Log::info("No configured fees for semester {$yearSemester->id}");
-                    continue;
-                }
-
-                foreach ($configuredFees as $feeConfig) {
-                    // Check if this fee already exists for this student in this year
-                    $existingFee = Fee::whereIn('student_enroll_id', $studentEnrollments)
-                        ->where('category_id', $feeConfig->fees_category_id)
-                        ->whereHas('studentEnroll.semester', function($query) use ($yearSemester) {
-                            $query->where('year', $yearSemester->year);
-                        })
-                        ->first();
-
-                    if ($existingFee) {
-                        Log::info("Fee already exists for {$feeConfig->feesCategory->title} in Year {$academicYear} - skipping");
-                        $feesSkipped++;
-                        continue;
-                    }
-
-                    // Calculate due date based on configured due_month/due_day or default
-                    if ($feeConfig->due_month && $feeConfig->due_day) {
-                        $year = $semester->year ?? date('Y');
-                        $dueDate = \Carbon\Carbon::createFromDate($year, $feeConfig->due_month, $feeConfig->due_day)->format('Y-m-d');
-                    } else {
-                        // Default: Current semester: 30 days, Future semester: 60 days
-                        $daysToAdd = ($yearSemester->semester_type == $currentSemesterType) ? 30 : 60;
-                        $dueDate = now()->addDays($daysToAdd)->format('Y-m-d');
-                    }
-
-                    // Calculate fine amount if configured
-                    $fineAmount = 0;
-                    if ($feeConfig->fine_amount && $feeConfig->fine_type) {
-                        if ($feeConfig->fine_type == 'fixed') {
-                            $fineAmount = $feeConfig->fine_amount;
-                        } else if ($feeConfig->fine_type == 'percentage') {
-                            $fineAmount = ($feeConfig->amount * $feeConfig->fine_amount) / 100;
-                        }
-                    }
-
-                    // Create the fee
-                    $fee = new Fee();
-                    $fee->student_enroll_id = $enrollment->id;
-                    $fee->category_id = $feeConfig->fees_category_id;
-                    $fee->fee_amount = $feeConfig->amount;
-                    $fee->discount_amount = 0;
-                    $fee->fine_amount = $fineAmount;
-                    $fee->paid_amount = 0;
-                    $fee->status = 0; // Unpaid
-                    $fee->due_date = $dueDate;
-                    $fee->note = "Auto-assigned for {$yearSemester->title} (Year {$academicYear}) - Transfer In";
-                    $fee->created_by = Auth::guard('web')->user()->id;
-                    $fee->save();
-
-                    $feesAssigned++;
-                    Log::info("Fee created for year semester {$yearSemester->title}", [
-                        'fee_id' => $fee->id,
-                        'category' => $feeConfig->feesCategory->title,
-                        'amount' => $feeConfig->amount,
-                        'due_date' => $fee->due_date
-                    ]);
-                }
-            }
-
-            Log::info("Transfer-in fee assignment completed", [
-                'fees_assigned' => $feesAssigned,
-                'fees_skipped' => $feesSkipped
-            ]);
-
-        } catch (\Exception $e) {
-            Log::error("Error auto-assigning transfer-in fees: " . $e->getMessage(), [
-                'enrollment_id' => $enrollment->id ?? null,
-                'trace' => $e->getTraceAsString()
-            ]);
-        }
-    }
 }

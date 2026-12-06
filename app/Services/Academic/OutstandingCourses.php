@@ -125,6 +125,11 @@ class OutstandingCourses
             }
         }
 
+        // A course credited from a transfer student's previous school is not owed.
+        foreach (app(TransferCredits::class)->validatedSubjectIds((int) $student->id, $programId) as $creditedId) {
+            $validated[$creditedId] = true;
+        }
+
         $pending = $this->pendingResitSubjects($student, $enrollments);
         $rows = collect();
 

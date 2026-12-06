@@ -609,6 +609,8 @@ class StudentController extends Controller
             'studentEnrolls.subjects',
             'studentEnrolls.subjectMarks.subject'
         ]);
+        // Courses credited from a transfer student's previous school.
+        app(\App\Services\Academic\TransferCredits::class)->attachTo($student);
 
         $data['row'] = $student;
 

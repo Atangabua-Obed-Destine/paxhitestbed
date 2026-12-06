@@ -17,6 +17,7 @@ use App\Models\TranscriptRecord;
 use App\Services\TranscriptPdf;
 use App\Services\TranscriptWord;
 use App\Services\TranscriptSnapshotService;
+use App\Services\Academic\TransferCredits;
 use Flasher\Laravel\Facade\Flasher;
 
 class MarksheetController extends Controller
@@ -173,6 +174,7 @@ class MarksheetController extends Controller
             'studentEnrolls.subjects',
             'studentEnrolls.subjectMarks.subject'
         ])->findOrFail($id);
+        app(TransferCredits::class)->attachTo($student); // credits from a transfer student's previous school
         
         $data['row'] = $student;
         $data['setting'] = Setting::first() ?? (object)['title' => 'School Name', 'date_format' => 'd-m-Y'];
@@ -335,6 +337,7 @@ class MarksheetController extends Controller
             'studentEnrolls.subjects',
             'studentEnrolls.subjectMarks.subject'
         ])->findOrFail($id);
+        app(TransferCredits::class)->attachTo($data['row']); // credits from a transfer student's previous school
 
         // Get enrollment selection from query parameter
         $enrollmentId = $request->get('enrollment_id');
@@ -424,6 +427,7 @@ class MarksheetController extends Controller
                 'studentEnrolls.subjects',
                 'studentEnrolls.subjectMarks.subject',
             ])->find($enroll->student_id);
+            if ($student) { app(TransferCredits::class)->attachTo($student); }
 
             if (!$student) {
                 $skipped[] = __('enrolment') . ' #' . $id;
@@ -573,6 +577,7 @@ class MarksheetController extends Controller
             'studentEnrolls.subjects',
             'studentEnrolls.subjectMarks.subject'
         ])->findOrFail($id);
+        app(TransferCredits::class)->attachTo($data['row']); // credits from a transfer student's previous school
 
         // Get enrollment selection from query parameter
         $enrollmentId = $request->get('enrollment_id');

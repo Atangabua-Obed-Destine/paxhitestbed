@@ -238,6 +238,8 @@ class CourseCompleteController extends Controller
                 // IMPORTANT: CGPA includes ALL courses (passed AND failed)
                 $total_cgpa = 0;
                 $total_credits = 0;
+                // Courses credited from a transfer student's previous school.
+                app(\App\Services\Academic\TransferCredits::class)->attachTo($student);
                 foreach($student->studentEnrolls as $item) {
                     // CRITICAL: Only include enrollments from the selected program
                     if($item->program_id != $program) {

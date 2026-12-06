@@ -56,6 +56,10 @@ class DashboardController extends Controller
 
         $student_id = Auth::guard('student')->user()->id;
         $student = Student::with(['studentEnrolls.semester', 'studentEnrolls.subjectMarks.subject'])->find($student_id);
+        // Courses credited from a transfer student's previous school count in the CGPA.
+        if ($student) {
+            app(\App\Services\Academic\TransferCredits::class)->attachTo($student);
+        }
         $data['student'] = $student;
         
         // Get selected enrollment from session (set by SelectEnrollmentMiddleware)

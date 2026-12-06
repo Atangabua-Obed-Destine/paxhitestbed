@@ -275,7 +275,9 @@ class CourseRegistrationStatus
             }
         }
 
-        $validatedSubjectIds = array_unique($validatedSubjectIds);
+        // Courses credited from a transfer student's previous school.
+        $validatedSubjectIds = array_unique(array_merge($validatedSubjectIds,
+            app(\App\Services\Academic\TransferCredits::class)->validatedSubjectIds((int) $student->id, (int) $enroll->program_id)));
 
         $available = $allSubjects->reject(
             fn ($subject) => in_array($subject->id, $validatedSubjectIds)

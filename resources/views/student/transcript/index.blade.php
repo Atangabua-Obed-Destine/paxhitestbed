@@ -268,7 +268,7 @@
                         <span class="transcript-semester-number">{{ $semIdx + 1 }}</span>
                         <div>
                             <h3 class="transcript-semester-title">{{ $semester_item[1] }}</h3>
-                            <span class="transcript-semester-session">{{ $semester_item[0] }} &bull; {{ $semester_item[2] }}</span>
+                            <span class="transcript-semester-session">{{ $semester_item[0] }}@if($semester_item[2] !== '') &bull; {{ $semester_item[2] }}@endif</span>
                         </div>
                     </div>
                 </div>

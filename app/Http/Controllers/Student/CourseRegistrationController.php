@@ -221,7 +221,9 @@ class CourseRegistrationController extends Controller
                 }
             }
         }
-        $validatedSubjectIds = array_unique($validatedSubjectIds);
+        // Courses credited from a transfer student's previous school.
+        $validatedSubjectIds = array_unique(array_merge($validatedSubjectIds,
+            app(\App\Services\Academic\TransferCredits::class)->validatedSubjectIds((int) $student->id, (int) $currentEnroll->program_id)));
 
         // Remove validated subjects from eligible list
         $allowedSubjectIds = array_diff($allEligibleSubjectIds, $validatedSubjectIds);
@@ -391,7 +393,11 @@ class CourseRegistrationController extends Controller
         $totalCredits = 0;
         $totalCoursesAttempted = 0;
         $totalCoursesPassed = 0;
-        
+
+        // Courses credited from a transfer student's previous school count in
+        // the CGPA. A copy, so the registration lists never see them.
+        $student = app(\App\Services\Academic\TransferCredits::class)->attachTo(clone $student);
+
         foreach ($student->studentEnrolls as $enroll) {
             // Only include enrollments from the same program as current enrollment
             if ($enroll->program_id != $currentEnroll->program_id) {

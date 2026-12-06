@@ -31,6 +31,7 @@
                                         <th>{{ __('field_university_name') }}</th>
                                         <th>{{ __('field_date') }}</th>
                                         <th>{{ __('field_note') }}</th>
+                                        <th>{{ __('Credit evaluation') }}</th>
                                         <th>{{ __('field_action') }}</th>
                                     </tr>
                                 </thead>
@@ -55,9 +56,17 @@
                                         </td>
                                         <td>{{ $row->note }}</td>
                                         <td>
+                                            @php $tc = \App\Models\TransferCredit::where('student_id', $row->student_id)->selectRaw('decision, count(*) n')->groupBy('decision')->pluck('n', 'decision'); @endphp
+                                            @if($tc->isEmpty())
+                                            <span class="badge badge-warning">{{ __('Not evaluated yet') }}</span>
+                                            @else
+                                            {{ __(':c credited, :o owed', ['c' => $tc['credited'] ?? 0, 'o' => $tc['owed'] ?? 0]) }}
+                                            @endif
+                                        </td>
+                                        <td>
                                             @can($access.'-edit')
-                                            <a class="btn btn-icon btn-primary btn-sm" href="{{ route($route.'.edit', $row->id) }}">
-                                                <i class="far fa-edit"></i></a>
+                                            <a class="btn btn-primary btn-sm" href="{{ route($route.'.edit', $row->id) }}">
+                                                <i class="fas fa-balance-scale"></i> {{ __('Evaluate credits') }}</a>
                                             @endcan
                                         </td>
                                     </tr>

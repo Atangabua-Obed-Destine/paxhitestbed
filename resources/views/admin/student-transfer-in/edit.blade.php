@@ -2,192 +2,212 @@
 @section('title', $title)
 @section('content')
 
-<!-- Start Content-->
+@php
+    $student = $context['student'];
+    $enrolment = $context['enrolment'];
+    $existing = $context['existing'];
+    $preview = session('transferPreview');
+    $oldCredits = old('credits');
+@endphp
+
+<style>
+    .tc-table td, .tc-table th { vertical-align: middle; }
+    .tc-table .form-control { min-width: 90px; }
+    .tc-table tr.tc-owed .tc-source { opacity: .35; pointer-events: none; }
+    .tc-semester th { background: #f1f4f9; font-weight: 600; }
+    .tc-hundred { font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .tc-preview { border-left: 4px solid #2e7d32; background: #f3faf3; padding: 14px 18px; margin-bottom: 16px; }
+    .tc-preview ul { margin: 6px 0 0; }
+</style>
+
 <div class="main-body">
     <div class="page-wrapper">
-        <!-- [ Main Content ] start -->
         <div class="row">
             <div class="col-sm-12">
                 <div class="card">
                     <div class="card-header">
-                        <h5>{{ __('modal_edit') }} {{ $title }}</h5>
+                        <h5>{{ __('Credit evaluation') }}: {{ $student->first_name ?? '' }} {{ $student->last_name ?? '' }}
+                            <small class="text-muted">({{ $enrolment->matricule ?? $student->student_id ?? '' }})</small></h5>
                     </div>
                     <div class="card-block">
                         <a href="{{ route($route.'.index') }}" class="btn btn-primary"><i class="fas fa-arrow-left"></i> {{ __('btn_back') }}</a>
-
-                        <a href="{{ route($route.'.edit', $row->id) }}" class="btn btn-info"><i class="fas fa-sync-alt"></i> {{ __('btn_refresh') }}</a>
+                        @if($student)
+                        <a href="{{ route('admin.student.show', $student->id) }}" class="btn btn-info"><i class="fas fa-user"></i> {{ __('Student record') }}</a>
+                        @endif
                     </div>
 
-                    <form class="needs-validation" novalidate action="{{ route($route.'.update', $row->id) }}" method="post" enctype="multipart/form-data">
+                    <form class="needs-validation" novalidate action="{{ route($route.'.update', $row->id) }}" method="post" id="tc-form">
                     @csrf
                     @method('PUT')
+                    <input type="hidden" name="confirm" id="tc-confirm" value="0">
+
                     <div class="card-block">
-                    <fieldset class="row scheduler-border">
-                    <div class="row">
-                        <input type="text" name="student_id" value="{{ $row->student->id }}" hidden>
+                        @if($errors->any())
+                        <div class="alert alert-danger">
+                            <strong>{{ __('Nothing was saved. Please correct:') }}</strong>
+                            <ul class="mb-0">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>
+                        </div>
+                        @endif
 
-                        <div class="form-group col-md-6">
-                            <label for="student">{{ __('field_student_id') }} <span>*</span></label>
-                            <input type="text" class="form-control" name="student" id="student" value="{{ $row->student->student_id }}" readonly>
+                        @if($preview)
+                        <div class="tc-preview">
+                            <strong>{{ __('Check before saving') }}</strong>
+                            <ul>
+                                <li>{{ __(':n courses credited from the previous school (:c credits)', ['n' => $preview['credited'], 'c' => rtrim(rtrim(number_format($preview['credited_credits'], 1), '0'), '.')]) }}
+                                    @if($preview['gpa'] !== null) &middot; {{ __('GPA of the credited courses') }}: <strong>{{ number_format($preview['gpa'], 2) }}</strong>@endif</li>
+                                <li>{{ __(':n courses owed: the student takes them here, like carry-overs (:c credits)', ['n' => $preview['owed'], 'c' => rtrim(rtrim(number_format($preview['owed_credits'], 1), '0'), '.')]) }}</li>
+                            </ul>
+                            <p class="mb-2 mt-2 small">{{ __('Credited courses appear on the transcript under "Credits transferred from" the previous school, with its marks, and count in the GPA. They are not offered at course registration.') }}</p>
+                            <button type="button" class="btn btn-success" id="tc-confirm-btn"><i class="fas fa-check"></i> {{ __('Confirm and save') }}</button>
+                            <span class="small text-muted ml-2">{{ __('or change anything below and check again') }}</span>
+                        </div>
+                        @endif
 
-                            <div class="invalid-feedback">
-                            {{ __('required_field') }} {{ __('field_student_id') }}
+                        <fieldset class="row scheduler-border">
+                        <legend>{{ __('Previous school') }}</legend>
+                        <div class="row">
+                            <div class="form-group col-md-5">
+                                <label for="university_name">{{ __('School the student is transferring from') }} <span>*</span></label>
+                                <input type="text" class="form-control" name="university_name" id="university_name" value="{{ old('university_name', $row->university_name) }}" required>
+                            </div>
+                            <div class="form-group col-md-3">
+                                <label for="transfer_id">{{ __('Reference (optional)') }}</label>
+                                <input type="text" class="form-control" name="transfer_id" id="transfer_id" value="{{ old('transfer_id', $row->transfer_id) }}">
+                            </div>
+                            <div class="form-group col-md-4">
+                                <label for="date">{{ __('Transfer date') }} <span>*</span></label>
+                                <input type="date" class="form-control" name="date" id="date" value="{{ old('date', $row->date ? date('Y-m-d', strtotime($row->date)) : date('Y-m-d')) }}" required>
+                            </div>
+                            <div class="form-group col-md-12">
+                                <label for="note">{{ __('field_note') }}</label>
+                                <textarea class="form-control" name="note" id="note" rows="2">{{ old('note', $row->note) }}</textarea>
                             </div>
                         </div>
+                        </fieldset>
 
-                        <div class="form-group col-md-6">
-                            <label for="transfer_id">{{ __('field_transfer_id') }} <span>*</span></label>
-                            <input type="text" class="form-control" name="transfer_id" id="transfer_id" value="{{ $row->transfer_id }}" required>
-
-                            <div class="invalid-feedback">
-                            {{ __('required_field') }} {{ __('field_transfer_id') }}
+                        <fieldset class="row scheduler-border">
+                        <legend>{{ __('Courses before the entry semester') }}</legend>
+                        <div class="col-12">
+                        @if(!$enrolment)
+                            <div class="alert alert-warning">{{ __('This student has no enrolment yet, so there is nothing to evaluate against.') }}</div>
+                        @elseif($context['groups']->isEmpty())
+                            <div class="alert alert-info">
+                                {{ __('The student entered :semester of :program; there are no courses of this programme before it.', ['semester' => $enrolment->semester->title ?? '', 'program' => $enrolment->program->title ?? '']) }}
                             </div>
-                        </div>
-
-                        <div class="form-group col-md-6">
-                            <label for="university_name">{{ __('field_university_name') }} <span>*</span></label>
-                            <input type="text" class="form-control" name="university_name" id="university_name" value="{{ $row->university_name }}" required>
-
-                            <div class="invalid-feedback">
-                            {{ __('required_field') }} {{ __('field_university_name') }}
-                            </div>
-                        </div>
-
-                        <div class="form-group col-md-6">
-                            <label for="date">{{ __('field_date') }} <span>*</span></label>
-                            <input type="date" class="form-control date" name="date" id="date" value="{{ $row->date }}" required>
-
-                            <div class="invalid-feedback">
-                            {{ __('required_field') }} {{ __('field_date') }}
-                            </div>
-                        </div>
-  
-                        <div class="form-group col-md-12">
-                            <label for="note">{{ __('field_note') }}</label>
-                            <textarea class="form-control" name="note" id="note">{{ $row->note }}</textarea>
-
-                            <div class="invalid-feedback">
-                            {{ __('required_field') }} {{ __('field_note') }}
-                            </div>
-                        </div>
-                    </div>
-                    </fieldset>
-
-                    <fieldset class="row scheduler-border">
-                    <legend>{{ __('field_transfer_credits') }}</legend>
-                    <div class="container-fluid">
-
-                    @foreach($row->student->transferCreadits as $creadit)
-                    <input type="text" name="t_creadit_id[]" value="{{ $creadit->id }}" hidden>
-                    <input type="text" name="t_programs[]" value="{{ $row->student->program_id }}" hidden>
-                    <div class="row">
-                        <!-- Form End -->
-                        <div class="form-group col-md-4">
-                            <label for="t_sessions" class="form-label">{{ __('field_session') }} <span>*</span></label>
-                            <select class="form-control select2" name="t_sessions[]" id="t_sessions" required>
-                                <option value="">{{ __('select') }}</option>
-                                @foreach($sessions as $session)
-                                <option value="{{ $session->id }}" {{ $creadit->session_id == $session->id ? 'selected' : '' }}>{{ $session->title }}</option>
+                        @else
+                            <p class="text-muted">
+                                {{ __('The student entered :semester of :program. For each course below, either credit it from the previous school\'s transcript (its matching course and the mark obtained there) or leave it owed, so the student takes it here.', ['semester' => $enrolment->semester->title ?? '', 'program' => $enrolment->program->title ?? '']) }}
+                            </p>
+                            <div class="table-responsive">
+                            <table class="table table-bordered table-sm tc-table">
+                                <thead>
+                                    <tr>
+                                        <th>{{ __('Our course') }}</th>
+                                        <th>{{ __('Credits') }}</th>
+                                        <th>{{ __('Decision') }}</th>
+                                        <th>{{ __('Matching course at the previous school') }}</th>
+                                        <th>{{ __('Mark obtained') }}</th>
+                                        <th>{{ __('Out of') }}</th>
+                                        <th>{{ __('Out of 100') }}</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                @foreach($context['groups'] as $group)
+                                    <tr class="tc-semester"><th colspan="7">{{ $group['semester']->title }}</th></tr>
+                                    @foreach($group['subjects'] as $subject)
+                                    @php
+                                        $saved = $existing->get($subject->id);
+                                        $v = $oldCredits[$subject->id] ?? [
+                                            'decision' => $saved->decision ?? 'owed',
+                                            'source_code' => $saved->source_code ?? '',
+                                            'source_title' => $saved->source_title ?? '',
+                                            'source_mark' => $saved && $saved->source_mark !== null ? rtrim(rtrim(number_format($saved->source_mark, 2, '.', ''), '0'), '.') : '',
+                                            'source_scale' => $saved->source_scale ?? 20,
+                                        ];
+                                        $isCredited = ($v['decision'] ?? 'owed') === 'credited';
+                                        $n = 'credits[' . $subject->id . ']';
+                                    @endphp
+                                    <tr class="tc-row {{ $isCredited ? '' : 'tc-owed' }}">
+                                        <td><strong>{{ $subject->code }}</strong> {{ $subject->title }}</td>
+                                        <td>{{ rtrim(rtrim(number_format($subject->credit_hour, 1), '0'), '.') }}</td>
+                                        <td>
+                                            <select class="form-control form-control-sm tc-decision" name="{{ $n }}[decision]">
+                                                <option value="owed" {{ $isCredited ? '' : 'selected' }}>{{ __('Owed: take it here') }}</option>
+                                                <option value="credited" {{ $isCredited ? 'selected' : '' }}>{{ __('Credited from previous school') }}</option>
+                                            </select>
+                                        </td>
+                                        <td class="tc-source">
+                                            <div class="d-flex" style="gap:6px">
+                                                <input type="text" class="form-control form-control-sm" style="max-width:110px" name="{{ $n }}[source_code]" value="{{ $v['source_code'] ?? '' }}" placeholder="{{ __('Code') }}">
+                                                <input type="text" class="form-control form-control-sm" name="{{ $n }}[source_title]" value="{{ $v['source_title'] ?? '' }}" placeholder="{{ __('Course title on their transcript') }}">
+                                            </div>
+                                        </td>
+                                        <td class="tc-source"><input type="text" inputmode="decimal" class="form-control form-control-sm tc-mark" name="{{ $n }}[source_mark]" value="{{ $v['source_mark'] ?? '' }}"></td>
+                                        <td class="tc-source">
+                                            <select class="form-control form-control-sm tc-scale" name="{{ $n }}[source_scale]">
+                                                @foreach($scales as $scale)
+                                                <option value="{{ $scale }}" {{ (int) ($v['source_scale'] ?? 20) === $scale ? 'selected' : '' }}>/{{ $scale }}</option>
+                                                @endforeach
+                                            </select>
+                                        </td>
+                                        <td class="tc-source tc-hundred">—</td>
+                                    </tr>
+                                    @endforeach
                                 @endforeach
-                            </select>
-
-                            <div class="invalid-feedback">
-                            {{ __('required_field') }} {{ __('field_session') }}
+                                </tbody>
+                            </table>
                             </div>
+                        @endif
                         </div>
-
-                        <div class="form-group col-md-4">
-                            <label for="t_semesters" class="form-label">{{ __('field_semester') }} <span>*</span></label>
-                            <select class="form-control select2" name="t_semesters[]" id="t_semesters" required>
-                                <option value="">{{ __('select') }}</option>
-                                @foreach($semesters as $semester)
-                                <option value="{{ $semester->id }}" {{ $creadit->semester_id == $semester->id ? 'selected' : '' }}>{{ $semester->title }}</option>
-                                @endforeach
-                            </select>
-
-                            <div class="invalid-feedback">
-                            {{ __('required_field') }} {{ __('field_semester') }}
-                            </div>
-                        </div>
-
-                        <div class="form-group col-md-4">
-                          <label for="t_subjects" class="form-label">{{ __('field_subject') }} <span>*</span></label>
-                            <select class="form-control select2" name="t_subjects[]" id="t_subjects" required>
-                                <option value="">{{ __('select') }}</option>
-                                @foreach($subjects as $subject)
-                                <option value="{{ $subject->id }}" {{ $creadit->subject_id == $subject->id ? 'selected' : '' }}>{{ $subject->title }}</option>
-                                @endforeach
-                            </select>
-
-                            <div class="invalid-feedback">
-                              {{ __('required_field') }} {{ __('field_subject') }}
-                            </div>
-                        </div>
-
-                        <div class="form-group col-md-4">
-                            <label for="marks" class="form-label">{{ __('field_mark') }} <span>*</span></label>
-                            <input type="text" class="form-control autonumber" name="marks[]" id="marks" value="{{ round($creadit->marks, 2) }}" data-v-max="999" data-v-min="0" required>
-
-                            <div class="invalid-feedback">
-                              {{ __('required_field') }} {{ __('field_mark') }}
-                            </div>
-                        </div>
-                    </div>
-                    @endforeach
-
-                    <div id="newTField" class="clearfix"></div>
-                    <div class="form-group">
-                        <button id="addField" type="button" class="btn btn-info"><i class="fas fa-plus"></i> {{ __('btn_add_new') }}</button>
+                        </fieldset>
                     </div>
 
+                    @if($enrolment && $context['groups']->isNotEmpty())
+                    <div class="card-footer">
+                        <button type="submit" class="btn btn-primary" id="tc-check-btn"><i class="fas fa-search"></i> {{ __('Check before saving') }}</button>
                     </div>
-                    </fieldset>
-                    <!-- Form End -->
-                    </div>
-                    <div class="card-footer float-right">
-                        <button type="submit" class="btn btn-success"><i class="fas fa-check"></i> {{ __('btn_update') }}</button>
-                    </div>
+                    @endif
                     </form>
                 </div>
             </div>
         </div>
-        <!-- [ Main Content ] end -->
     </div>
 </div>
-<!-- End Content-->
 
 @endsection
 
 @section('page_js')
-<script type="text/javascript">
-    (function ($) {
-        "use strict";
-        // add Field
-        $(document).on('click', '#addField', function () {
-            var html = '';
-            html += '<hr/>';
-            html += '<div id="inputTFormField" class="row">';
-            html += '<input type="text" name="t_programs[]" value="{{ $row->student->program_id }}" hidden>';
-            html += '<div class="form-group col-md-4"><label for="t_sessions" class="form-label">{{ __('field_session') }} <span>*</span></label><select class="form-control select2" name="t_sessions[]" id="t_sessions" required><option value="">{{ __('select') }}</option> @foreach($sessions as $session) <option value="{{ $session->id }}">{{ $session->title }}</option> @endforeach </select> <div class="invalid-feedback"> {{ __('required_field') }} {{ __('field_session') }} </div> </div>';
-            html += '<div class="form-group col-md-4"> <label for="t_semesters" class="form-label">{{ __('field_semester') }} <span>*</span></label> <select class="form-control select2" name="t_semesters[]" id="t_semesters" required> <option value="">{{ __('select') }}</option> @foreach($semesters as $semester) <option value="{{ $semester->id }}">{{ $semester->title }}</option> @endforeach </select> <div class="invalid-feedback"> {{ __('required_field') }} {{ __('field_semester') }} </div> </div>';
-            html += '<div class="form-group col-md-4"> <label for="t_subjects" class="form-label">{{ __('field_subject') }} <span>*</span></label> <select class="form-control select2" name="t_subjects[]" id="t_subjects" required> <option value="">{{ __('select') }}</option> @foreach($subjects as $subject) <option value="{{ $subject->id }}">{{ $subject->title }}</option> @endforeach </select> <div class="invalid-feedback"> {{ __('required_field') }} {{ __('field_subject') }}</div></div>';
-            html += '<div class="form-group col-md-4"> <label for="marks" class="form-label">{{ __('field_mark') }} <span>*</span></label><input type="text" class="form-control autonumber" name="marks[]" id="marks" value="{{ old('marks') }}" data-v-max="999" data-v-min="0" required> <div class="invalid-feedback"> {{ __('required_field') }} {{ __('field_mark') }} </div> </div>';
-            html += '<div class="form-group col-md-4"><button id="removeTField" type="button" class="btn btn-danger btn-filter"><i class="fas fa-trash-alt"></i> {{ __('btn_remove') }}</button></div>';
-            html += '</div>';
-
-            $('#newTField').append(html);
-
-            // [ Single Select ] start
-            $(".select2").select2();
+<script>
+(function () {
+    function refresh(row) {
+        var credited = row.querySelector('.tc-decision').value === 'credited';
+        row.classList.toggle('tc-owed', !credited);
+        var mark = parseFloat((row.querySelector('.tc-mark').value || '').replace(',', '.'));
+        var scale = parseInt(row.querySelector('.tc-scale').value, 10);
+        var cell = row.querySelector('.tc-hundred');
+        cell.textContent = (credited && !isNaN(mark) && scale) ? (Math.round(mark * 10000 / scale) / 100) : '—';
+    }
+    document.querySelectorAll('.tc-row').forEach(function (row) {
+        row.querySelectorAll('select, input').forEach(function (el) {
+            el.addEventListener('input', function () { refresh(row); });
+            el.addEventListener('change', function () { refresh(row); });
         });
-
-        // remove Field
-        $(document).on('click', '#removeTField', function () {
-            $(this).closest('#inputTFormField').remove();
-
-            // [ Single Select ] start
-            $(".select2").select2();
+        refresh(row);
+    });
+    var form = document.getElementById('tc-form');
+    var confirmBtn = document.getElementById('tc-confirm-btn');
+    if (confirmBtn) {
+        confirmBtn.addEventListener('click', function () {
+            document.getElementById('tc-confirm').value = '1';
+            form.submit();
         });
-    }(jQuery));
+    }
+    // Any change after the check needs checking again.
+    form.querySelectorAll('select, input, textarea').forEach(function (el) {
+        el.addEventListener('change', function () {
+            if (confirmBtn) { confirmBtn.disabled = true; confirmBtn.title = @json(__('Changed: check again first')); }
+        });
+    });
+})();
 </script>
 @endsection

@@ -49,6 +49,8 @@ class TranscriptController extends Controller
                             'studentEnrolls.subjectMarks.subject'
                         ])
                         ->first();
+        // Courses credited from a transfer student's previous school.
+        app(\App\Services\Academic\TransferCredits::class)->attachTo($data['row']);
         $data['grades'] = Grade::where('status', '1')->orderBy('min_mark', 'desc')->get();
 
         // Get selected program ID from session (set by SelectEnrollmentMiddleware)
