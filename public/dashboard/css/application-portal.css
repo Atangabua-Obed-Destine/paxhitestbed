@@ -229,3 +229,182 @@ fieldset.scheduler-border legend {
     .wizard > .steps a { font-size: .78rem; }
     .radio-pill { flex: 1 1 40%; }
 }
+
+/* ============================================================
+   Application form (application/apply.blade.php)
+   That page also loads the staff dashboard skin, whose grey,
+   underline-only inputs and blue asterisks made the form look
+   dated. Everything below is scoped to the class on the form page's body tag
+   and restates the portal look on top of that skin.
+   ============================================================ */
+.application-form-page {
+    --pax-field-line: #cfd7e3;
+    --pax-field-hover: #aab6c7;
+    --pax-required: #c2410c;
+}
+
+/* ---- Fields: white, fully outlined, rounded, finger-sized ---- */
+.application-form-page .form-control,
+.application-form-page .form-select,
+.application-form-page .custom-select {
+    background-color: #fff;
+    color: var(--pax-ink);
+    border: 1px solid var(--pax-field-line);
+    border-radius: 10px;
+    padding: .7rem .9rem;
+    min-height: 48px;
+    height: auto;
+    font-size: 1rem;           /* 16px: phones do not zoom in on focus */
+    line-height: 1.4;
+    box-shadow: 0 1px 2px rgba(22, 41, 74, .04);
+    transition: border-color .15s ease, box-shadow .15s ease;
+}
+.application-form-page textarea.form-control { min-height: 96px; }
+.application-form-page textarea.form-control[rows="1"] { min-height: 48px; }
+.application-form-page .form-control:hover:not(:focus):not([readonly]):not(:disabled),
+.application-form-page .form-select:hover:not(:focus) { border-color: var(--pax-field-hover); }
+.application-form-page .form-control:focus,
+.application-form-page .form-select:focus,
+.application-form-page .custom-select:focus {
+    background-color: #fff;
+    border-color: var(--pax-navy-600);
+    box-shadow: 0 0 0 3px rgba(31, 58, 102, .15);
+    outline: 0;
+}
+.application-form-page .form-control::placeholder { color: #9aa5b4; }
+.application-form-page .form-control[readonly],
+.application-form-page .form-control:disabled,
+.application-form-page .is-mirrored { background-color: #f4f6fa !important; color: #4a5566; }
+
+/* Dropdowns: one clean chevron instead of the browser's own */
+.application-form-page select.form-control,
+.application-form-page .form-select {
+    -webkit-appearance: none !important;   /* the dashboard forces menulist !important */
+    -moz-appearance: none !important;
+    appearance: none !important;
+    padding-right: 2.5rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%2316294a' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right .9rem center;
+    background-size: 14px 14px;
+}
+.application-form-page select[multiple].form-control { background-image: none; padding-right: .9rem; }
+
+/* Dates: an empty date box on a phone otherwise looks like a blank bar */
+.application-form-page input[type="date"].form-control { cursor: pointer; }
+.application-form-page input[type="date"].form-control::-webkit-calendar-picker-indicator { opacity: .6; cursor: pointer; }
+
+/* File inputs: a tidy button inside the box */
+.application-form-page input[type="file"].form-control { padding: .45rem .5rem; line-height: 2; }
+.application-form-page input[type="file"].form-control::file-selector-button {
+    border: 0;
+    border-radius: 7px;
+    background: var(--pax-navy-100);
+    color: var(--pax-navy);
+    font-weight: 600;
+    padding: .45rem .9rem;
+    margin-right: .75rem;
+    cursor: pointer;
+}
+
+/* Validation: neutral when fine, clear when not (the dashboard turns valid fields blue) */
+.application-form-page .was-validated .form-control:valid,
+.application-form-page .form-control.is-valid { border-color: var(--pax-field-line) !important; }
+.application-form-page .was-validated .form-control:valid:focus,
+.application-form-page .form-control.is-valid:focus { border-color: var(--pax-navy-600) !important; box-shadow: 0 0 0 3px rgba(31, 58, 102, .15) !important; }
+.application-form-page .was-validated .form-control:invalid,
+.application-form-page .form-control.is-invalid { border-color: #d93025 !important; background-color: #fff !important; }
+.application-form-page .was-validated .form-control:invalid:focus,
+.application-form-page .form-control.is-invalid:focus { box-shadow: 0 0 0 3px rgba(217, 48, 37, .14) !important; }
+.application-form-page .invalid-feedback { color: #b42318; font-size: .85rem; margin-top: .35rem; }
+
+/* ---- Labels ---- */
+.application-form-page .form-group { margin-bottom: 1.25rem; }
+.application-form-page .form-group label,
+.application-form-page .form-group .form-label,
+.application-form-page label.form-label {
+    font-size: .9rem;
+    font-weight: 600;
+    color: #2b3646;
+    margin-bottom: .4rem;
+}
+.application-form-page .form-group label > span:not(.badge),
+.application-form-page .form-group .form-label > span:not(.badge) { color: var(--pax-required); }
+.application-form-page .form-group label.form-label > span:first-child,
+.application-form-page label.radio-pill span,
+.application-form-page .form-group label.radio-pill span { color: inherit; }
+.application-form-page .form-text,
+.application-form-page .document-help { color: var(--pax-muted); }
+
+/* ---- Choice pills (Sex, yes/no questions) ---- */
+.application-form-page .radio-pill {
+    min-height: 48px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--pax-field-line);
+    border-radius: 10px;
+    background: #fff;
+    color: #2b3646;
+    font-weight: 600;
+    margin-bottom: 0;
+}
+.application-form-page .radio-pill:hover { border-color: var(--pax-field-hover); }
+.application-form-page .radio-pill:has(input:focus-visible) { box-shadow: 0 0 0 3px rgba(31, 58, 102, .2); }
+.application-form-page .radio-pill:has(input:checked) {
+    background: var(--pax-navy);
+    border-color: var(--pax-navy);
+    color: #fff;
+}
+
+/* ---- One accent colour across the wizard (it mixed three blues) ---- */
+.application-form-page .wizard-sidebar { background: #fafbfd; border-right-color: var(--pax-line); }
+.application-form-page .wizard-nav .nav-link.active { color: var(--pax-navy); }
+.application-form-page .nav-link.active .step-indicator { background: var(--pax-navy); }
+.application-form-page .step-tabs .nav-link.active { background: var(--pax-navy-100); color: var(--pax-navy); border-color: var(--pax-navy); }
+.application-form-page .step-header .badge.text-primary { color: var(--pax-navy) !important; background: var(--pax-navy-100) !important; border-color: transparent !important; font-weight: 600; letter-spacing: .3px; }
+.application-form-page .step-header h2 { color: var(--pax-navy); letter-spacing: -.01em; }
+.application-form-page .progress-bar.bg-primary { background-color: var(--pax-accent) !important; }
+.application-form-page .form-section-title { color: var(--pax-navy); }
+.application-form-page .wizard-footer .btn { min-height: 48px; padding: .65rem 1.4rem; border-radius: 10px; }
+
+/* ---- Phones ---- */
+@media (max-width: 767.98px) {
+    .application-form-page .main-body,
+    .application-form-page .page-wrapper { padding-left: 0 !important; padding-right: 0 !important; }
+    .application-form-page .wizard-content { padding: 1.25rem 1rem; }
+
+    /* The eight steps were listed top to bottom before the form even began;
+       on a phone they become one scrollable row of numbered chips. */
+    .application-form-page .wizard-sidebar { padding: 1rem; border-right: 0; border-bottom: 1px solid var(--pax-line); min-width: 0; }
+    .application-form-page .wizard-sidebar .progress { margin-bottom: .85rem !important; }
+    .application-form-page .wizard-nav { display: flex; gap: .5rem; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: .25rem; scrollbar-width: none; }
+    .application-form-page .wizard-nav::-webkit-scrollbar { display: none; }
+    .application-form-page .wizard-nav .nav-item { margin: 0; flex: 0 0 auto; }
+    .application-form-page .wizard-nav .nav-link { align-items: center; padding: .4rem .75rem .4rem .4rem; border: 1px solid var(--pax-line); border-radius: 999px; background: #fff; font-size: .85rem; white-space: nowrap; }
+    .application-form-page .wizard-nav .nav-link.active { border-color: var(--pax-navy); background: var(--pax-navy-100); }
+    .application-form-page .wizard-nav .nav-link small { display: none; }
+    .application-form-page .wizard-nav .nav-link strong { font-weight: 600; }
+    .application-form-page .wizard-nav .step-indicator { width: 24px; height: 24px; font-size: .78rem; margin-right: .5rem; }
+
+    .application-form-page .step-header { margin-bottom: 1.25rem; }
+    .application-form-page .step-header h2 { font-size: 1.4rem; }
+
+    /* Full-width buttons, with room to scroll them clear of the chat bubble */
+    .application-form-page .wizard-footer { margin-top: 1.75rem; gap: .75rem; margin-bottom: 5.5rem; }
+    .application-form-page .wizard-footer > div:empty { display: none; }
+    .application-form-page .wizard-footer .btn { flex: 1 1 auto; }
+    .application-form-page .wizard-footer .btn-prev { flex: 0 0 auto; }
+    .application-form-page .radio-pill { flex: 1 1 0; }
+}
+
+/* Document names are not warnings: the portal's "label span" red was meant for asterisks */
+.application-form-page .document-field label > span:first-child { color: #2b3646; }
+/* Tables inside the form (document checklist, review) in the portal's quiet header */
+.application-form-page .table thead th,
+.application-form-page .table thead td {
+    background: var(--pax-navy-100) !important;
+    color: var(--pax-navy) !important;
+    border-color: var(--pax-line) !important;
+    font-weight: 600;
+}

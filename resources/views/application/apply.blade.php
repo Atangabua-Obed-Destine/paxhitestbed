@@ -205,7 +205,7 @@
     <!-- Institutional portal theme (loads last so it overrides the admin skin) -->
     <link rel="stylesheet" href="{{ asset('dashboard/css/application-portal.css') }}?v={{ filemtime(public_path('dashboard/css/application-portal.css')) }}">
 </head>
-<body>
+<body class="application-form-page">
 
 @isset($applicationSetting)
 <div class="main-body">
