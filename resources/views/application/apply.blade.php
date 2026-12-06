@@ -197,8 +197,6 @@
         .review-label { font-size: 0.8rem; color: #6c757d; display: block; margin-bottom: 0.25rem; }
         .review-value { font-weight: 500; color: #212529; }
         
-        .application-header-logo { max-height: 110px; width: auto; }
-        @media (max-width: 575.98px) { .application-header-logo { max-height: 72px; margin-bottom: .5rem; } }
         .wizard-footer { display: flex; justify-content: space-between; margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid #e9ecef; }
     </style>
 
@@ -212,70 +210,74 @@
     <div class="page-wrapper">
         <div class="card application-card">
             <div class="card-block">
-                <!-- Sign In Button (Top Right) -->
-                <div class="row">
-                    <div class="col-12">
-                        <div class="d-flex justify-content-end mt-3 mb-2">
-                            <a href="{{ route('application.login') }}" class="btn btn-outline-primary btn-sm">
-                                <i class="fas fa-sign-in-alt"></i> {{ __('Already Applied? Sign In to Dashboard') }}
-                            </a>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Header with Logos and Title -->
+                {{-- Header: a slim brand bar, then one card about THIS application.
+                     It used to stack a sign-in button the applicant no longer
+                     needs, a landing-page welcome banner, a notice box, a box
+                     holding only the diploma name and a second progress bar
+                     (the sidebar already shows progress) before the form began. --}}
                 @php
-                    // On a phone the three columns stack, so a right logo lands
-                    // under the welcome text. Show it only beside the title on
-                    // wider screens, and not at all when it is the same picture
-                    // as the left one (both slots hold the same logo on paxhi).
-                    $headerLogoLeft = is_file('uploads/application-setting/'.$applicationSetting->logo_left) ? $applicationSetting->logo_left : null;
-                    $headerLogoRight = is_file('uploads/application-setting/'.$applicationSetting->logo_right) ? $applicationSetting->logo_right : null;
-                    if ($headerLogoRight && $headerLogoRight === $headerLogoLeft) {
-                        $headerLogoRight = null;
-                    }
+                    $headerLogo = is_file('uploads/application-setting/'.$applicationSetting->logo_left)
+                        ? $applicationSetting->logo_left
+                        : (is_file('uploads/application-setting/'.$applicationSetting->logo_right) ? $applicationSetting->logo_right : null);
                     $headerBodyText = trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags((string) $applicationSetting->body))));
+                    $headerIntro = !empty($settings['intro_html'])
+                        && trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($settings['intro_html'])))) !== $headerBodyText
+                        ? strip_tags($settings['intro_html'], '<br><b><i><strong><u><a><span>')
+                        : null;
+                    $feeCfg = $settings ?? null;
+                    $headerProgramme = optional($application->program)->title;
                 @endphp
-                <div class="row mt-2 mb-4 align-items-center">
-                    <div class="col-sm-2 text-center">
-                        <div class="inner">
-                            @if($headerLogoLeft)
-                                <img src="{{ asset('uploads/application-setting/'.$headerLogoLeft) }}" class="img-fluid application-header-logo" alt="{{ $applicationSetting->title }}">
-                            @endif
-                        </div>
-                    </div>
-                    <div class="col-sm-8 text-center">
-                        <h2 class="mb-2">{{ $applicationSetting->title }}</h2>
-                        <p class="mb-0">{!! strip_tags($applicationSetting->body, '<br><b><i><strong><u><a><span><del>') !!}</p>
-                    </div>
-                    <div class="col-sm-2 text-center d-none d-sm-block">
-                        <div class="inner">
-                            @if($headerLogoRight)
-                                <img src="{{ asset('uploads/application-setting/'.$headerLogoRight) }}" class="img-fluid application-header-logo" alt="">
-                            @endif
-                        </div>
-                    </div>
-                </div>
-
-                @php $feeCfg = $settings ?? null; @endphp
-                <div class="alert alert-info" role="alert">
-                    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center">
-                        <strong>{{ __('Important: Complete every section and have digital copies of required documents ready before you begin.') }}</strong>
-                        @if($feeCfg && !empty($feeCfg['fee_enabled']))
-                        <span class="mt-2 mt-md-0">{{ __('Application Fee:') }} {{ number_format($feeCfg['fee_amount']) }} {{ __('FCFA (non-refundable). You pay it at the last step, once every section is complete. Your application is sent as soon as the payment is confirmed.') }}</span>
+                <header class="apply-brandbar">
+                    <div class="apply-brand">
+                        @if($headerLogo)
+                            <img src="{{ asset('uploads/application-setting/'.$headerLogo) }}" class="apply-brand-logo" alt="{{ $applicationSetting->title }}">
                         @endif
+                        <span class="apply-brand-label">{{ __('Online application') }}</span>
                     </div>
-                </div>
-                @if(isset($degreeType) && $degreeType)
-                <div class="alert alert-light border" role="alert">
-                    <span class="badge badge-pill badge-primary">{{ $degreeType->title }}</span>
-                    {{-- Skip the programme intro when it only repeats the line under the title. --}}
-                    @if(!empty($settings['intro_html'])
-                        && trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($settings['intro_html'])))) !== $headerBodyText)
-                        <span class="ms-2">{!! strip_tags($settings['intro_html'], '<br><b><i><strong><u><a><span>') !!}</span>
+                    <a href="{{ route('application.dashboard') }}" class="apply-brand-link">
+                        <i class="fas fa-th-large me-1" aria-hidden="true"></i>{{ __('My applications') }}
+                    </a>
+                </header>
+
+                <section class="apply-summary" aria-label="{{ __('Your application') }}">
+                    <div class="apply-summary-main">
+                        <div class="apply-summary-text">
+                            <div class="apply-eyebrow">
+                                {{ optional($degreeType)->title }}@if($application->academic_year) <span aria-hidden="true">&middot;</span> {{ $application->academic_year }}@endif
+                            </div>
+                            <h1 class="apply-title">{{ $headerProgramme ?: __('Your application') }}</h1>
+                            <div class="apply-meta">
+                                <span>{{ __('Application') }} {{ $application->registration_no }}</span>
+                                @if($application->is_transfer)
+                                    <span class="apply-chip">{{ __('Transfer student') }}</span>
+                                @endif
+                            </div>
+                        </div>
+                        <div class="apply-save">
+                            <div class="apply-save-state">
+                                <span id="auto-save-status"><i class="fas fa-circle text-success"></i> {{ __('Auto-save enabled') }}</span>
+                                <small class="text-muted d-block">{{ __('Last saved') }}:
+                                    <span id="last-saved-time">{{ $application->draft_last_saved_at ? $application->draft_last_saved_at->format('d/m/Y H:i') : __('Not saved yet') }}</span>
+                                </small>
+                            </div>
+                            <button type="button" id="save-draft-btn" class="btn btn-outline-primary btn-sm">
+                                <i class="fas fa-save me-1"></i> {{ __('Save Draft') }}
+                            </button>
+                        </div>
+                    </div>
+                    @if($headerIntro)
+                        <p class="apply-intro">{!! $headerIntro !!}</p>
                     @endif
-                </div>
-                @endif
+                    @if($feeCfg && !empty($feeCfg['fee_enabled']))
+                        <p class="apply-fee">
+                            <i class="fas fa-info-circle" aria-hidden="true"></i>
+                            <span>{{ __('Application fee') }} <strong>{{ number_format($feeCfg['fee_amount']) }} FCFA</strong>, {{ __('non-refundable. You pay it at the last step, once every section is complete. Your application is sent as soon as the payment is confirmed.') }}</span>
+                        </p>
+                    @endif
+                    {{-- Kept for the auto-save script, which updates these; the sidebar shows progress. --}}
+                    <span id="draft-progress-text" class="d-none">{{ $application->draft_progress ?? 0 }}%</span>
+                    <span id="draft-progress-bar" class="d-none"></span>
+                </section>
 
                 @if(session('success'))
                     <div class="alert alert-success alert-dismissible fade show text-center" role="alert">
@@ -404,40 +406,6 @@
                         $programId = old('program', $application->program_id);
                         $facultyId = old('faculty', optional($application->program)->faculty_id);
                     @endphp
-
-                    <!-- Draft Progress & Auto-Save Status Bar -->
-                    <div class="alert alert-light border mb-3" id="draft-status-bar">
-                        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center">
-                            <div class="d-flex align-items-center">
-                                <div class="me-3">
-                                    <span class="text-muted">{{ __('Draft Progress') }}:</span>
-                                    <strong id="draft-progress-text">{{ $application->draft_progress ?? 0 }}%</strong>
-                                    <div class="progress mt-1" style="width: 120px; height: 6px;">
-                                        <div class="progress-bar bg-primary" role="progressbar" id="draft-progress-bar" 
-                                             style="width: {{ $application->draft_progress ?? 0 }}%"></div>
-                                    </div>
-                                </div>
-                                <div class="d-none d-md-block border-start ps-3 ms-2">
-                                    <span class="text-muted">{{ __('Last Saved') }}:</span>
-                                    <span id="last-saved-time">
-                                        @if($application->draft_last_saved_at)
-                                            {{ $application->draft_last_saved_at->format('d/m/Y H:i') }}
-                                        @else
-                                            {{ __('Not saved yet') }}
-                                        @endif
-                                    </span>
-                                </div>
-                            </div>
-                            <div class="mt-2 mt-md-0 d-flex align-items-center">
-                                <span id="auto-save-status" class="me-2 text-muted small">
-                                    <i class="fas fa-circle text-success"></i> {{ __('Auto-save enabled') }}
-                                </span>
-                                <button type="button" id="save-draft-btn" class="btn btn-outline-primary btn-sm">
-                                    <i class="fas fa-save me-1"></i> {{ __('Save Draft') }}
-                                </button>
-                            </div>
-                        </div>
-                    </div>
 
                     {{-- The form is visible from the start: .wizard-step CSS already hides every
                          step but the active one, so there is no flash of unstyled content, and the

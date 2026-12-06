@@ -408,3 +408,116 @@ fieldset.scheduler-border legend {
     border-color: var(--pax-line) !important;
     font-weight: 600;
 }
+
+/* ---- Form header: brand bar + one card about this application ---- */
+.application-form-page .apply-brandbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: .25rem 0 1rem;
+    margin-bottom: 1.25rem;
+    border-bottom: 1px solid var(--pax-line);
+}
+.application-form-page .apply-brand { display: flex; align-items: center; gap: .85rem; min-width: 0; }
+.application-form-page .apply-brand-logo { height: 46px; width: auto; max-width: 190px; object-fit: contain; }
+.application-form-page .apply-brand-label {
+    font-size: .78rem;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--pax-muted);
+    padding-left: .85rem;
+    border-left: 1px solid var(--pax-line);
+    white-space: nowrap;
+}
+.application-form-page .apply-brand-link {
+    flex-shrink: 0;
+    font-size: .9rem;
+    font-weight: 600;
+    color: var(--pax-navy);
+    text-decoration: none;
+    padding: .45rem .8rem;
+    border-radius: 8px;
+}
+.application-form-page .apply-brand-link:hover,
+.application-form-page .apply-brand-link:focus-visible { background: var(--pax-navy-100); color: var(--pax-navy); }
+
+.application-form-page .apply-summary {
+    background: linear-gradient(180deg, #f7f9fc 0%, #fff 100%);
+    border: 1px solid var(--pax-line);
+    border-radius: 14px;
+    padding: 1.25rem 1.35rem;
+    margin-bottom: 1.5rem;
+}
+.application-form-page .apply-summary-main {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1.25rem;
+    flex-wrap: wrap;
+}
+.application-form-page .apply-summary-text { min-width: 0; flex: 1 1 320px; }
+.application-form-page .apply-eyebrow {
+    font-size: .74rem;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--pax-accent-600);
+    margin-bottom: .3rem;
+}
+.application-form-page .apply-title {
+    font-size: 1.45rem;
+    line-height: 1.25;
+    font-weight: 700;
+    color: var(--pax-navy);
+    margin: 0 0 .4rem;
+    text-wrap: balance;
+}
+.application-form-page .apply-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .5rem;
+    font-size: .88rem;
+    color: var(--pax-muted);
+    font-variant-numeric: tabular-nums;
+}
+.application-form-page .apply-chip {
+    font-size: .75rem;
+    font-weight: 600;
+    color: var(--pax-navy);
+    background: var(--pax-navy-100);
+    border-radius: 999px;
+    padding: .15rem .6rem;
+}
+.application-form-page .apply-save { display: flex; align-items: center; gap: .85rem; flex-shrink: 0; }
+.application-form-page .apply-save-state { font-size: .85rem; color: #44505f; text-align: right; line-height: 1.45; }
+.application-form-page .apply-save-state i { font-size: .6rem; vertical-align: middle; margin-right: .2rem; }
+.application-form-page .apply-save .btn { white-space: nowrap; border-radius: 8px; padding: .4rem .8rem; }
+.application-form-page .apply-intro { margin: 1rem 0 0; font-size: .92rem; color: #44505f; }
+.application-form-page .apply-fee {
+    display: flex;
+    gap: .55rem;
+    align-items: flex-start;
+    margin: 1rem 0 0;
+    padding-top: .9rem;
+    border-top: 1px dashed var(--pax-line);
+    font-size: .88rem;
+    line-height: 1.5;
+    color: #44505f;
+}
+.application-form-page .apply-fee i { color: var(--pax-navy-600); margin-top: .2rem; }
+.application-form-page .apply-fee span,
+.application-form-page .apply-intro span { font-size: inherit; }   /* the dashboard shrinks every "p span" */
+.application-form-page .apply-fee strong { color: var(--pax-navy); font-variant-numeric: tabular-nums; }
+
+@media (max-width: 575.98px) {
+    .application-form-page .apply-brandbar { padding-top: 0; margin-bottom: 1rem; }
+    .application-form-page .apply-brand-logo { height: 38px; max-width: 140px; }
+    .application-form-page .apply-brand-label { display: none; }
+    .application-form-page .apply-summary { padding: 1rem; border-radius: 12px; }
+    .application-form-page .apply-title { font-size: 1.25rem; }
+    .application-form-page .apply-save { width: 100%; justify-content: space-between; padding-top: .85rem; border-top: 1px solid var(--pax-line); }
+    .application-form-page .apply-save-state { text-align: left; }
+}
