@@ -110,6 +110,45 @@
                     </div>
                 </div>
 
+                {{-- Transferring from another school --}}
+                @if($entrySemesters->isNotEmpty())
+                @php $oldTransfer = (string) old('is_transfer', '0') === '1'; @endphp
+                <div class="mb-4">
+                    <label class="form-label fw-bold text-dark">{{ __('4. Are you transferring from another school?') }}</label>
+                    <div class="d-flex flex-wrap" style="gap: 18px;">
+                        <div class="form-check">
+                            <input class="form-check-input transfer-radio" type="radio" name="is_transfer" id="is_transfer_no" value="0" {{ $oldTransfer ? '' : 'checked' }}>
+                            <label class="form-check-label" for="is_transfer_no">{{ __('No, I am starting the programme') }}</label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input transfer-radio" type="radio" name="is_transfer" id="is_transfer_yes" value="1" {{ $oldTransfer ? 'checked' : '' }}>
+                            <label class="form-check-label" for="is_transfer_yes">{{ __('Yes, I already studied part of it at another school') }}</label>
+                        </div>
+                    </div>
+                    <div id="transferFields" class="bg-light p-4 rounded-3 mt-3" style="{{ $oldTransfer ? '' : 'display:none;' }}">
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label for="entry_semester_id" class="form-label text-muted fw-semibold">{{ __('Semester you want to enter') }} <span class="text-danger">*</span></label>
+                                <select name="entry_semester_id" id="entry_semester_id" class="form-select border-0 shadow-sm">
+                                    <option value="">{{ __('Select a semester') }}</option>
+                                    @foreach($entrySemesters as $sem)
+                                        <option value="{{ $sem->id }}" {{ (string) old('entry_semester_id') === (string) $sem->id ? 'selected' : '' }}>{{ $sem->title }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="previous_school" class="form-label text-muted fw-semibold">{{ __('School you are transferring from') }} <span class="text-danger">*</span></label>
+                                <input type="text" name="previous_school" id="previous_school" class="form-control border-0 shadow-sm" maxlength="191" value="{{ old('previous_school') }}">
+                            </div>
+                        </div>
+                        <p class="small text-muted mb-0 mt-3">
+                            <i class="fas fa-info-circle me-1"></i>
+                            {{ __('You will be asked to upload the transcript from your previous school. After admission, the registry compares it with our programme: courses you passed there are credited with your marks, and any course not covered is taken here.') }}
+                        </p>
+                    </div>
+                </div>
+                @endif
+
                 <div class="d-flex justify-content-between align-items-center mt-5 pt-3 border-top">
                     <a href="{{ route('application.dashboard') }}" class="btn btn-light rounded-pill px-4">{{ __('Cancel') }}</a>
                     <button type="submit" class="btn btn-primary rounded-pill px-5 py-2 fw-bold">
@@ -164,6 +203,20 @@
 
 @push('scripts')
 <script>
+    // Transfer details only when the applicant says they are transferring.
+    (function () {
+        var box = document.getElementById('transferFields');
+        if (!box) return;
+        var fields = [document.getElementById('entry_semester_id'), document.getElementById('previous_school')];
+        function sync() {
+            var yes = document.getElementById('is_transfer_yes').checked;
+            box.style.display = yes ? '' : 'none';
+            fields.forEach(function (f) { if (f) f.required = yes; });
+        }
+        document.querySelectorAll('.transfer-radio').forEach(function (r) { r.addEventListener('change', sync); });
+        sync();
+    })();
+
     (function () {
         var PROGRAMS = @json($programs);
         var DEGREE_META = @json($degreeMeta);

@@ -21,6 +21,9 @@ class Application extends Authenticatable
         'session_id',
         'batch_id',
         'program_id',
+        'is_transfer',
+        'entry_semester_id',
+        'previous_school',
         'apply_date',
         'academic_year',
         'first_name',
@@ -114,6 +117,7 @@ class Application extends Authenticatable
     ];
 
     protected $casts = [
+        'is_transfer' => 'boolean',
         'apply_date' => 'date',
         'dob' => 'date',
         'email_verified_at' => 'datetime',
@@ -141,6 +145,24 @@ class Application extends Authenticatable
     public function degreeType()
     {
         return $this->belongsTo(DegreeType::class, 'degree_type_id');
+    }
+
+    /** For a transfer application: the semester the applicant asks to enter. */
+    public function entrySemester()
+    {
+        return $this->belongsTo(Semester::class, 'entry_semester_id');
+    }
+
+    /**
+     * Semesters a transfer applicant may ask to enter: any regular semester
+     * after the very first (entering the first semester is a new application).
+     */
+    public static function transferEntrySemesters()
+    {
+        return Semester::where('status', 1)->where('is_resit', 0)
+            ->where(fn ($q) => $q->where('year', '>', 1)->orWhere('semester_type', '>', 1))
+            ->orderBy('year')->orderBy('semester_type')->orderBy('id')
+            ->get();
     }
 
     public function session()

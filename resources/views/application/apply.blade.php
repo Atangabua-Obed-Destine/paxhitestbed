@@ -1167,6 +1167,17 @@
                                             <input type="text" class="form-control is-mirrored" value="{{ $application->academic_year }}" readonly>
                                         </div>
                                     @endif
+
+                                    @if($application->is_transfer)
+                                        <div class="form-group col-md-6">
+                                            <label>{{ __('Transferring from') }}</label>
+                                            <input type="text" class="form-control is-mirrored" value="{{ $application->previous_school }}" readonly>
+                                        </div>
+                                        <div class="form-group col-md-6">
+                                            <label>{{ __('Semester you want to enter') }}</label>
+                                            <input type="text" class="form-control is-mirrored" value="{{ optional($application->entrySemester)->title }}" readonly>
+                                        </div>
+                                    @endif
                                 </div>
 
                                 {{-- Hidden inputs carry the intake choices so the submission stays valid --}}

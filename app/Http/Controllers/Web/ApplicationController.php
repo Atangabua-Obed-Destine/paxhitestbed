@@ -146,9 +146,9 @@ class ApplicationController extends Controller
         return $stored;
     }
 
-    protected function documentRequirements(?DegreeType $degreeType): array
+    protected function documentRequirements(?DegreeType $degreeType, ?Application $application = null): array
     {
-        return DegreeTypeFormConfig::documents($degreeType);
+        return DegreeTypeFormConfig::documents($degreeType, $application);
     }
 
     /**
@@ -316,6 +316,7 @@ class ApplicationController extends Controller
             'degreeMeta' => $degreeMeta,
             'setting' => $setting,
             'applicationSetting' => $applicationSetting,
+            'entrySemesters' => Application::transferEntrySemesters(),
         ]);
     }
 
@@ -335,7 +336,22 @@ class ApplicationController extends Controller
             'program' => ['required', 'exists:programs,id'],
             'second_program_choice_id' => ['nullable', 'different:program', 'exists:programs,id'],
             'third_program_choice_id' => ['nullable', 'different:program', 'different:second_program_choice_id', 'exists:programs,id'],
+            // Transferring from another school: which semester they ask to
+            // enter, and where from. Their earlier courses are credited from
+            // the previous school's transcript after admission.
+            'is_transfer' => ['nullable', 'boolean'],
+            'entry_semester_id' => ['nullable', 'required_if:is_transfer,1', 'integer'],
+            'previous_school' => ['nullable', 'required_if:is_transfer,1', 'string', 'max:191'],
+        ], [
+            'entry_semester_id.required_if' => __('Choose the semester you want to enter.'),
+            'previous_school.required_if' => __('Enter the school you are transferring from.'),
         ]);
+
+        $isTransfer = $request->boolean('is_transfer');
+        if ($isTransfer && !Application::transferEntrySemesters()->contains('id', (int) $validated['entry_semester_id'])) {
+            Flasher::addError(__('Choose the semester you want to enter.'), __('msg_error'));
+            return redirect()->back()->withInput();
+        }
 
         // Intake session must currently be open for applications.
         $session = Session::find($validated['session_id']);
@@ -363,6 +379,9 @@ class ApplicationController extends Controller
             $application->second_program_choice_id = $validated['second_program_choice_id'] ?? null;
             $application->third_program_choice_id = $validated['third_program_choice_id'] ?? null;
             $application->academic_year = $session->title;
+            $application->is_transfer = $isTransfer;
+            $application->entry_semester_id = $isTransfer ? (int) $validated['entry_semester_id'] : null;
+            $application->previous_school = $isTransfer ? trim($validated['previous_school']) : null;
 
             // Prefill identity from the account.
             $application->first_name = $applicant->first_name;
@@ -472,7 +491,7 @@ class ApplicationController extends Controller
         // Split the checklist three ways: identity documents on the
         // Identification tab of step 1, qualification documents inside their
         // card on step 3, and only what is left over on the Documents step.
-        $documentRequirements = $this->documentRequirements($degreeType);
+        $documentRequirements = $this->documentRequirements($degreeType, $application);
         $qualificationCards = ApplicationQualificationCards::build(
             $application,
             $degreeType,
@@ -573,7 +592,7 @@ class ApplicationController extends Controller
             'row' => $application,
             'path' => $this->path,
             'setting' => Setting::where('status', '1')->first(),
-            'documentRequirements' => DegreeTypeFormConfig::documents($degreeType),
+            'documentRequirements' => DegreeTypeFormConfig::documents($degreeType, $application),
             'fieldEnabled' => function (string $slug) use ($degreeType): bool {
                 return DegreeTypeFormConfig::fieldEnabled($degreeType, $slug);
             },
@@ -624,7 +643,7 @@ class ApplicationController extends Controller
         }
 
         $degreeType = $application->degreeType;
-        $documentRequirements = $this->documentRequirements($degreeType);
+        $documentRequirements = $this->documentRequirements($degreeType, $application);
 
         $academicYearEnabled = $this->fieldEnabled($degreeType, 'application_academic_year');
         $secondChoiceEnabled = $this->fieldEnabled($degreeType, 'application_program_choice_second');
@@ -1046,7 +1065,7 @@ class ApplicationController extends Controller
             $languageEnabled = $this->fieldEnabled($degreeType, 'application_language_proficiency');
             $documentChecklistEnabled = $this->fieldEnabled($degreeType, 'application_document_checklist');
             $studiedEnglishEnabled = $this->fieldEnabled($degreeType, 'application_studied_in_english');
-            $documentRequirements = $this->documentRequirements($degreeType);
+            $documentRequirements = $this->documentRequirements($degreeType, $application);
 
             $rules = [
                 'program' => ['nullable', 'exists:programs,id'],
@@ -1468,7 +1487,7 @@ class ApplicationController extends Controller
     {
         $this->authorizeApplication($application);
 
-        $requirements = $this->documentRequirements($application->degreeType);
+        $requirements = $this->documentRequirements($application->degreeType, $application);
 
         if (!isset($requirements[$key])) {
             return response()->json([

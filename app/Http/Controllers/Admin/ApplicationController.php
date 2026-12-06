@@ -435,8 +435,32 @@ class ApplicationController extends Controller
             // An admin who does need to register courses for somebody still
             // can, from Student → Subject Add/Drop.
 
-            // Auto-assign fees from program semester fee configuration
-            $this->autoAssignProgramSemesterFees($enroll);
+            // A transfer from another school: marked as such, with the transfer
+            // record the credit evaluation hangs on.
+            $transferRecord = null;
+            if ($data->is_transfer) {
+                $application->forceFill(['is_transfer' => '1'])->save();
+                $transferRecord = new \App\Models\StudentTransfer();
+                $transferRecord->student_id = $application->id;
+                $transferRecord->transfer_id = 'TR-' . $application->student_id;
+                $transferRecord->university_name = $data->previous_school ?: __('Previous school');
+                $transferRecord->date = date('Y-m-d');
+                $transferRecord->note = __('Admitted from online application :no', ['no' => $data->registration_no]);
+                $transferRecord->status = '0';
+                $transferRecord->created_by = Auth::guard('web')->id();
+                $transferRecord->save();
+            }
+
+            // Fees. Placed beyond Year 1 (a transfer, or any later entry), by
+            // the annual rule every continuing student is billed by: it falls
+            // back to Year 1's set-up when that year has none of its own, where
+            // the per-semester lookup below would bill nothing at all.
+            $enroll->loadMissing('semester');
+            if ($data->is_transfer || (int) optional($enroll->semester)->year > 1) {
+                app(\App\Services\AnnualFeeAssignment::class)->assign($enroll, Auth::guard('web')->id());
+            } else {
+                $this->autoAssignProgramSemesterFees($enroll);
+            }
 
             // Application Status Update
             $data->status = '2';
@@ -525,6 +549,16 @@ class ApplicationController extends Controller
             Flasher::addWarning(__('The acceptance letter failed to send. You can resend it from this page.'), __('msg_warning'));
         } else {
             Flasher::addInfo(__('No acceptance letter was emailed (template disabled, mail not configured, or no email address).'), __('msg_info'));
+        }
+
+        // A transfer goes straight on to its credit evaluation: which earlier
+        // courses are credited from the previous school and which are owed.
+        if (!empty($transferRecord) && Auth::guard('web')->user()->can('student-transfer-in-edit')) {
+            Flasher::addInfo(__('Next: evaluate the courses this transfer student brings from :school.', [
+                'school' => $transferRecord->university_name,
+            ]), __('msg_info'));
+
+            return redirect()->route('admin.student-transfer-in.edit', $transferRecord->id);
         }
 
         // Back to the list. Returning to the application put the
@@ -654,7 +688,7 @@ class ApplicationController extends Controller
         $data['view'] = $this->view;
         $data['path'] = $this->path;
         $data['access'] = $this->access;
-        $data['documentRequirements'] = DegreeTypeFormConfig::documents($application->degreeType);
+        $data['documentRequirements'] = DegreeTypeFormConfig::documents($application->degreeType, $application);
         $data['setting'] = Setting::where('status', '1')->first();
 
         return view($this->view.'.show', $data);
@@ -720,7 +754,7 @@ class ApplicationController extends Controller
             'religions_json' => \App\Models\Religion::where('status', '1')->orderBy('title', 'asc')->get()->keyBy('id')->toJson(),
             'batches' => Batch::where('status', '1')->orderBy('id', 'desc')->get(),
             'statuses' => StatusType::where('status', '1')->orderBy('title')->get(),
-            'documentRequirements' => DegreeTypeFormConfig::documents($application->degreeType),
+            'documentRequirements' => DegreeTypeFormConfig::documents($application->degreeType, $application),
             'guardianTypes' => ['Parent', 'Sponsor', 'Guardian'],
             'fluencyOptions' => ['excellent', 'good', 'fair', 'minimal'],
             'setting' => Setting::where('status', '1')->first(),
@@ -731,6 +765,13 @@ class ApplicationController extends Controller
         // known at this point, so there is nothing to wait for - the lists are
         // in the page the admin is already looking at.
         $data += $this->conversionLists((int) old('program', $application->program_id));
+
+        // A transfer applicant is placed in the semester they asked to enter,
+        // not the first one, unless the programme does not run it.
+        if ($application->is_transfer && $application->entry_semester_id
+            && $data['convert_semesters']->contains('id', (int) $application->entry_semester_id)) {
+            $data['convert_default_semester'] = (int) $application->entry_semester_id;
+        }
 
         return view($this->view.'.edit', $data);
     }
@@ -819,7 +860,7 @@ class ApplicationController extends Controller
     public function update(Request $request, Application $application)
     {
         $degreeType = $application->degreeType;
-        $documentRequirements = DegreeTypeFormConfig::documents($degreeType);
+        $documentRequirements = DegreeTypeFormConfig::documents($degreeType, $application);
         $newResubmissionRequests = [];
 
         $fieldEnabled = function (string $slug) use ($degreeType): bool {
@@ -1395,7 +1436,7 @@ class ApplicationController extends Controller
         $data['row'] = $application;
         $data['path'] = $this->path;
         $data['setting'] = Setting::where('status', '1')->first();
-        $data['documentRequirements'] = DegreeTypeFormConfig::documents($application->degreeType);
+        $data['documentRequirements'] = DegreeTypeFormConfig::documents($application->degreeType, $application);
         
         // Load necessary relationships
         $application->load([

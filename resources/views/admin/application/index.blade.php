@@ -170,7 +170,11 @@
                                             #{{ $row->registration_no }}
                                             </a>
                                         </td>
-                                        <td>{{ $row->first_name }} {{ $row->last_name }}</td>
+                                        <td>{{ $row->first_name }} {{ $row->last_name }}
+                                            @if($row->is_transfer)
+                                            <span class="badge badge-info" title="{{ __('Transferring from :school', ['school' => $row->previous_school]) }}">{{ __('Transfer') }}</span>
+                                            @endif
+                                        </td>
                                         <td>
                                             @if( $row->gender == 1 )
                                             {{ __('gender_male') }}

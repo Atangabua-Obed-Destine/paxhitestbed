@@ -16,7 +16,7 @@
     $pdf = $pdf ?? false;
     $tableClass = $tableClass ?? 'table table-striped table-sm';
     $wrap = $wrap ?? true;
-    $documentConfig = \App\Services\DegreeTypeFormConfig::documents($row->degreeType);
+    $documentConfig = \App\Services\DegreeTypeFormConfig::documents($row->degreeType, $row);
     $cards = \App\Services\DegreeTypeFormConfig::qualifications($row->degreeType);
     $uploaded = $row->documents ? $row->documents->keyBy('document_type') : collect();
 

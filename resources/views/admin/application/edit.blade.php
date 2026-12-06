@@ -856,6 +856,14 @@
               <a href="{{ route('admin.student.show', $alreadyConverted->id) }}" class="btn btn-outline-primary">
                 <i class="fas fa-user"></i> {{ __('Open the student record') }}
               </a>
+              @php $convertedTransfer = \App\Models\StudentTransfer::where('student_id', $alreadyConverted->id)->where('status', '0')->latest('id')->first(); @endphp
+              @if($convertedTransfer)
+              @can('student-transfer-in-edit')
+              <a href="{{ route('admin.student-transfer-in.edit', $convertedTransfer->id) }}" class="btn btn-outline-success">
+                <i class="fas fa-balance-scale"></i> {{ __('Credit evaluation') }}
+              </a>
+              @endcan
+              @endif
             @elseif($approval['complete'])
               <p class="text-muted">{{ __('Every approval is in. The student profile can be created from this application.') }}</p>
               <button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#convertApplicationModal">

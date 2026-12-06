@@ -154,7 +154,7 @@ class ApplicationCompleteness
                 })
                 ->toArray();
 
-            foreach (DegreeTypeFormConfig::documents($degreeType) as $key => $document) {
+            foreach (DegreeTypeFormConfig::documents($degreeType, $application) as $key => $document) {
                 if (!empty($document['required']) && !isset($held[$key])) {
                     $add(6, $document['name'] ?? $key);
                 }

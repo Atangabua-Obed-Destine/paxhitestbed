@@ -48,6 +48,15 @@
                     @endif
                 </span>
             </li>
+            @if($row->is_transfer)
+            <li class="list-group-item">
+                <span class="f-w-500"><i class="fas fa-exchange-alt m-r-10"></i>{{ __('Transfer student') }} : </span>
+                <span class="float-end text-end">
+                    {{ __('from :school', ['school' => $row->previous_school]) }}<br>
+                    <small class="text-muted">{{ __('asks to enter :semester', ['semester' => optional($row->entrySemester)->title]) }}</small>
+                </span>
+            </li>
+            @endif
             <li class="list-group-item">
                 <span class="f-w-500"><i class="far fa-question-circle m-r-10"></i>{{ __('field_status') }} : </span>
                 <span class="float-end">

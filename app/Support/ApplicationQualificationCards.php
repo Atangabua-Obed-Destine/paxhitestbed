@@ -27,7 +27,7 @@ class ApplicationQualificationCards
      */
     public static function build(?Application $application, ?DegreeType $degreeType, array $identityKeys, ?array $oldHistory = null): array
     {
-        $documents = DegreeTypeFormConfig::documents($degreeType);
+        $documents = DegreeTypeFormConfig::documents($degreeType, $application);
         $qualifications = DegreeTypeFormConfig::qualifications($degreeType);
         $partition = DegreeTypeFormConfig::partitionDocuments($documents, $qualifications, $identityKeys);
 

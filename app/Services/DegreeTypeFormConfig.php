@@ -60,7 +60,29 @@ class DegreeTypeFormConfig
      *
      * @return array<string,array>
      */
-    public static function documents(?DegreeType $degreeType): array
+    public static function documents(?DegreeType $degreeType, ?\App\Models\Application $application = null): array
+    {
+        $docs = self::degreeDocuments($degreeType);
+
+        // A transfer applicant's earlier courses are credited from the
+        // previous school's transcript, so it is required of them alone.
+        if ($application && $application->is_transfer && !isset($docs[self::TRANSFER_TRANSCRIPT])) {
+            $docs[self::TRANSFER_TRANSCRIPT] = [
+                'label' => __('Transcript from your previous school'),
+                'description' => __('The results of the courses you completed at :school, issued by that school.', [
+                    'school' => $application->previous_school ?: __('your previous school'),
+                ]),
+                'required' => true,
+            ];
+        }
+
+        return $docs;
+    }
+
+    /** The document key of a transfer applicant's previous transcript. */
+    public const TRANSFER_TRANSCRIPT = 'previous_school_transcript';
+
+    protected static function degreeDocuments(?DegreeType $degreeType): array
     {
         if ($degreeType) {
             $rows = $degreeType->applicationDocuments()->where('status', 1)->orderBy('sort_order')->get();
