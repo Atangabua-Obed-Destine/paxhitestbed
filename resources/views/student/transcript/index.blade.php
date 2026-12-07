@@ -86,7 +86,7 @@
                     </div>
                     <div class="transcript-student-field">
                         <span class="transcript-field-label">{{ __('field_batch') }}</span>
-                        <span class="transcript-field-value">{{ $row->batch->title ?? '' }}</span>
+                        <span class="transcript-field-value">{{ optional($row->batchFor($selectedProgramId ?? null))->title ?? '' }}</span>
                     </div>
                     @if($currentEnroll && $currentEnroll->program)
                     <div class="transcript-student-field">

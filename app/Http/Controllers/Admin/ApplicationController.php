@@ -162,7 +162,9 @@ class ApplicationController extends Controller
         // by the unique rule on the e-mail address, which told the
         // administrator "the email has already been taken" - true, but no help
         // at all in working out that the student already exists.
-        $existing = Student::where('registration_no', $request->registration_no)->first();
+        $existing = $source
+            ? $source->admittedStudent()
+            : Student::where('registration_no', $request->registration_no)->first();
 
         if ($existing) {
             Flasher::addWarning(__('A student record already exists for this application: :name (:matricule). Nothing was created.', [
@@ -171,6 +173,32 @@ class ApplicationController extends Controller
             ]), __('msg_warning'));
 
             return redirect()->route($this->route . '.index');
+        }
+
+        // A returning student: somebody already on record here (a graduate
+        // applying for another programme) is admitted onto that record instead
+        // of becoming a second student. Staff choose it in the conversion form,
+        // which offers it whenever the applicant matches an existing student.
+        $returning = null;
+        $returningService = app(\App\Services\Admission\ReturningStudent::class);
+
+        if ($request->input('admit_as') === 'returning') {
+            $returning = Student::find($request->input('returning_student_id'));
+
+            if (!$returning || !$source || !$returningService->belongsTo($source, $returning)) {
+                Flasher::addError(__('That student record does not match this applicant, so the programme cannot be added to it.'), __('msg_error'));
+
+                return redirect()->back()->withInput();
+            }
+
+            $blockers = $returningService->blockers($returning, (int) $request->program);
+            if ($blockers !== []) {
+                foreach ($blockers as $blocker) {
+                    Flasher::addError($blocker, __('msg_error'));
+                }
+
+                return redirect()->back()->withInput();
+            }
         }
 
         // Field Validation
@@ -182,7 +210,9 @@ class ApplicationController extends Controller
             'section' => 'required',
             'first_name' => 'required',
             'last_name' => 'required',
-            'email' => 'required|email|unique:students,email',
+            // A returning student keeps their own address; it is only taken
+            // when it belongs to somebody else.
+            'email' => 'required|email|unique:students,email' . ($returning ? ',' . $returning->id : ''),
             'phone' => 'required',
             'gender' => 'required',
             'dob' => 'required|date',
@@ -224,6 +254,22 @@ class ApplicationController extends Controller
                 app(\App\Services\ApplicationApprovalService::class)
                     ->approve(Application::findOrFail($source->id), $finalStep, $user);
             }
+
+            if ($returning) {
+                // The new programme goes on the record they already have: a new
+                // enrolment with a new matricule. Their login, personal record
+                // and the finished programme's enrolments stay as they are.
+                $previousMatricule = $returning->student_id;
+                $enroll = $returningService->admit($returning, [
+                    'program' => $request->program,
+                    'batch' => $request->batch,
+                    'session' => $request->session,
+                    'semester' => $request->semester,
+                    'section' => $request->section,
+                    'admission_date' => $request->admission_date,
+                ], Auth::guard('web')->id());
+                $application = $returning;
+            } else {
 
             $application = new Student;
             $application->registration_no = $request->registration_no;
@@ -392,9 +438,11 @@ class ApplicationController extends Controller
             // This ensures consistency between students.student_id and student_enrolls.matricule
             // Only subsequent enrollments (program changes, level upgrades) should generate new matricule
             $enroll->matricule = $application->student_id;
-            
+
             $enroll->created_by = Auth::guard('web')->user()->id;
             $enroll->save();
+
+            } // end: a new student
 
             // Adopt the admission fee (originally created against a stub StudentEnroll
             // during online submission) onto this real enrollment, then drop the stub.
@@ -462,14 +510,21 @@ class ApplicationController extends Controller
                 $this->autoAssignProgramSemesterFees($enroll);
             }
 
-            // Application Status Update
+            // Application Status Update. The application names the student it
+            // admitted, new or returning (Application::admittedStudent()).
             $data->status = '2';
+            $data->student_id = $application->id;
             $data->updated_by = Auth::guard('web')->user()->id;
             $data->save();
 
             $data->recordStatus(
                 'decision_approved',
-                __('Application approved and student record created.'),
+                $returning
+                    ? __('Application approved. :programme was added to your existing student record, with the new matricule :matricule.', [
+                        'programme' => optional(\App\Models\Program::find($request->program))->title,
+                        'matricule' => $enroll->matricule,
+                    ])
+                    : __('Application approved and student record created.'),
                 2,
                 __('application_stage.decision_approved'),
                 Auth::guard('web')->id(),
@@ -517,12 +572,24 @@ class ApplicationController extends Controller
             __('msg_success')
         );
 
-        // The student's own portal login. Reported now rather than only
-        // written to the log: a student who never receives this cannot sign
-        // in, and nobody was being told that it had failed.
-        $credentials = app(\App\Services\StudentCredentialsMailer::class)->send($application, $password);
+        if ($returning) {
+            // Nothing to send: the login is the one they already have. A new
+            // password here would lock them out of the account they know.
+            Flasher::addInfo(__('Returning student: the programme was added to their existing record. :previous stays on their earlier programme, and they keep the same portal login (:email).', [
+                'previous' => $previousMatricule,
+                'email' => $application->email,
+            ]), __('msg_info'));
+            $credentials = null;
+        } else {
+            // The student's own portal login. Reported now rather than only
+            // written to the log: a student who never receives this cannot sign
+            // in, and nobody was being told that it had failed.
+            $credentials = app(\App\Services\StudentCredentialsMailer::class)->send($application, $password);
+        }
 
-        if ($credentials['sent']) {
+        if ($credentials === null) {
+            // Returning student: reported above.
+        } elseif ($credentials['sent']) {
             Flasher::addSuccess(__('Portal login details emailed to :email.', [
                 'email' => $application->email,
             ]), __('msg_success'));
@@ -573,7 +640,7 @@ class ApplicationController extends Controller
      */
     private function convertedStudent(Application $application)
     {
-        return \App\Models\Student::where('registration_no', $application->registration_no)->first();
+        return $application->admittedStudent();
     }
 
     /**

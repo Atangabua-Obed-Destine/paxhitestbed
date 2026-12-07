@@ -839,7 +839,9 @@ if (!$waitingOnFinal) {
 
     // An application already approved converts without being approved twice.
     $alreadyApproved = Application::whereHas('approvals')->get()
-        ->first(fn ($row) => $row->isFullyApproved() && !Student::where('registration_no', $row->registration_no)->exists());
+        // Not yet converted: admittedStudent() also finds a returning student,
+        // who keeps their first application's registration number.
+        ->first(fn ($row) => $row->isFullyApproved() && !$row->admittedStudent());
 
     if ($alreadyApproved) {
         DB::beginTransaction();

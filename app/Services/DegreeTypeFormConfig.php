@@ -21,6 +21,25 @@ class DegreeTypeFormConfig
     protected static array $fieldCache = [];
 
     /**
+     * Drop the cached field map of a degree type (or of all of them).
+     *
+     * The map is cached for the life of the PHP process. A web request is
+     * short, but a queue worker or a script that saves a degree type's form and
+     * then reads it back would otherwise keep seeing the settings from before
+     * the save. Called by every save of the form configuration.
+     */
+    public static function forget(?int $degreeTypeId = null): void
+    {
+        if ($degreeTypeId === null) {
+            static::$fieldCache = [];
+
+            return;
+        }
+
+        unset(static::$fieldCache[$degreeTypeId]);
+    }
+
+    /**
      * Is a form field/section enabled for this degree type?
      * Falls back to the global Field toggle when no per-degree override exists.
      */

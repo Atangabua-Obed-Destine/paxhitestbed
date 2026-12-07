@@ -60,6 +60,33 @@ class Student extends Authenticatable
         return $this->belongsTo(Program::class, 'program_id');
     }
 
+    /**
+     * The batch (intake) a programme of this student's began in.
+     *
+     * students.batch_id belongs to the CURRENT programme. A graduate admitted
+     * again for another programme (App\Services\Admission\ReturningStudent)
+     * moves to the new intake's batch, and their earlier programme's transcript
+     * would otherwise print the new batch. For any other programme the batch is
+     * the one titled with the year its first enrolment's session began - the
+     * way batches are named here ("2025") - falling back to the student's own.
+     */
+    public function batchFor($programId = null): ?Batch
+    {
+        if (!$programId || (int) $programId === (int) $this->program_id) {
+            return $this->batch;
+        }
+
+        $first = $this->studentEnrolls()->where('program_id', $programId)->with('session')->get()
+            ->filter(fn ($enroll) => $enroll->session && $enroll->session->start_date)
+            ->sortBy(fn ($enroll) => (string) $enroll->session->start_date)
+            ->first();
+
+        $year = $first ? date('Y', strtotime((string) $first->session->start_date)) : null;
+
+        return ($year ? Batch::where('title', 'like', '%' . $year)->orderByDesc('id')->first() : null)
+            ?? $this->batch;
+    }
+
     public function studentEnrolls()
     {
         return $this->hasMany(StudentEnroll::class, 'student_id');

@@ -302,7 +302,13 @@ class ApplicationController extends Controller
         // Per-degree intro/requirements + fee, for the live preview panel.
         $degreeMeta = [];
         foreach ($degreeTypes as $dt) {
-            $degreeMeta[$dt->id] = DegreeTypeFormConfig::settings($dt);
+            // Whether this degree's form asks for a 2nd and 3rd choice: the
+            // start page used to offer both to every degree type, whatever its
+            // own form configuration said.
+            $degreeMeta[$dt->id] = DegreeTypeFormConfig::settings($dt) + [
+                'second_choice' => DegreeTypeFormConfig::fieldEnabled($dt, 'application_program_choice_second'),
+                'third_choice' => DegreeTypeFormConfig::fieldEnabled($dt, 'application_program_choice_third'),
+            ];
         }
 
         $setting = Setting::where('status', '1')->first();
@@ -346,6 +352,16 @@ class ApplicationController extends Controller
             'entry_semester_id.required_if' => __('Choose the semester you want to enter.'),
             'previous_school.required_if' => __('Enter the school you are transferring from.'),
         ]);
+
+        // A degree type whose form does not ask for further choices does not
+        // get them from this page either.
+        $chosenDegree = \App\Models\DegreeType::find($validated['degree_type_id']);
+        if (!DegreeTypeFormConfig::fieldEnabled($chosenDegree, 'application_program_choice_second')) {
+            $validated['second_program_choice_id'] = null;
+        }
+        if (!DegreeTypeFormConfig::fieldEnabled($chosenDegree, 'application_program_choice_third')) {
+            $validated['third_program_choice_id'] = null;
+        }
 
         $isTransfer = $request->boolean('is_transfer');
         if ($isTransfer && !Application::transferEntrySemesters()->contains('id', (int) $validated['entry_semester_id'])) {

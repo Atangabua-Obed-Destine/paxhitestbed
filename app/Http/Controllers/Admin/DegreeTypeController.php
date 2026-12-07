@@ -185,6 +185,7 @@ class DegreeTypeController extends Controller
                 ['status' => isset($checked[$slug]) ? 1 : 0]
             );
         }
+        \App\Services\DegreeTypeFormConfig::forget($degreeType->id);
 
         // 2a) Qualification cards. Saved before documents so a document can be
         //     attached to a card created in the same request.

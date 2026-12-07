@@ -100,6 +100,32 @@ class SubjectAddDropController extends Controller
                 $data['selected_program_id'] = $enrollment->program_id;
             }
 
+            // Nothing active under that number. This used to fall straight into
+            // `$row->program_id` and answer with a server error - for a typo, a
+            // student who has left, or the matricule of a programme somebody
+            // has finished. Say which it is instead.
+            if (empty($row)) {
+                $known = StudentEnroll::with(['student', 'program'])->where('matricule', $request->student)->orderByDesc('id')->first();
+                $current = $known && $known->student
+                    ? StudentEnroll::where('student_id', $known->student_id)->where('status', '1')->orderByDesc('id')->first()
+                    : null;
+
+                if ($known && $current && $current->matricule !== $known->matricule) {
+                    Flasher::addWarning(__(':matricule is the matricule of :name for :programme, which is finished. Their current matricule is :current.', [
+                        'matricule' => $request->student,
+                        'name' => trim($known->student->first_name . ' ' . $known->student->last_name),
+                        'programme' => optional($known->program)->title,
+                        'current' => $current->matricule,
+                    ]), __('msg_warning'));
+                } else {
+                    Flasher::addWarning(__('No student is currently enrolled under :matricule.', ['matricule' => $request->student]), __('msg_warning'));
+                }
+
+                $data['row'] = null;
+
+                return view($this->view . '.index', $data);
+            }
+
             // Use the selected enrollment's program_id for filtering, not student's default
             $targetProgramId = $data['selected_program_id'] ?? $row->program_id;
 

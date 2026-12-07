@@ -164,7 +164,7 @@
                     </div>
                     <div class="ams-field">
                         <span class="ams-field-label">{{ __('field_batch') }}</span>
-                        <span class="ams-field-value">{{ $row->batch->title ?? 'N/A' }}</span>
+                        <span class="ams-field-value">{{ optional($row->batchFor($selectedProgramId ?? null))->title ?? 'N/A' }}</span>
                     </div>
                     @if($row->dob)
                     <div class="ams-field">

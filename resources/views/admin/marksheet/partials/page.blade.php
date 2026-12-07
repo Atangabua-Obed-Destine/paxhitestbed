@@ -238,7 +238,7 @@
                 [__('Matriculation Number'), '<span class="tp-matricule">' . e($currentEnroll->matricule ?? $row->student_id) . '</span>'],
                 [__('field_name'), e(strtoupper($row->first_name . ' ' . $row->last_name))],
                 [__('field_program'), e($currentEnroll->program->title ?? $row->program->title ?? 'N/A')],
-                [__('field_batch'), e($row->batch->title ?? 'N/A')],
+                [__('field_batch'), e(optional($row->batchFor($selectedProgramId ?? null))->title ?? 'N/A')],
             ];
             if ($examCodes->isNotEmpty()) {
                 $infoFields[] = [__('HND Exam Code'), $examCodes->count() === 1
@@ -283,7 +283,7 @@
                     <div class="tp-info-cell tp-info-label">{{ __('field_name') }}</div>
                     <div class="tp-info-cell tp-info-value">{{ strtoupper($row->first_name . ' ' . $row->last_name) }}</div>
                     <div class="tp-info-cell tp-info-label">{{ __('field_batch') }}</div>
-                    <div class="tp-info-cell tp-info-value">{{ $row->batch->title ?? 'N/A' }}</div>
+                    <div class="tp-info-cell tp-info-value">{{ optional($row->batchFor($selectedProgramId ?? null))->title ?? 'N/A' }}</div>
                 </div>
                 @if($examCodes->isNotEmpty())
                 <div class="tp-info-row">

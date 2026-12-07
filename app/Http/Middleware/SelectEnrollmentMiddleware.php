@@ -76,8 +76,22 @@ class SelectEnrollmentMiddleware
             $selectedEnrollmentId = null;
         }
 
+        // Nothing chosen yet, and only ONE of the programmes is still being
+        // studied - a graduate who came back for another programme: open on
+        // that one. The finished programme stays a click away on the switcher.
+        // Two programmes studied side by side still ask, as before.
         if (!$selectedEnrollmentId || !$allEnrollments->contains('id', $selectedEnrollmentId)) {
-            
+            $studying = $enrollments->filter(fn ($e) => (string) $e->status === '1');
+            if ($studying->count() === 1) {
+                session(['selected_enrollment_id' => $studying->first()->id]);
+                $request->merge(['selected_enrollment' => $studying->first()]);
+
+                return $next($request);
+            }
+        }
+
+        if (!$selectedEnrollmentId || !$allEnrollments->contains('id', $selectedEnrollmentId)) {
+
             // Skip enrollment selection for these routes
             $skipRoutes = [
                 'student.select-program',

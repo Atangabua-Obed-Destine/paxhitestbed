@@ -147,6 +147,27 @@ class Application extends Authenticatable
         return $this->belongsTo(DegreeType::class, 'degree_type_id');
     }
 
+    /**
+     * The student this application admitted, or null while it has not been
+     * converted.
+     *
+     * applications.student_id is the link, written at conversion. The older
+     * link - students.registration_no - is kept as the fallback for
+     * applications converted before that column existed. It can only ever name
+     * a student's FIRST application: a graduate admitted again to another
+     * programme keeps their record, and with it the first registration number.
+     */
+    public function admittedStudent(): ?Student
+    {
+        if ($this->student_id) {
+            return Student::find($this->student_id);
+        }
+
+        return $this->registration_no
+            ? Student::where('registration_no', $this->registration_no)->first()
+            : null;
+    }
+
     /** For a transfer application: the semester the applicant asks to enter. */
     public function entrySemester()
     {

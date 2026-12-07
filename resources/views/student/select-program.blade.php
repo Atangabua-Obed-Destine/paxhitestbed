@@ -287,7 +287,17 @@
 
                     <!-- Status Badges -->
                     <div class="program-status-badges">
-                        @if($enrollment->status == '0')
+                        @if($enrollment->status == '2')
+                            {{-- Student > Course Graduation closes a finished
+                                 programme's enrolment with status 2 (completed).
+                                 This card is the programme's latest enrolment,
+                                 so 2 here means the programme is finished;
+                                 earlier semesters are also 2, but are never the
+                                 one shown. --}}
+                            <span class="status-badge graduated">
+                                <i class="fas fa-graduation-cap"></i> {{ __('Graduated') }}
+                            </span>
+                        @elseif($enrollment->status == '0')
                             @php
                                 // For inactive enrollments, check if they actually graduated
                                 $meetsGraduationRequirements = false;

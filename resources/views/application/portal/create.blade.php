@@ -36,7 +36,7 @@
                     __('Choose the type of programme you want to study. The panel on the right then shows what that programme requires and what the fee is.'),
                     __('Choose the academic year you want to start. Only years that are open for applications are listed.'),
                     __('Choose your first-choice programme. This is the one you most want to study.'),
-                    __('You may add a second and third choice. These are used only if your first choice is already full, and they are optional.'),
+                    __('Where the form offers them, you may add a second and third choice. These are used only if your first choice is already full, and they are optional.'),
                     __('Click Start Application. Your form is then created and you can fill it in over as many sittings as you need.'),
                 ],
                 'guideWarn' => __('The programme type cannot be changed once the application is created. If you pick the wrong one you will have to start a new application, so check the panel on the right before you continue.'),
@@ -93,14 +93,14 @@
                                 <option value="">{{ __('Select a degree type first') }}</option>
                             </select>
                         </div>
-                        <div class="row g-3">
-                            <div class="col-md-6">
+                        <div class="row g-3" id="furtherChoices">
+                            <div class="col-md-6" id="secondChoiceCol">
                                 <label for="second_program_choice_id" class="form-label text-muted">{{ __('2nd Choice (Optional)') }}</label>
                                 <select name="second_program_choice_id" id="second_program_choice_id" class="form-select border-0 shadow-sm" disabled>
                                     <option value="">{{ __('None') }}</option>
                                 </select>
                             </div>
-                            <div class="col-md-6">
+                            <div class="col-md-6" id="thirdChoiceCol">
                                 <label for="third_program_choice_id" class="form-label text-muted">{{ __('3rd Choice (Optional)') }}</label>
                                 <select name="third_program_choice_id" id="third_program_choice_id" class="form-select border-0 shadow-sm" disabled>
                                     <option value="">{{ __('None') }}</option>
@@ -242,6 +242,21 @@
             });
         }
 
+        // The 2nd and 3rd choice, only where this degree type's form asks for them.
+        function showChoices(degreeTypeId) {
+            var meta = DEGREE_META[degreeTypeId] || {};
+            [['secondChoiceCol', 'second_program_choice_id', meta.second_choice !== false],
+             ['thirdChoiceCol', 'third_program_choice_id', meta.third_choice !== false]].forEach(function (c) {
+                var col = document.getElementById(c[0]);
+                var sel = document.getElementById(c[1]);
+                if (!col || !sel) return;
+                col.style.display = c[2] ? '' : 'none';
+                if (!c[2]) { sel.value = ''; sel.disabled = true; }
+            });
+            var wrap = document.getElementById('furtherChoices');
+            if (wrap) wrap.style.display = (meta.second_choice === false && meta.third_choice === false) ? 'none' : '';
+        }
+
         function showMeta(degreeTypeId) {
             var panel = document.getElementById('degreeInfoPanel');
             var meta = DEGREE_META[degreeTypeId];
@@ -270,6 +285,7 @@
                 this.parentElement.classList.add('border-primary', 'shadow-sm');
                 populatePrograms(this.value);
                 showMeta(this.value);
+                showChoices(this.value);
             });
         });
 
@@ -279,6 +295,7 @@
             checked.parentElement.classList.add('border-primary', 'shadow-sm');
             populatePrograms(checked.value);
             showMeta(checked.value);
+            showChoices(checked.value);
             var oldProgram = @json(old('program'));
             if (oldProgram) document.getElementById('program').value = oldProgram;
         }

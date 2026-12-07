@@ -166,10 +166,17 @@ if ($isOpen) {
         $documents = collect(DegreeTypeFormConfig::documents($degreeType));
         $settings  = DegreeTypeFormConfig::settings($degreeType);
 
-        check("[$label] the degree type is named", stripos($html, $degreeType->title) !== false);
+        // The title is HTML-escaped on the page ("BACHELOR&#039;S DEGREE").
+        check("[$label] the degree type is named", stripos($html, $degreeType->title) !== false || stripos($html, e($degreeType->title)) !== false);
+
+        // With several degree types each has its own panel; a document is
+        // judged against its own degree's panel, not another degree's.
+        $paneStart = strpos($html, 'id="degree-pane-' . $degreeType->id . '"');
+        $paneEnd = $paneStart === false ? false : strpos($html, 'id="degree-pane-', $paneStart + 10);
+        $pane = $paneStart === false ? $html : substr($html, $paneStart, $paneEnd === false ? null : $paneEnd - $paneStart);
 
         $required = $documents->filter(fn ($d) => !empty($d['required']));
-        $missing  = $required->filter(fn ($d) => stripos($html, $d['label']) === false);
+        $missing  = $required->filter(fn ($d) => stripos($pane, $d['label']) === false);
         check(
             "[$label] every configured required document is listed (" . $required->count() . ')',
             $missing->isEmpty(),
@@ -181,7 +188,7 @@ if ($isOpen) {
         // wrong, and it is the check that keeps the page honest.
         $notConfigured = collect(ApplicationDocumentRequirements::all())
             ->reject(fn ($d, $k) => $documents->has($k))
-            ->filter(fn ($d) => stripos($html, $d['label']) !== false);
+            ->filter(fn ($d) => stripos($pane, $d['label']) !== false);
         check(
             "[$label] it demands nothing the school did not configure",
             $notConfigured->isEmpty(),
@@ -278,7 +285,9 @@ if (!$isOpen) {
         check('both degree types are named', stripos($multi, 'ZZ TEST DEGREE TYPE') !== false
             && stripos($multi, (string) $degreeTypes->first()->title) !== false);
         check('tabs appear once there is a choice to make', stripos($multi, 'degree-tabs') !== false);
-        check('each tab carries its own fee', substr_count($multi, '<span class="degree-tab-fee">') === 2);
+        // One tab per active degree type: the test's own plus every real one.
+        check('each tab carries its own fee', substr_count($multi, '<span class="degree-tab-fee">') === DegreeType::where('status', 1)->count(),
+            substr_count($multi, '<span class="degree-tab-fee">') . ' fee tags, ' . DegreeType::where('status', 1)->count() . ' degree types');
         check('exactly one panel is open on load', substr_count($multi, 'show active') === 1);
         check(
             'the panels do not share a checklist',

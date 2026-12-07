@@ -693,8 +693,12 @@
             </div>
 
             @php
-                function field($slug){
-                    return \App\Models\Field::field($slug);
+                // Guarded: a view that declares a global function crashes the
+                // second render in one PHP process (a test, a queue job).
+                if (!function_exists('field')) {
+                    function field($slug){
+                        return \App\Models\Field::field($slug);
+                    }
                 }
             @endphp
             <div class="col-md-8">

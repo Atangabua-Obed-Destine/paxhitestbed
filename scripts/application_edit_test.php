@@ -434,7 +434,11 @@ check('only the conversion modal opts in',
     $optedIn === ['admin/application/edit.blade.php'], implode(', ', $optedIn));
 
 // The rule itself, run against the data the browser is given.
-$application = Application::whereNotNull('program_id')->orderBy('id', 'desc')->first();
+// A programme that starts in Year 1: a top-up starts later, and rightly
+// defaults to its own first semester (Year 3).
+$application = Application::whereNotNull('program_id')
+    ->whereHas('program.semesters', fn ($q) => $q->where('year', '1'))
+    ->orderBy('id', 'desc')->first();
 
 if ($application) {
     $session = app('session.store');

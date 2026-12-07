@@ -843,8 +843,40 @@
               // already been converted, so an administrator returning to it saw
               // the same button and no sign that it had worked - and a second
               // press was stopped only by a unique-email error.
-              $alreadyConverted = \App\Models\Student::where('registration_no', $row->registration_no)->first();
+              $alreadyConverted = $row->admittedStudent();
+
+              // Somebody already on record here - a graduate applying for
+              // another programme. Admitted onto that record, not as a second
+              // student (App\Services\Admission\ReturningStudent).
+              $returningService = app(\App\Services\Admission\ReturningStudent::class);
+              $returningMatch = $alreadyConverted ? null : $returningService->match($row);
+              $returningHistory = $returningMatch ? $returningService->history($returningMatch['student']) : collect();
+              $returningBlockers = $returningMatch ? $returningService->blockers($returningMatch['student'], (int) $row->program_id) : [];
             @endphp
+            @if($returningMatch)
+              <div class="alert alert-warning returning-student-notice">
+                <div class="fw-bold mb-1"><i class="fas fa-user-graduate"></i> {{ __('Returning student') }}</div>
+                <div>
+                  {{ __(':name is already on record here (:reason):', [
+                      'name' => trim($returningMatch['student']->first_name . ' ' . $returningMatch['student']->last_name),
+                      'reason' => \App\Services\Admission\ReturningStudent::reasonLabel($returningMatch['reason']),
+                  ]) }}
+                </div>
+                <ul class="mb-1">
+                  @foreach($returningHistory as $past)
+                    <li>{{ $past['program'] }} &middot; {{ $past['matricule'] }} &middot; {{ $past['state_label'] }}</li>
+                  @endforeach
+                </ul>
+                @if($returningBlockers)
+                  @foreach($returningBlockers as $blocker)
+                    <div class="text-danger small"><i class="fas fa-ban"></i> {{ $blocker }}</div>
+                  @endforeach
+                @else
+                  <div class="small">{{ __('Admitting this application adds the programme to that record, with a new matricule. One person, one login: their earlier programme keeps its own matricule and results.') }}</div>
+                  <a href="{{ route('admin.student.show', $returningMatch['student']->id) }}" class="small">{{ __('Open the existing record') }}</a>
+                @endif
+              </div>
+            @endif
             @if($alreadyConverted)
               <p class="mb-2">
                 <i class="fas fa-check-circle text-success"></i>
@@ -1154,6 +1186,40 @@
           <input type="hidden" name="is_confirmed" value="{{ $row->is_confirmed ? '1' : '0' }}">
           <input type="hidden" name="has_first_communion" value="{{ $row->has_first_communion ? '1' : '0' }}">
 
+          @php
+            $modalReturning = $returningMatch ?? null;
+            $modalBlockers = $returningBlockers ?? [];
+          @endphp
+          @if($modalReturning)
+            {{-- A returning student: their existing record, by default. A
+                 separate record stays possible (somebody who happens to share
+                 a phone number and birthday), but not with the same e-mail. --}}
+            <input type="hidden" name="returning_student_id" value="{{ $modalReturning['student']->id }}">
+            <div class="border rounded p-3 mb-3 returning-student-choice">
+              <div class="fw-bold mb-2"><i class="fas fa-user-graduate"></i> {{ __('Returning student') }}</div>
+              <div class="form-check mb-2">
+                <input class="form-check-input" type="radio" name="admit_as" value="returning" id="admit_as_returning" {{ $modalBlockers ? 'disabled' : 'checked' }}>
+                <label class="form-check-label" for="admit_as_returning">
+                  {{ __('Add this programme to the existing record of :name (:matricule)', [
+                      'name' => trim($modalReturning['student']->first_name . ' ' . $modalReturning['student']->last_name),
+                      'matricule' => $modalReturning['student']->student_id,
+                  ]) }}
+                  <span class="d-block small text-muted">{{ __('Recommended. The new programme gets its own matricule; their login, earlier programme and results stay as they are.') }}</span>
+                </label>
+              </div>
+              <div class="form-check">
+                <input class="form-check-input" type="radio" name="admit_as" value="new" id="admit_as_new" {{ $modalBlockers ? 'checked' : '' }}>
+                <label class="form-check-label" for="admit_as_new">
+                  {{ __('Create a separate new student record') }}
+                  <span class="d-block small text-muted">{{ __('Only for a different person. A second record cannot use an e-mail address another student already has.') }}</span>
+                </label>
+              </div>
+              @foreach($modalBlockers as $blocker)
+                <div class="text-danger small mt-2"><i class="fas fa-ban"></i> {{ $blocker }}</div>
+              @endforeach
+            </div>
+          @endif
+
           <div class="alert alert-info">
             {{ __('Review the admission details below. These fields are required to create the student profile.') }}
           </div>
@@ -1355,7 +1421,10 @@
               <li>{{ __('issue a matricule, which is spent for good even if the record is later deleted') }}</li>
               <li>{{ __('enrol the student on the batch, programme, session and semester shown below') }}</li>
               <li>{{ __('raise that programme\'s fees against them') }}</li>
-              <li>{{ __('email the student their portal login, and the acceptance letter') }}</li>
+              <li class="convert-confirm-new-only">{{ __('email the student their portal login, and the acceptance letter') }}</li>
+              {{-- A returning student keeps the login they have. Shown instead of
+                   the line above when "add to the existing record" is chosen. --}}
+              <li class="convert-confirm-returning-only d-none">{{ __('add the programme to the student\'s existing record; they keep their login, and are emailed the acceptance letter') }}</li>
               <li id="convert-confirm-approval-note" class="d-none">{{ __('record the final approval in your name') }}</li>
             </ul>
             <p class="mb-0 small">{{ __('Emails cannot be recalled. Check every line below before you continue.') }}</p>
@@ -1506,6 +1575,24 @@
       + row({!! json_encode(__('field_status')) !!}, selectedText('convert_statuses'), true);
 
     var notes = programmeNotes();
+
+    // A returning student: say plainly which record this goes on.
+    var admitAs = document.querySelector('#convert-application-form input[name="admit_as"]:checked');
+    var asReturning = !!(admitAs && admitAs.value === 'returning');
+    document.querySelectorAll('.convert-confirm-new-only').forEach(function (el) { el.classList.toggle('d-none', asReturning); });
+    document.querySelectorAll('.convert-confirm-returning-only').forEach(function (el) { el.classList.toggle('d-none', !asReturning); });
+    if (asReturning) {
+      notes.unshift({
+        level: 'warning',
+        text: {!! json_encode(__('Returning student: the programme is added to their EXISTING record, with a new matricule. No new login is created.')) !!}
+      });
+    } else if (admitAs && admitAs.value === 'new') {
+      notes.unshift({
+        level: 'danger',
+        text: {!! json_encode(__('A SEPARATE new student record will be created, although this applicant matches an existing student.')) !!}
+      });
+    }
+
     warnings.innerHTML = notes.map(function (note) {
       return '<div class="alert alert-' + note.level + ' py-2 small">'
            + '<i class="fas fa-info-circle"></i> ' + escapeHtml(note.text) + '</div>';
