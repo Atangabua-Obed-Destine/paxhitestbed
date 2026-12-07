@@ -230,6 +230,24 @@ $res = $send('GET', '/student/transcript');
 $t = $text($res);
 step($S, 'M1\'s own transcript shows 2024/2025, the resit and this year', $res->getStatusCode() === 200 && str_contains($t, '2024/2025') && stripos($t, 'RESIT') !== false, $res->getStatusCode() . ' ' . $where($res));
 
+/* ============ 4b. A migrated fail is a carry-over, never a resit ============ */
+$S = '4b No resit';
+$y1s2Enrol = StudentEnroll::where('student_id', $M1->id)->where('session_id', $y2425->id)->where('semester_id', $y1s2->id)->firstOrFail();
+$asStudent($M1->fresh());
+$res = $send('GET', '/student/resit?' . http_build_query(['session_id' => $y2425->id, 'semester_id' => $y1s2->id]));
+$rp = $text($res);
+step($S, 'The resit page for 2024/2025 says its fails are carry-overs, with the way to Course Registration', $res->getStatusCode() === 200 && str_contains($rp, 'Courses from this year are carry-overs') && str_contains((string) $res->getContent(), 'course-registration'), $res->getStatusCode() . ' ' . $where($res));
+step($S, 'It offers no resit request for NUS121', !str_contains((string) $res->getContent(), 'name="subject_id" value="' . $code('NUS121')->id . '"'));
+$send('POST', '/student/resit/store', ['student_enroll_id' => $y1s2Enrol->id, 'subject_id' => $code('NUS121')->id, 'session_id' => $y2425->id]);
+$send('POST', '/student/resit/decline', ['student_enroll_id' => $y1s2Enrol->id, 'subject_id' => $code('NUS121')->id]);
+step($S, 'A request or a decline sent anyway is refused: nothing recorded', App\Models\ResitRequest::where('student_enroll_id', $y1s2Enrol->id)->doesntExist());
+$backfill = app(App\Services\Resit\ResitEnrolmentBackfill::class);
+step($S, "Staff's Resit Enrolments list leaves the migrated year out", $backfill->worklistFor($M1->fresh())->every(fn ($row) => !$row['origin']->session->is_recorded));
+$preview = $backfill->preview($y1s2Enrol->fresh());
+step($S, 'and refuses to raise one there, saying why', !$preview['ok'] && str_contains(implode(' ', $preview['blockers']), 'carry-overs'), implode(' ', $preview['blockers']));
+$owed = app(OutstandingCourses::class)->forEnrollment($now->fresh())->pluck('subject_code')->all();
+step($S, 'NUS121 stays owed, waiting for a Second Semester registration', $owed === ['NUS121']);
+
 /* ============ 5. Graduates and leavers sign in ============ */
 $S = '5 Access';
 foreach (['G1 (graduated)' => $G1, 'L1 (left)' => $L1] as $who => $st) {

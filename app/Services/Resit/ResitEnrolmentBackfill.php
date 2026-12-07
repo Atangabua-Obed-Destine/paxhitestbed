@@ -100,6 +100,10 @@ class ResitEnrolmentBackfill
             // moves programme. Resitting a course on a programme they have left
             // would put marks against a programme nobody is on.
             $blockers[] = __('This enrolment is closed, which means the student has moved off it. Raise the resit against their current enrolment instead.');
+        } elseif (optional($origin->session)->is_recorded) {
+            $blockers[] = __(':year is a year recorded from the school\'s old records. Courses failed there are carry-overs: the student registers them in Course Registration.', [
+                'year' => optional($origin->session)->title,
+            ]);
         } elseif (!$resitSemester) {
             $blockers[] = __('There is no active resit semester for :semester (year :year, semester :type). Create one, with its parent semester set, before raising resit enrolments.', [
                 'semester' => $originSemester->title,
@@ -380,7 +384,9 @@ class ResitEnrolmentBackfill
     {
         return $enrolment->semester
             && !$enrolment->semester->is_resit
-            && (string) $enrolment->status !== '0';
+            && (string) $enrolment->status !== '0'
+            // Failed in a year recorded by data migration: a carry-over, not a resit.
+            && !optional($enrolment->session)->is_recorded;
     }
 
     /**

@@ -126,6 +126,7 @@ class ResitController extends Controller
         $data['failed_courses'] = [];
         $data['grades'] = Grade::where('status', '1')->orderBy('min_mark', 'desc')->get();
         $data['is_resit_semester'] = false;
+        $data['is_recorded_year'] = false;
         $data['current_is_resit'] = $currentEnrollment && $currentEnrollment->semester && $currentEnrollment->semester->is_resit;
         $data['progression_info'] = null;
         $data['enrollment'] = null;
@@ -159,7 +160,12 @@ class ResitController extends Controller
                 $data['enrollment'] = $enrollment;
                 
                 // Check if selected semester is a resit semester
-                if ($enrollment->semester && $enrollment->semester->is_resit) {
+                if (optional($enrollment->session)->is_recorded) {
+                    // A year recorded from the school's old records: courses
+                    // failed there are carry-overs, registered in course
+                    // registration, never resat against that past year.
+                    $data['is_recorded_year'] = true;
+                } elseif ($enrollment->semester && $enrollment->semester->is_resit) {
                     $data['is_resit_semester'] = true;
                     // Resits cannot be requested from a resit semester.
                     // We purposefully leave $failed_courses as an empty array.
@@ -371,6 +377,11 @@ class ResitController extends Controller
         
         if (!$enrollment) {
             Flasher::addError(__('Invalid enrollment'), __('Error'));
+            return redirect()->back();
+        }
+
+        if (optional($enrollment->session)->is_recorded) {
+            Flasher::addError(__('Courses failed in a year recorded from the school\'s old records are carry-overs. Register them in Course Registration.'), __('Error'));
             return redirect()->back();
         }
         
@@ -586,6 +597,11 @@ class ResitController extends Controller
         // Verify enrollment belongs to this student
         if ($enrollment->student_id !== $student->id) {
             Flasher::addError(__('Unauthorized action'), __('Error'));
+            return redirect()->back();
+        }
+
+        if (optional($enrollment->session)->is_recorded) {
+            Flasher::addError(__('Courses failed in a year recorded from the school\'s old records are carry-overs. Register them in Course Registration.'), __('Error'));
             return redirect()->back();
         }
         

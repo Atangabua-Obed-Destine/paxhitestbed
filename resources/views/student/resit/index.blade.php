@@ -129,6 +129,19 @@
                 </div>
             </div>
         </div>
+        @elseif($is_recorded_year ?? false)
+        <!-- A YEAR RECORDED FROM THE SCHOOL'S OLD RECORDS -->
+        <div class="row">
+            <div class="col-md-12">
+                <div class="alert alert-info resit-recorded-year" style="border-left: 4px solid #17a2b8;">
+                    <h6 class="mb-1"><strong>{{ __('Courses from this year are carry-overs') }}</strong></h6>
+                    <p class="mb-2" style="font-size: 14px;">
+                        {{ __('This year comes from the school\'s records before the portal. A course you failed then is not resat: you register it again as a carry-over in the matching semester.') }}
+                    </p>
+                    <a href="{{ route('student.course-registration.index') }}" class="btn btn-sm btn-info">{{ __('Go to Course Registration') }}</a>
+                </div>
+            </div>
+        </div>
         @elseif(isset($current_is_resit) && $current_is_resit)
         <!-- CURRENTLY IN RESIT SEMESTER (INFORMATIONAL) -->
         <div class="row">
@@ -148,7 +161,7 @@
         </div>
         @endif
 
-        @if(isset($failed_courses) && count($failed_courses) > 0 && !$is_resit_semester)
+        @if(isset($failed_courses) && count($failed_courses) > 0 && !$is_resit_semester && !($is_recorded_year ?? false))
         <div class="row">
             <div class="col-md-12">
                 <div class="card">
@@ -408,7 +421,7 @@
                 </div>
             </div>
         </div>
-        @elseif(isset($failed_courses) && !$is_resit_semester)
+        @elseif(isset($failed_courses) && !$is_resit_semester && !($is_recorded_year ?? false))
         <div class="row">
             <div class="col-md-12">
                 @if(isset($existing_requests) && count($existing_requests) > 0)
