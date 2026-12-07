@@ -14,6 +14,8 @@ use App\Services\Migration\GraduationsImporter;
 use App\Services\Migration\LoginActivation;
 use App\Services\Migration\MarkSheetImporter;
 use App\Services\Migration\MarkSheetTemplate;
+use App\Services\Migration\Reconciliation;
+use App\Services\Migration\ReconciliationWorkbook;
 use App\Services\Migration\RecordedYears;
 use App\Services\Migration\StudentsImporter;
 use App\Services\Migration\StudentsTemplate;
@@ -43,6 +45,8 @@ class DataMigrationController extends Controller
         $this->middleware('permission:data-migration-import', ['only' => ['storeYear', 'upload', 'import', 'withdraw', 'marksUpload', 'marksImport', 'graduationsUpload', 'graduationsImport']]);
         $this->middleware('permission:data-migration-verify', ['only' => ['verify', 'reopen']]);
         $this->middleware('permission:data-migration-activate', ['only' => ['activatePreview', 'activate', 'activation', 'slips', 'reissue']]);
+        $this->middleware('permission:data-migration-view', ['only' => ['reconciliation', 'reconciliationExport']]);
+        $this->middleware('permission:data-migration-reconcile', ['only' => ['reconciliationCounts', 'reconciliationExplain', 'reconciliationSample', 'reconciliationSampleCheck', 'reconciliationSampleRemove', 'reconciliationSignOff']]);
     }
 
     public function index(RecordedYears $years)
@@ -440,5 +444,93 @@ class DataMigrationController extends Controller
         Flasher::addSuccess(__('New temporary password for :name. Print the slip: the old one no longer works.', ['name' => trim($student->first_name . ' ' . $student->last_name)]), __('msg_success'));
 
         return redirect()->route('admin.data-migration.activation', ['activation' => $activation->id, 'printed' => $student->id]);
+    }
+
+    /* ======================= Phase 4: reconciliation ======================= */
+
+    /** The reconciliation report: the sign-off gate before go-live. */
+    public function reconciliation(Reconciliation $reconciliation)
+    {
+        return view('admin.data-migration.reconciliation', [
+            'title' => __('Reconciliation'),
+            'r' => $reconciliation->report(),
+            'tolerance' => Reconciliation::TOLERANCE,
+            'sampleSize' => Reconciliation::SAMPLE_SIZE,
+        ]);
+    }
+
+    public function reconciliationExport(Reconciliation $reconciliation, ReconciliationWorkbook $workbook)
+    {
+        $path = $workbook->write($reconciliation->report());
+
+        return response()->download($path, 'migration-reconciliation-' . now()->format('Y-m-d') . '.xlsx')->deleteFileAfterSend(true);
+    }
+
+    public function reconciliationCounts(Request $request, Reconciliation $reconciliation)
+    {
+        $request->validate(['expected' => 'array']);
+
+        return $this->reconciled(fn () => __(':n figure(s) saved.', ['n' => $reconciliation->saveExpected((array) $request->input('expected', []), Auth::guard('web')->id())]), '#counts');
+    }
+
+    public function reconciliationExplain(Request $request, Reconciliation $reconciliation)
+    {
+        $request->validate(['kind' => 'required|string', 'key' => 'required|string|max:191', 'note' => 'nullable|string|max:2000']);
+
+        return $this->reconciled(function () use ($request, $reconciliation) {
+            $reconciliation->explain($request->kind, $request->key, $request->note, Auth::guard('web')->id());
+
+            return trim((string) $request->note) === '' ? __('Explanation withdrawn.') : __('Explanation saved.');
+        }, '#' . $request->kind);
+    }
+
+    public function reconciliationSample(Request $request, Reconciliation $reconciliation)
+    {
+        $request->validate(['matricule' => 'required|string|max:191']);
+
+        return $this->reconciled(fn () => __(':name added to the sample. Open the transcript, compare it with the old one, then record the outcome.', [
+            'name' => trim($reconciliation->addToSample($request->matricule, Auth::guard('web')->id())->first_name),
+        ]), '#sample');
+    }
+
+    public function reconciliationSampleCheck(Request $request, Student $student, Reconciliation $reconciliation)
+    {
+        $request->validate(['outcome' => 'required|in:matches,differs', 'note' => 'nullable|string|max:2000']);
+
+        return $this->reconciled(function () use ($request, $student, $reconciliation) {
+            $reconciliation->markSample($student->id, $request->outcome, $request->note, Auth::guard('web')->id());
+
+            return $request->outcome === 'matches' ? __('Recorded: the transcript matches.') : __('Recorded: the transcript differs.');
+        }, '#sample');
+    }
+
+    public function reconciliationSampleRemove(Student $student, Reconciliation $reconciliation)
+    {
+        $reconciliation->removeFromSample($student->id);
+
+        return redirect()->to(route('admin.data-migration.reconciliation') . '#sample');
+    }
+
+    public function reconciliationSignOff(Request $request, Reconciliation $reconciliation)
+    {
+        $request->validate(['confirm' => 'accepted', 'note' => 'nullable|string|max:2000']);
+
+        return $this->reconciled(function () use ($request, $reconciliation) {
+            $reconciliation->signOff(Auth::guard('web')->id(), $request->note);
+
+            return __('Signed off. The figures approved are kept with your name and the time.');
+        }, '#signoff');
+    }
+
+    /** Run a reconciliation action and come back to the report with its outcome. */
+    private function reconciled(callable $action, string $anchor = '')
+    {
+        try {
+            Flasher::addSuccess($action(), __('msg_success'));
+        } catch (\RuntimeException $e) {
+            Flasher::addError($e->getMessage(), __('msg_error'));
+        }
+
+        return redirect()->to(route('admin.data-migration.reconciliation') . $anchor);
     }
 }

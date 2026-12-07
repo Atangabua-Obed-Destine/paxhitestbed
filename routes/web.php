@@ -344,6 +344,14 @@ Route::middleware(['auth:web', 'XSS', 'license'])->name('admin.')->namespace('Ad
     Route::get('admission/data-migration/logins/{activation}', 'DataMigrationController@activation')->name('data-migration.activation');
     Route::get('admission/data-migration/logins/{activation}/slips', 'DataMigrationController@slips')->name('data-migration.slips');
     Route::post('admission/data-migration/logins/{activation}/student/{student}/reissue', 'DataMigrationController@reissue')->name('data-migration.reissue');
+    Route::get('admission/data-migration/reconciliation', 'DataMigrationController@reconciliation')->name('data-migration.reconciliation');
+    Route::get('admission/data-migration/reconciliation/export', 'DataMigrationController@reconciliationExport')->name('data-migration.reconciliation.export');
+    Route::post('admission/data-migration/reconciliation/counts', 'DataMigrationController@reconciliationCounts')->name('data-migration.reconciliation.counts');
+    Route::post('admission/data-migration/reconciliation/explain', 'DataMigrationController@reconciliationExplain')->name('data-migration.reconciliation.explain');
+    Route::post('admission/data-migration/reconciliation/sample', 'DataMigrationController@reconciliationSample')->name('data-migration.reconciliation.sample');
+    Route::post('admission/data-migration/reconciliation/sample/{student}', 'DataMigrationController@reconciliationSampleCheck')->name('data-migration.reconciliation.sample.check');
+    Route::post('admission/data-migration/reconciliation/sample/{student}/remove', 'DataMigrationController@reconciliationSampleRemove')->name('data-migration.reconciliation.sample.remove');
+    Route::post('admission/data-migration/reconciliation/sign-off', 'DataMigrationController@reconciliationSignOff')->name('data-migration.reconciliation.signoff');
 
     // Student Form A2 (Admin)
     Route::get('admission/student-form-a2', 'StudentFormA2Controller@index')->name('student-form-a2.index');

@@ -22,7 +22,7 @@ class ProgrammeResults
     /**
      * @return array{cgpa: ?float, credits_attempted: float, credits_earned: float, courses: int, first_year: ?string, last_year: ?string}
      */
-    public function summary(Student $student, int $programId): array
+    public function summary(Student $student, int $programId, bool $evenUnpublished = false): array
     {
         $grades = Grade::where('status', '1')->orderBy('min_mark', 'desc')->get();
         $enrolments = StudentEnroll::with(['session', 'subjectMarks.subject'])
@@ -39,7 +39,7 @@ class ProgrammeResults
 
         foreach ($enrolments as $enrolment) {
             foreach ($enrolment->subjectMarks as $mark) {
-                if (!$mark->is_visible_to_student || !$mark->subject) {
+                if ((!$evenUnpublished && !$mark->is_visible_to_student) || !$mark->subject) {
                     continue;
                 }
                 $rounded = round((float) $mark->total_marks);
@@ -68,5 +68,33 @@ class ProgrammeResults
             'first_year' => $years[0] ?? null,
             'last_year' => $years ? end($years) : null,
         ];
+    }
+
+    /**
+     * The GPA of one enrolment's results: one semester, as an old result slip
+     * prints it. Same grading and credits as summary(). Results still waiting
+     * for verification count, so a sheet can be checked before it is verified.
+     */
+    public function semesterGpa(StudentEnroll $enrolment): ?float
+    {
+        $grades = Grade::where('status', '1')->orderBy('min_mark', 'desc')->get();
+        $points = 0.0;
+        $attempted = 0.0;
+
+        foreach ($enrolment->subjectMarks()->with('subject')->get() as $mark) {
+            if (!$mark->subject) {
+                continue;
+            }
+            $rounded = round((float) $mark->total_marks);
+            $grade = $grades->first(fn ($g) => $rounded >= (float) $g->min_mark && $rounded <= (float) $g->max_mark);
+            if (!$grade) {
+                continue;
+            }
+            $credit = (float) $mark->subject->credit_hour;
+            $points += (float) $grade->point * $credit;
+            $attempted += $credit;
+        }
+
+        return $attempted > 0 ? round($points / $attempted, 2) : null;
     }
 }

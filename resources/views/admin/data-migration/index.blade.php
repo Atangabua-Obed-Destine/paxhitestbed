@@ -15,6 +15,7 @@
                             <li>{{ __('Set up the past academic years the school\'s records cover.') }}</li>
                             <li>{{ __('Download the Students template, fill it in, and upload it. You see a preview first; nothing is saved until you confirm.') }}</li>
                             <li>{{ __('Mark sheets for each programme, year and semester come next (results), then graduations.') }}</li>
+                            <li>{{ __("Before go-live, reconcile: set the system's counts and GPAs beside the school's own, compare sample transcripts, and sign off.") }} <a href="{{ route('admin.data-migration.reconciliation') }}">{{ __('Open the reconciliation') }}</a></li>
                             <li>{{ __("At go-live, switch the students' logins on a group at a time (from a Students upload) and hand out the printed password slips.") }}</li>
                         </ol>
                     </div>
