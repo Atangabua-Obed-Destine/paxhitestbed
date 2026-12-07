@@ -198,7 +198,7 @@ $upload = function (UploadedFile $file, $semester, $year, int $outOf) use ($send
     return [$res, $mm[1] ?? null];
 };
 [$res, $token] = $upload($sheet1, $y1s1, $y2324, 20);
-step($S, 'The clean sheet previews: 3 students, ' . ($s1Courses->count() * 3) . ' results, 1 fail, 1 absent', $token && str_contains($text($res), 'The sheet is clean'), $token ? 'ok' : substr($text($res), 0, 300));
+step($S, 'The clean sheet previews: 3 students, ' . ($s1Courses->count() * 3) . ' results, 1 fail, 1 absent', $token && str_contains($text($res), 'The sheet is clean'), $token ? 'ok' : ($res->getStatusCode() . ' ' . $res->headers->get('Location') . ' ' . substr(preg_replace('/\s+/', ' ', $text($res)), -1500)));
 $landing = $after($send('POST', '/admin/admission/data-migration/marks/import', ['token' => $token, 'confirm' => 1]));
 $batch1 = MigrationBatch::where('type', 'marks')->latest('id')->first();
 step($S, 'Imported as a mark-sheet upload, waiting for verification', $batch1 && $batch1->status === 'imported' && str_contains($landing, 'Students see them only after the Registrar verifies'), $landing ? '' : 'no landing');
@@ -237,6 +237,9 @@ $as($uploader);
 $res = $send('GET', '/admin/admission/data-migration/template/marks?' . http_build_query(['program' => $HND->id, 'session' => $y2324->id, 'semester' => $resit1->id]));
 file_put_contents("$tmp/r.xlsx", $res->getContent());
 $resitListed = array_column(array_slice(IOFactory::load("$tmp/r.xlsx")->getSheetByName('Fill in')->toArray(), 1), 0);
+// A rehearsal run looks at its own cohort: a committed demonstration cohort
+// that failed the same courses is rightly on the sheet as well.
+$resitListed = array_values(array_filter($resitListed, fn ($m) => $TAG === '' || str_ends_with((string) $m, $TAG)));
 // L1 was absent from a course, which counts as a fail, so L1 could resit too.
 step($S, 'The resit sheet lists only who failed a course: G2 (NUS113) and L1 (absent)', $resitListed === [$k('CAT23R302'), $k('CAT23R304')], implode(', ', $resitListed));
 $resitCourses = collect([$s1Courses->firstWhere('code', $failCode)]);
@@ -271,6 +274,12 @@ step($S, 'Reopened with a reason: hidden again, reason kept', $right->fresh()->s
     && SubjectMarking::where('migration_batch_id', $right->id)->where('workflow_state', 'published')->doesntExist() && str_contains($landing, 'one mark mistyped'));
 $send('POST', '/admin/admission/data-migration/batch/' . $right->id . '/verify');
 step($S, 'Verified again', $right->fresh()->status === 'verified');
+// A school may send one file per class: another class's file for the same
+// programme, year and semester stands beside the verified one.
+$otherClass = $xlsx('hnd_2425_y1s1_class_b.xlsx', [$heads($s1Courses), $row($G2, $s1Courses, fn ($c) => $m($c, 'G2'))]);
+$otherText = $text($upload($otherClass, $y1s1, $y2425, 20)[0]);
+step($S, "Another class's file for the same sheet adds to it, neither refused nor replacing", str_contains($otherText, 'holds other students; this file adds to it')
+    && !str_contains($otherText, 'already imported and verified') && !str_contains($otherText, 'replaces upload') && str_contains($otherText, 'Will be imported'));
 $as($uploader);
 $res = $send('POST', '/admin/admission/data-migration/batch/' . $right->id . '/withdraw', ['reason' => 'E2E']);
 step($S, 'A verified sheet cannot be withdrawn', $right->fresh()->status === 'verified');

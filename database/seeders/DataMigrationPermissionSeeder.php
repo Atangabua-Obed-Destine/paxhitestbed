@@ -12,6 +12,8 @@ use Spatie\Permission\Models\Role;
  *   data-migration-view     see recorded years, uploads and download templates
  *   data-migration-import   set up recorded years, upload, import and withdraw
  *   data-migration-verify   verify mark sheets (phase 2; never the uploader)
+ *   data-migration-activate switch migrated students' logins on and print
+ *                           their password slips (phase 3)
  *
  * Each goes to whoever already imports students, so the registry that runs
  * admissions today runs the migration.
@@ -26,6 +28,7 @@ class DataMigrationPermissionSeeder extends Seeder
             ['name' => 'data-migration-view', 'title' => 'See the data migration', 'mirrors' => ['student-import']],
             ['name' => 'data-migration-import', 'title' => 'Import data', 'mirrors' => ['student-import']],
             ['name' => 'data-migration-verify', 'title' => 'Verify migrated results', 'mirrors' => ['student-import']],
+            ['name' => 'data-migration-activate', 'title' => "Activate migrated students' logins", 'mirrors' => ['student-import']],
         ];
 
         foreach ($permissions as $permission) {

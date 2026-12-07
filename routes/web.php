@@ -339,6 +339,11 @@ Route::middleware(['auth:web', 'XSS', 'license'])->name('admin.')->namespace('Ad
     Route::get('admission/data-migration/template/graduations', 'DataMigrationController@graduationsTemplate')->name('data-migration.graduations.template');
     Route::post('admission/data-migration/graduations/upload', 'DataMigrationController@graduationsUpload')->name('data-migration.graduations.upload');
     Route::post('admission/data-migration/graduations/import', 'DataMigrationController@graduationsImport')->name('data-migration.graduations.import');
+    Route::get('admission/data-migration/batch/{batch}/logins', 'DataMigrationController@activatePreview')->name('data-migration.activate.preview');
+    Route::post('admission/data-migration/batch/{batch}/logins', 'DataMigrationController@activate')->name('data-migration.activate');
+    Route::get('admission/data-migration/logins/{activation}', 'DataMigrationController@activation')->name('data-migration.activation');
+    Route::get('admission/data-migration/logins/{activation}/slips', 'DataMigrationController@slips')->name('data-migration.slips');
+    Route::post('admission/data-migration/logins/{activation}/student/{student}/reissue', 'DataMigrationController@reissue')->name('data-migration.reissue');
 
     // Student Form A2 (Admin)
     Route::get('admission/student-form-a2', 'StudentFormA2Controller@index')->name('student-form-a2.index');
@@ -1573,7 +1578,12 @@ Route::prefix('student')->name('student.')->namespace('Student')->group(function
 
 
 // Student Dashboard Routes
-Route::middleware(['auth:student', 'XSS'])->prefix('student')->name('student.')->namespace('Student')->group(function () {
+Route::middleware(['auth:student', 'XSS', 'own.password'])->prefix('student')->name('student.')->namespace('Student')->group(function () {
+
+    // First sign-in with a temporary password: the student chooses their own
+    // before anything else (App\Http\Middleware\RequireOwnPassword).
+    Route::get('first-password', 'FirstPasswordController@show')->name('first-password.show');
+    Route::post('first-password', 'FirstPasswordController@store')->name('first-password.store');
 
     // Platform Fee Payment Routes (EXCLUDED from platform fee middleware)
     Route::get('platform-fee/payment', 'PlatformFeePaymentController@index')->name('platform-fee.payment');

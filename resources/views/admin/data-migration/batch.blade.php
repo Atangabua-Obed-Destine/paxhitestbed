@@ -75,6 +75,50 @@
                             @endcan
                         @endif
 
+                        @if($activationOptions)
+                            @can('data-migration-activate')
+                            <div class="border rounded p-3 mb-3 data-migration-logins">
+                                <div class="fw-bold mb-1">{{ __('Switch logins on') }}</div>
+                                <p class="small text-muted mb-2">{{ __(':w of :t students from this upload have no login yet. Choose a group: each student gets a temporary password on a printed slip and chooses their own at first sign-in. Students sign in with their matricule, or their email if they have one.', ['w' => $activationOptions['waiting'], 't' => $activationOptions['total']]) }}</p>
+                                @if($activationOptions['waiting'] > 0)
+                                <form method="get" action="{{ route('admin.data-migration.activate.preview', $batch->id) }}" class="row g-2 align-items-end">
+                                    <div class="col-md-4">
+                                        <label class="form-label small mb-1">{{ __('Who') }}</label>
+                                        <div>
+                                            @foreach(\App\Services\Migration\LoginActivation::STATUSES as $code => $label)
+                                                <label class="me-3 small"><input type="checkbox" name="status[]" value="{{ $code }}" {{ $code == '1' ? 'checked' : '' }}> {{ __($label) }}</label>
+                                            @endforeach
+                                        </div>
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label small mb-1" for="act-program">{{ __('Programme') }}</label>
+                                        <select name="program_id" id="act-program" class="form-control form-control-sm">
+                                            <option value="">{{ __('All') }}</option>
+                                            @foreach($activationOptions['programs'] as $id => $t)<option value="{{ $id }}">{{ $t }}</option>@endforeach
+                                        </select>
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label small mb-1" for="act-intake">{{ __('Intake') }}</label>
+                                        <select name="intake_id" id="act-intake" class="form-control form-control-sm">
+                                            <option value="">{{ __('All') }}</option>
+                                            @foreach($activationOptions['intakes'] as $id => $t)<option value="{{ $id }}">{{ $t }}</option>@endforeach
+                                        </select>
+                                    </div>
+                                    <div class="col-md-2"><button type="submit" class="btn btn-primary btn-sm w-100">{{ __('See who') }}</button></div>
+                                </form>
+                                @endif
+                                @if($activations->isNotEmpty())
+                                    <div class="small mt-3">
+                                        <div class="fw-bold">{{ __('Groups switched on') }}</div>
+                                        @foreach($activations as $a)
+                                            <div><a href="{{ route('admin.data-migration.activation', $a->id) }}">#{{ $a->id }} &middot; {{ $a->groupLabel() }}</a> &middot; {{ trans_choice(':count student|:count students', $a->students, ['count' => $a->students]) }} &middot; {{ $a->created_at->format('d/m/Y H:i') }}</div>
+                                        @endforeach
+                                    </div>
+                                @endif
+                            </div>
+                            @endcan
+                        @endif
+
                         @if(!$batch->isWithdrawn())
                             @can('data-migration-import')
                                 @if($blockers === [])

@@ -3,12 +3,15 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\MigrationActivation;
 use App\Models\MigrationBatch;
+use App\Models\Student;
 use App\Models\Program;
 use App\Models\Semester;
 use App\Models\Session;
 use App\Services\Migration\BatchWithdrawal;
 use App\Services\Migration\GraduationsImporter;
+use App\Services\Migration\LoginActivation;
 use App\Services\Migration\MarkSheetImporter;
 use App\Services\Migration\MarkSheetTemplate;
 use App\Services\Migration\RecordedYears;
@@ -39,6 +42,7 @@ class DataMigrationController extends Controller
         $this->middleware('permission:data-migration-view', ['only' => ['index', 'template', 'batch', 'marksTemplate', 'graduationsTemplate']]);
         $this->middleware('permission:data-migration-import', ['only' => ['storeYear', 'upload', 'import', 'withdraw', 'marksUpload', 'marksImport', 'graduationsUpload', 'graduationsImport']]);
         $this->middleware('permission:data-migration-verify', ['only' => ['verify', 'reopen']]);
+        $this->middleware('permission:data-migration-activate', ['only' => ['activatePreview', 'activate', 'activation', 'slips', 'reissue']]);
     }
 
     public function index(RecordedYears $years)
@@ -47,6 +51,9 @@ class DataMigrationController extends Controller
             'title' => __('Data migration'),
             'years' => $years->all(),
             'batches' => MigrationBatch::with(['creator', 'program', 'session', 'semester'])->orderByDesc('id')->limit(100)->get(),
+            'activations' => \App\Models\MigrationActivation::with(['creator', 'batch'])->withCount([
+                'studentsActivated as signed_in' => fn ($q) => $q->where('must_change_password', false),
+            ])->orderByDesc('id')->limit(100)->get(),
             'programmes' => Program::where('status', 1)->orderBy('title')->get(),
             'semesters' => Semester::where('status', 1)->orderBy('year')->orderBy('semester_type')->orderBy('is_resit')->get(),
         ]);
@@ -152,6 +159,10 @@ class DataMigrationController extends Controller
                 ? \App\Models\StudentGraduation::with(['student', 'program'])->where('migration_batch_id', $batch->id)->get()
                 : collect(),
             'blockers' => $withdrawal->blockers($batch),
+            'activationOptions' => $batch->type === MigrationBatch::TYPE_STUDENTS && !$batch->isWithdrawn()
+                ? app(LoginActivation::class)->options($batch)
+                : null,
+            'activations' => \App\Models\MigrationActivation::where('migration_batch_id', $batch->id)->orderByDesc('id')->get(),
         ]);
     }
 
@@ -333,5 +344,101 @@ class DataMigrationController extends Controller
         Flasher::addSuccess(__('Imported :n graduations.', ['n' => $batch->summary['graduations']]), __('msg_success'));
 
         return redirect()->route('admin.data-migration.batch', $batch->id);
+    }
+
+    /* ---------------- Logins (go-live) ---------------- */
+
+    private function activationFilters(Request $request): array
+    {
+        $request->validate([
+            'status' => 'nullable|array',
+            'status.*' => 'in:0,1,2',
+            'program_id' => 'nullable|integer',
+            'intake_id' => 'nullable|integer',
+        ]);
+
+        return $request->only(['status', 'program_id', 'intake_id']);
+    }
+
+    /** Who would get a login: shown before anything is switched on. */
+    public function activatePreview(Request $request, MigrationBatch $batch, LoginActivation $activation)
+    {
+        abort_unless($batch->type === MigrationBatch::TYPE_STUDENTS && !$batch->isWithdrawn(), 404);
+        $filters = $this->activationFilters($request);
+
+        return view('admin.data-migration.activate-preview', [
+            'title' => __('Switch logins on'),
+            'batch' => $batch,
+            'filters' => $filters,
+            'group' => LoginActivation::describe($filters),
+            'students' => $activation->candidates($batch, $filters)->load('program'),
+        ]);
+    }
+
+    public function activate(Request $request, MigrationBatch $batch, LoginActivation $activation)
+    {
+        abort_unless($batch->type === MigrationBatch::TYPE_STUDENTS && !$batch->isWithdrawn(), 404);
+        $filters = $this->activationFilters($request);
+        $request->validate(['confirm' => 'accepted', 'expected' => 'required|integer|min:1']);
+
+        // The preview's count must still hold: nobody activates a group
+        // bigger than the one they looked at.
+        $count = $activation->candidates($batch, $filters)->count();
+        if ($count !== (int) $request->expected) {
+            Flasher::addError(__('The group changed since you looked at it (:n now). Check the list again.', ['n' => $count]), __('msg_error'));
+
+            return redirect()->route('admin.data-migration.activate.preview', ['batch' => $batch->id] + $filters);
+        }
+
+        try {
+            $done = $activation->activate($batch, $filters, Auth::guard('web')->id(), $request->boolean('email'));
+        } catch (\RuntimeException $e) {
+            Flasher::addError($e->getMessage(), __('msg_error'));
+
+            return redirect()->route('admin.data-migration.batch', $batch->id);
+        }
+
+        Flasher::addSuccess(__(':n logins switched on. Print the slips and hand them out.', ['n' => $done->students]), __('msg_success'));
+
+        return redirect()->route('admin.data-migration.activation', $done->id);
+    }
+
+    public function activation(MigrationActivation $activation)
+    {
+        return view('admin.data-migration.activation', [
+            'title' => __('Logins switched on #:id', ['id' => $activation->id]),
+            'activation' => $activation->load(['batch', 'creator']),
+            'students' => $activation->studentsActivated()->with('program')->orderBy('last_name')->orderBy('first_name')->get(),
+        ]);
+    }
+
+    /** Printable slips: all of the group still waiting to sign in, or one student. */
+    public function slips(Request $request, MigrationActivation $activation)
+    {
+        $students = $activation->studentsActivated()->with('program')
+            ->when($request->filled('student'), fn ($q) => $q->where('id', (int) $request->student))
+            ->where('must_change_password', true)
+            ->orderBy('last_name')->orderBy('first_name')->get();
+
+        return view('admin.data-migration.slips', [
+            'title' => __('Login slips'),
+            'activation' => $activation,
+            'students' => $students,
+        ]);
+    }
+
+    public function reissue(MigrationActivation $activation, Student $student, LoginActivation $service)
+    {
+        try {
+            $service->reissue($activation, $student, Auth::guard('web')->id());
+        } catch (\RuntimeException $e) {
+            Flasher::addError($e->getMessage(), __('msg_error'));
+
+            return redirect()->back();
+        }
+
+        Flasher::addSuccess(__('New temporary password for :name. Print the slip: the old one no longer works.', ['name' => trim($student->first_name . ' ' . $student->last_name)]), __('msg_success'));
+
+        return redirect()->route('admin.data-migration.activation', ['activation' => $activation->id, 'printed' => $student->id]);
     }
 }

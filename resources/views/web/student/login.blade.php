@@ -107,20 +107,22 @@
                         @endif
                         
                         <div class="form-group-custom">
-                            <label for="email" class="form-label">
-                                <i class="fas fa-envelope"></i> Email Address
+                            <label for="login" class="form-label">
+                                <i class="fas fa-user"></i> {{ __('Email or matricule') }}
                             </label>
-                            <input id="email" 
-                                   type="email" 
-                                   class="form-control-custom @error('email') is-invalid @enderror" 
-                                   name="email" 
-                                   value="{{ old('email') }}" 
+                            <input id="login" 
+                                   type="text" 
+                                   class="form-control-custom @error('login') is-invalid @enderror" 
+                                   name="login" 
+                                   value="{{ old('login', old('email')) }}" 
                                    required 
-                                   autocomplete="email" 
-                                   placeholder="e.g., student@example.com" 
+                                   autocomplete="username" 
+                                   autocapitalize="none"
+                                   spellcheck="false"
+                                   placeholder="{{ __('Your email address or matricule') }}" 
                                    autofocus>
 
-                            @error('email')
+                            @error('login')
                                 <span class="invalid-feedback-custom" role="alert">
                                     <i class="fas fa-exclamation-circle"></i>
                                     <strong>{{ $message }}</strong>

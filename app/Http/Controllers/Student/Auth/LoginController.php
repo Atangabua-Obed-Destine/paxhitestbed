@@ -35,7 +35,8 @@ class LoginController extends Controller
      */
     public function username()
 	{
-        return 'email';
+        // An email address or a matricule (App\Services\Auth\StudentLogin).
+        return 'login';
     }
 
 	/**
@@ -70,6 +71,11 @@ class LoginController extends Controller
      */
     public function login(Request $request)
 	{
+	    // Older forms (and saved logins) still send the sign-in name as "email".
+	    if (!$request->filled('login') && $request->filled('email')) {
+	        $request->merge(['login' => $request->input('email')]);
+	    }
+
 	    $this->validator($request);
 
 	    //check if the user has too many login attempts.
@@ -81,8 +87,9 @@ class LoginController extends Controller
 	        return $this->sendLockoutResponse($request);
 	    }
 
-	    //attempt login.
-	    if(Auth::guard('student')->attempt($request->only('email','password'),$request->filled('remember'))){
+	    //attempt login: by email or by matricule, whichever was typed.
+	    $found = app(\App\Services\Auth\StudentLogin::class)->find($request->input('login'));
+	    if($found && Auth::guard('student')->attempt(['id' => $found->id, 'password' => $request->password],$request->filled('remember'))){
 	        //Authenticated
 	        $student = Auth::guard('student')->user();
 	        
@@ -90,8 +97,10 @@ class LoginController extends Controller
 	        $twoFactorEnabled = SecuritySetting::getValue('enable_2fa_student', false);
 	        $twoFactorMandatory = SecuritySetting::getValue('2fa_mandatory_student', false);
 	        
-	        // Check if student has 2FA enabled (individual setting)
-	        if ($twoFactorEnabled && ($student->two_factor_enabled || $twoFactorMandatory)) {
+	        // Check if student has 2FA enabled (individual setting). The code
+	        // goes by email, so a student with no email address yet (signing
+	        // in with a matricule) cannot be asked for one.
+	        if ($twoFactorEnabled && ($student->two_factor_enabled || $twoFactorMandatory) && !empty($student->email)) {
 	            // Logout the student temporarily
 	            Auth::guard('student')->logout();
 	            
@@ -146,7 +155,7 @@ class LoginController extends Controller
 	        'auditable_id' => null,
 	        'old_values' => null,
 	        'new_values' => json_encode([
-	            'email' => $request->email,
+	            'login' => $request->input('login'),
 	            'attempt_time' => now()->toDateTimeString(),
 	            'ip_address' => $request->ip(),
 	            'user_agent' => $request->userAgent(),
@@ -154,7 +163,7 @@ class LoginController extends Controller
 	        'ip_address' => $request->ip(),
 	        'user_agent' => $request->userAgent(),
 	        'url' => $request->fullUrl(),
-	        'description' => 'Failed student login attempt for: ' . $request->email,
+	        'description' => 'Failed student login attempt for: ' . $request->input('login'),
 	    ]);
 
 	    //Authentication failed
@@ -206,15 +215,13 @@ class LoginController extends Controller
 	{
 	    //validation rules.
 	    $rules = [
-	        'email' => 'required|string|email|exists:students,email|max:191',
+	        'login' => 'required|string|max:191',
 	        'password' => 'required|string|min:6|max:255',
 	    ];
 
 	    //custom validation error messages.
 	    $messages = [
-	        'email.exists' => __('auth_credentials_not_match'),
-	        'email.required' => 'Email address is required.',
-	        'email.email' => 'Please enter a valid email address.',
+	        'login.required' => __('Enter your email address or your matricule.'),
 	    ];
 
 	    //validate the request.

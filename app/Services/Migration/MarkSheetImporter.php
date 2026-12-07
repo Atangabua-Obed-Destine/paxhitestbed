@@ -105,17 +105,6 @@ class MarkSheetImporter
             $problems[] = __('Say what the marks are out of: 20 or 100.');
         }
 
-        $existing = MigrationBatch::where('type', MigrationBatch::TYPE_MARKS)->where('program_id', $program->id)
-            ->where('session_id', $session->id)->where('semester_id', $semester->id)
-            ->where('status', '!=', MigrationBatch::STATUS_WITHDRAWN)->latest('id')->first();
-        $replaces = null;
-        if ($existing && $existing->status === MigrationBatch::STATUS_VERIFIED) {
-            $problems[] = __('This sheet was already imported and verified (upload #:id). The Registrar reopens it first, with a reason.', ['id' => $existing->id]);
-        } elseif ($existing) {
-            $replaces = $existing->id;
-            $warnings[] = __('Importing replaces upload #:id, which is not verified yet.', ['id' => $existing->id]);
-        }
-
         [$headers, $rows] = SheetReader::read($path, $originalName, self::ALIASES);
         if (!in_array('matricule', $headers, true)) {
             $problems[] = __('The file has no matricule column. Start from the template.');
@@ -143,6 +132,41 @@ class MarkSheetImporter
         $judged = [];
         $seen = [];
         $finder = app(\App\Services\Admission\ReturningStudent::class);
+
+        // Earlier uploads of the same programme, year and semester. A school
+        // may send one file per class, so a file replaces an earlier upload
+        // only when it is about the same students; other students' files
+        // stand side by side.
+        $replaces = null;
+        $sameSheet = MigrationBatch::where('type', MigrationBatch::TYPE_MARKS)->where('program_id', $program->id)
+            ->where('session_id', $session->id)->where('semester_id', $semester->id)
+            ->where('status', '!=', MigrationBatch::STATUS_WITHDRAWN)->orderBy('id')->get();
+        if ($sameSheet->isNotEmpty()) {
+            $fileStudents = collect($rows)
+                ->map(fn ($row) => strtoupper(preg_replace('/\s+/', '', (string) (SheetReader::combine($headers, $row)['matricule'] ?? ''))))
+                ->filter()
+                ->map(fn ($m) => optional($finder->studentByMatricule($m))->id)
+                ->filter()->unique()->values();
+            $overlap = $sameSheet->filter(fn ($b) => StudentEnroll::where('migration_batch_id', $b->id)->whereIn('student_id', $fileStudents)->exists())->values();
+
+            if ($overlap->count() > 1) {
+                $problems[] = __('Students on this file are already on uploads :list of this sheet. Correct one upload at a time.', ['list' => $overlap->map(fn ($b) => '#' . $b->id)->implode(', ')]);
+            } elseif ($overlap->count() === 1) {
+                $existing = $overlap->first();
+                if ($existing->status === MigrationBatch::STATUS_VERIFIED) {
+                    $problems[] = __('This sheet was already imported and verified (upload #:id). The Registrar reopens it first, with a reason.', ['id' => $existing->id]);
+                } else {
+                    $replaces = $existing->id;
+                    $warnings[] = __('Importing replaces upload #:id, which is not verified yet.', ['id' => $existing->id]);
+                    $dropped = StudentEnroll::where('migration_batch_id', $existing->id)->whereNotIn('student_id', $fileStudents)->count();
+                    if ($dropped > 0) {
+                        $warnings[] = trans_choice(':count student of upload #:id is not on this file: their results for this semester go.|:count students of upload #:id are not on this file: their results for this semester go.', $dropped, ['count' => $dropped, 'id' => $existing->id]);
+                    }
+                }
+            } else {
+                $warnings[] = __('Upload :list of this sheet holds other students; this file adds to it.', ['list' => $sameSheet->map(fn ($b) => '#' . $b->id)->implode(', ')]);
+            }
+        }
         foreach ($rows as $index => $row) {
             $line = $index + 2;
             $data = SheetReader::combine($headers, $row);

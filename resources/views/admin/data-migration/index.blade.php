@@ -15,6 +15,7 @@
                             <li>{{ __('Set up the past academic years the school\'s records cover.') }}</li>
                             <li>{{ __('Download the Students template, fill it in, and upload it. You see a preview first; nothing is saved until you confirm.') }}</li>
                             <li>{{ __('Mark sheets for each programme, year and semester come next (results), then graduations.') }}</li>
+                            <li>{{ __("At go-live, switch the students' logins on a group at a time (from a Students upload) and hand out the printed password slips.") }}</li>
                         </ol>
                     </div>
                 </div>
@@ -216,6 +217,36 @@
                     </div>
                 </div>
             </div>
+
+            @if($activations->isNotEmpty())
+            <div class="col-sm-12">
+                <div class="card data-migration-activations">
+                    <div class="card-header">
+                        <h5>{{ __('Logins switched on') }}</h5>
+                    </div>
+                    <div class="card-block">
+                        <div class="table-responsive">
+                            <table class="table table-striped table-hover">
+                                <thead><tr><th>#</th><th>{{ __('Group') }}</th><th>{{ __('Upload') }}</th><th>{{ __('By') }}</th><th>{{ __('When') }}</th><th>{{ __('Students') }}</th><th>{{ __('Signed in') }}</th></tr></thead>
+                                <tbody>
+                                @foreach($activations as $a)
+                                    <tr>
+                                        <td>@can('data-migration-activate')<a href="{{ route('admin.data-migration.activation', $a->id) }}">#{{ $a->id }}</a>@else #{{ $a->id }} @endcan</td>
+                                        <td>{{ $a->groupLabel() }}</td>
+                                        <td><a href="{{ route('admin.data-migration.batch', $a->migration_batch_id) }}">#{{ $a->migration_batch_id }}</a></td>
+                                        <td>{{ optional($a->creator)->first_name }} {{ optional($a->creator)->last_name }}</td>
+                                        <td>{{ $a->created_at->format('d/m/Y H:i') }}</td>
+                                        <td>{{ $a->students }}</td>
+                                        <td>{{ $a->signed_in }} / {{ $a->students }}</td>
+                                    </tr>
+                                @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            @endif
         </div>
     </div>
 </div>

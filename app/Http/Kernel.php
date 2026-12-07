@@ -78,6 +78,7 @@ class Kernel extends HttpKernel
         'role_or_permission' => \Spatie\Permission\Middlewares\RoleOrPermissionMiddleware::class,
         'check.platform.fee' => \App\Http\Middleware\CheckPlatformFeePayment::class,
         'select.enrollment' => \App\Http\Middleware\SelectEnrollmentMiddleware::class,
+        'own.password' => \App\Http\Middleware\RequireOwnPassword::class,
         'check.first.installment' => \App\Http\Middleware\CheckFirstInstallment::class,
         'class.hub.fees' => \App\Http\Middleware\ClassHubFeeGate::class,
         'applicant.active' => \App\Http\Middleware\EnsureApplicantIsActive::class,

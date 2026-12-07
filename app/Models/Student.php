@@ -16,7 +16,7 @@ class Student extends Authenticatable
      * @var array
      */
     protected $fillable = [
-        'student_id', 'registration_no', 'batch_id', 'program_id', 'admission_date', 'first_name', 'last_name', 'father_name', 'mother_name', 'father_occupation', 'mother_occupation', 'father_photo', 'mother_photo', 'email', 'password', 'password_text', 'country', 'present_province', 'present_district', 'present_village', 'present_address', 'permanent_province', 'permanent_district', 'permanent_village', 'permanent_address', 'gender', 'dob', 'phone', 'emergency_phone', 'religion', 'is_catholic_baptised', 'is_confirmed', 'has_first_communion', 'caste', 'mother_tongue', 'marital_status', 'blood_group', 'nationality', 'national_id', 'passport_no', 'school_name', 'school_exam_id', 'school_graduation_field', 'school_graduation_year', 'school_graduation_point', 'school_transcript', 'school_certificate', 'collage_name', 'collage_exam_id', 'collage_graduation_field', 'collage_graduation_year', 'collage_graduation_point', 'collage_transcript', 'collage_certificate', 'photo', 'signature', 'login', 'status', 'is_transfer', 'created_by', 'updated_by', 'blocked_at', 'block_reason', 'blocked_by', 'failed_login_attempts', 'two_factor_enabled', 'two_factor_enabled_at', 'last_seen_at', 'left_year', 'left_reason', 'migration_batch_id',
+        'student_id', 'registration_no', 'batch_id', 'program_id', 'admission_date', 'first_name', 'last_name', 'father_name', 'mother_name', 'father_occupation', 'mother_occupation', 'father_photo', 'mother_photo', 'email', 'password', 'password_text', 'country', 'present_province', 'present_district', 'present_village', 'present_address', 'permanent_province', 'permanent_district', 'permanent_village', 'permanent_address', 'gender', 'dob', 'phone', 'emergency_phone', 'religion', 'is_catholic_baptised', 'is_confirmed', 'has_first_communion', 'caste', 'mother_tongue', 'marital_status', 'blood_group', 'nationality', 'national_id', 'passport_no', 'school_name', 'school_exam_id', 'school_graduation_field', 'school_graduation_year', 'school_graduation_point', 'school_transcript', 'school_certificate', 'collage_name', 'collage_exam_id', 'collage_graduation_field', 'collage_graduation_year', 'collage_graduation_point', 'collage_transcript', 'collage_certificate', 'photo', 'signature', 'login', 'status', 'is_transfer', 'created_by', 'updated_by', 'blocked_at', 'block_reason', 'blocked_by', 'failed_login_attempts', 'two_factor_enabled', 'two_factor_enabled_at', 'last_seen_at', 'left_year', 'left_reason', 'migration_batch_id', 'must_change_password', 'activation_id', 'activated_at',
     ];
 
     /**
@@ -39,6 +39,8 @@ class Student extends Authenticatable
         'two_factor_enabled' => 'boolean',
         'two_factor_enabled_at' => 'datetime',
         'last_seen_at' => 'datetime',
+        'must_change_password' => 'boolean',
+        'activated_at' => 'datetime',
         'is_catholic_baptised' => 'boolean',
         'is_confirmed' => 'boolean',
         'has_first_communion' => 'boolean',
