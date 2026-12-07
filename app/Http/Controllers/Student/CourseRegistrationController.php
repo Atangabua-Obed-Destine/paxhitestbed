@@ -204,7 +204,8 @@ class CourseRegistrationController extends Controller
 
         // Filter out validated subjects (marks >= 50%)
         // Only check enrollments for the CURRENT PROGRAM and only count PUBLISHED marks
-        $student->load('studentEnrolls.subjectMarks');
+        $student->load('studentEnrolls.subjectMarks.subject');
+        $outstanding = app(\App\Services\Academic\OutstandingCourses::class);
         $validatedSubjectIds = [];
         foreach ($student->studentEnrolls as $enroll) {
             // Only check enrollments for the current program
@@ -215,7 +216,7 @@ class CourseRegistrationController extends Controller
             if (isset($enroll->subjectMarks)) {
                 foreach ($enroll->subjectMarks as $mark) {
                     // Only count published marks
-                    if ($mark->is_visible_to_student && $mark->total_marks >= 50) {
+                    if ($mark->is_visible_to_student && round((float) $mark->total_marks) >= $outstanding->passMark($mark->subject)) {
                         $validatedSubjectIds[] = $mark->subject_id;
                     }
                 }

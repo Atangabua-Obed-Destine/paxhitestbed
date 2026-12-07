@@ -2899,10 +2899,10 @@ class SenateDeliberationController extends Controller
                 'subjects.title as course_title',
                 'subjects.credit_hour',
                 DB::raw('COUNT(*) as total_scripts'),
-                DB::raw('SUM(CASE WHEN subject_markings.total_marks >= 50 THEN 1 ELSE 0 END) as passed_scripts'),
-                DB::raw('SUM(CASE WHEN subject_markings.total_marks < 50 THEN 1 ELSE 0 END) as failed_scripts'),
+                DB::raw('SUM(CASE WHEN ROUND(subject_markings.total_marks) >= 50 THEN 1 ELSE 0 END) as passed_scripts'),
+                DB::raw('SUM(CASE WHEN ROUND(subject_markings.total_marks) < 50 THEN 1 ELSE 0 END) as failed_scripts'),
                 DB::raw('ROUND(AVG(subject_markings.total_marks), 2) as average_marks'),
-                DB::raw('ROUND((SUM(CASE WHEN subject_markings.total_marks >= 50 THEN 1 ELSE 0 END) / COUNT(*)) * 100, 1) as pass_rate')
+                DB::raw('ROUND((SUM(CASE WHEN ROUND(subject_markings.total_marks) >= 50 THEN 1 ELSE 0 END) / COUNT(*)) * 100, 1) as pass_rate')
             )
             ->groupBy('subject_markings.subject_id', 'subjects.code', 'subjects.title', 'subjects.credit_hour')
             ->having('total_scripts', '>=', 3) // At least 3 scripts for meaningful data

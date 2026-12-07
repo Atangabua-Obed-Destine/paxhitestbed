@@ -62,6 +62,12 @@ class CheckFirstInstallment
                 return $next($request);
             }
 
+            // A year recorded by data migration was paid for (or not) at the
+            // school before this system; its fees were never billed here.
+            if (optional($enrollment->session)->is_recorded) {
+                return $next($request);
+            }
+
             // Check if First Installment is paid
             // Find Fee Category for First Installment
             $firstInstallmentCategory = FeesCategory::where('is_first_installment', 1)->first();

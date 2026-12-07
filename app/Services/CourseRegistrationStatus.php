@@ -260,7 +260,10 @@ class CourseRegistrationStatus
             ->get();
 
         // Only this programme's enrolments, and only marks the student can see.
+        // Passed is the rule OutstandingCourses settles for every screen: the
+        // mark rounded against the course's pass mark (49.6 is a C, not a fail).
         $student->loadMissing('studentEnrolls.subjectMarks.subject');
+        $outstanding = app(\App\Services\Academic\OutstandingCourses::class);
         $validatedSubjectIds = [];
 
         foreach ($student->studentEnrolls as $other) {
@@ -269,7 +272,7 @@ class CourseRegistrationStatus
             }
 
             foreach ($other->subjectMarks ?? [] as $mark) {
-                if ($mark->is_visible_to_student && $mark->total_marks >= 50) {
+                if ($mark->is_visible_to_student && round((float) $mark->total_marks) >= $outstanding->passMark($mark->subject)) {
                     $validatedSubjectIds[] = $mark->subject_id;
                 }
             }

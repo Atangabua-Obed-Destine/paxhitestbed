@@ -83,7 +83,7 @@ class GraduationEligibilityService
                 'has_marks' => !is_null($mark),
                 'total_marks' => $mark ? round($mark->total_marks, 2) : null,
                 'percentage' => $mark ? round($mark->total_marks, 2) : null,
-                'passed' => $mark ? ($mark->total_marks >= 50) : false,
+                'passed' => $mark ? $this->passes($mark, $subject) : false,
                 'status' => $this->getCourseStatus($mark),
                 'grade' => $mark ? $this->getGrade($mark->total_marks) : null,
             ];
@@ -212,8 +212,8 @@ class GraduationEligibilityService
             if ($mark) {
                 $completedSubjects++;
                 $totalMarks = round($mark->total_marks, 2);
-                
-                if ($totalMarks >= 50) {
+
+                if ($this->passes($mark, $subject)) {
                     $passedSubjects++;
                     $completedCredits += $subject->credit_hour;
                 } else {
@@ -267,15 +267,25 @@ class GraduationEligibilityService
             return 'Not Taken';
         }
         
-        $totalMarks = round($mark->total_marks, 2);
-        
-        if ($totalMarks >= 50) {
+        if ($this->passes($mark, $mark->subject ?? null)) {
             return 'Passed';
         } else {
             return 'Failed';
         }
     }
     
+    /**
+     * Passed, by the rule every other result screen uses: the mark rounded to
+     * a whole number against the course's pass mark. 49.6 is a C on the
+     * transcript and counts towards the CGPA, so it is a pass here too.
+     */
+    protected function passes($mark, $subject = null): bool
+    {
+        $outstanding = app(\App\Services\Academic\OutstandingCourses::class);
+
+        return round((float) $mark->total_marks) >= $outstanding->passMark($subject ?? ($mark->subject ?? null));
+    }
+
     /**
      * Get grade based on marks
      * 

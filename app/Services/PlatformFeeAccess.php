@@ -123,6 +123,14 @@ class PlatformFeeAccess
             return true;
         }
 
+        // A year recorded by data migration was run by the school before this
+        // system: nobody can owe a platform fee for it. Without this a migrated
+        // graduate or leaver, whose last enrolment is in such a year, was sent
+        // to pay before they could read their own transcript.
+        if (optional($enrollment->session)->is_recorded) {
+            return true;
+        }
+
         return $this->isExempt($student, $enrollment) || $this->hasPaid($student, $enrollment);
     }
 }
