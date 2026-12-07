@@ -117,7 +117,13 @@ class CertificateController extends Controller
                 $students->where('batch_id', $batch);
             }
             if(!empty($request->program) && $request->program != '0'){
-                $students->where('program_id', $program);
+                // Anyone who took the programme, not only students whose
+                // current programme it is: a graduate who came back for a
+                // second programme still gets the first one's certificate.
+                $students->where(function ($query) use ($program) {
+                    $query->where('program_id', $program)
+                          ->orWhereHas('studentEnrolls', fn ($q) => $q->where('program_id', $program));
+                });
             }
             if(!empty($request->session) && $request->session != '0'){
             $students->with('lastEnroll')->whereHas('lastEnroll', function ($query) use ($session){
@@ -195,47 +201,24 @@ class CertificateController extends Controller
         $grades = Grade::where('status', '1')
                         ->orderBy('point', 'asc')->get();
 
-        // Result Calculation
-        $total_credits = 0;
-        $total_cgpa = 0;
-        $starting_year = '0000';
-        $ending_year = '0000';
-
-        foreach( $row->studentEnrolls as $key => $item ){
-            if($key == 0){
-            $starting_year = $item->session->start_date;
-            }
-            $ending_year = $item->session->end_date;
-
-
-            if(isset($item->subjectMarks)){
-            foreach($item->subjectMarks as $mark){
-
-                $marks_per = round($mark->total_marks);
-
-                foreach($grades as $grade){
-                    if($marks_per >= $grade->min_mark && $marks_per <= $grade->max_mark){
-                        if($grade->point > 0){
-                        $total_cgpa = $total_cgpa + ($grade->point * $mark->subject->credit_hour);
-                        $total_credits = $total_credits + $mark->subject->credit_hour;
-                        }
-                    break;
-                    }
-                }
-            }}
-        }
-
-        $original_credits = $total_credits;
-        if($total_credits <= 0){
-            $total_credits = 1;
-        }
-        $com_gpa = $total_cgpa / $total_credits;
-
+        // Result Calculation, for ONE programme. This used to add up every
+        // programme the student ever took, so a graduate who came back for a
+        // second programme had both mixed into one certificate. The figures are
+        // the official transcript's (App\Services\Academic\ProgrammeResults).
+        $programId = (int) ($request->input('program_id') ?: $row->program_id);
+        $summary = app(\App\Services\Academic\ProgrammeResults::class)->summary($row, $programId);
+        $sessions = $row->studentEnrolls()->where('program_id', $programId)->with('session')->get()
+            ->pluck('session')->filter()->sortBy('start_date')->values();
+        $starting_year = optional($sessions->first())->start_date ?: '0000';
+        $ending_year = optional($sessions->last())->end_date ?: '0000';
+        $original_credits = $summary['credits_earned'];
+        $com_gpa = $summary['cgpa'] ?? 0;
 
         // Insert Data
         $certificate = new Certificate;
         $certificate->template_id = $request->template_id;
         $certificate->student_id = $request->student_id;
+        $certificate->program_id = $programId;
         $certificate->date = $request->date;
         $certificate->starting_year = $starting_year;
         $certificate->ending_year = $ending_year;

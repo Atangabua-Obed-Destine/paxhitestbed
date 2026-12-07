@@ -331,6 +331,14 @@ Route::middleware(['auth:web', 'XSS', 'license'])->name('admin.')->namespace('Ad
     Route::post('admission/data-migration/import', 'DataMigrationController@import')->name('data-migration.import');
     Route::get('admission/data-migration/batch/{batch}', 'DataMigrationController@batch')->name('data-migration.batch');
     Route::post('admission/data-migration/batch/{batch}/withdraw', 'DataMigrationController@withdraw')->name('data-migration.withdraw');
+    Route::get('admission/data-migration/template/marks', 'DataMigrationController@marksTemplate')->name('data-migration.marks.template');
+    Route::post('admission/data-migration/marks/upload', 'DataMigrationController@marksUpload')->name('data-migration.marks.upload');
+    Route::post('admission/data-migration/marks/import', 'DataMigrationController@marksImport')->name('data-migration.marks.import');
+    Route::post('admission/data-migration/batch/{batch}/verify', 'DataMigrationController@verify')->name('data-migration.verify');
+    Route::post('admission/data-migration/batch/{batch}/reopen', 'DataMigrationController@reopen')->name('data-migration.reopen');
+    Route::get('admission/data-migration/template/graduations', 'DataMigrationController@graduationsTemplate')->name('data-migration.graduations.template');
+    Route::post('admission/data-migration/graduations/upload', 'DataMigrationController@graduationsUpload')->name('data-migration.graduations.upload');
+    Route::post('admission/data-migration/graduations/import', 'DataMigrationController@graduationsImport')->name('data-migration.graduations.import');
 
     // Student Form A2 (Admin)
     Route::get('admission/student-form-a2', 'StudentFormA2Controller@index')->name('student-form-a2.index');

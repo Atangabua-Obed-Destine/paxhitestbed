@@ -28,7 +28,12 @@ class BatchWithdrawal
             return [__('This upload was already withdrawn.')];
         }
         if ($batch->status === MigrationBatch::STATUS_VERIFIED) {
-            return [__('This upload is verified and locked. Correct records one by one instead.')];
+            return [__('This upload is verified and locked. The Registrar reopens it first, with a reason.')];
+        }
+        // A mark sheet or graduations file: nothing is built on it until it is
+        // verified, so it can go while it is not.
+        if ($batch->type !== MigrationBatch::TYPE_STUDENTS) {
+            return [];
         }
 
         $studentIds = $batch->students()->pluck('id');
@@ -72,6 +77,24 @@ class BatchWithdrawal
         }
 
         DB::transaction(function () use ($batch, $reason, $userId) {
+            if ($batch->type === MigrationBatch::TYPE_MARKS) {
+                app(MarkSheetImporter::class)->removeResults($batch);
+            } elseif ($batch->type === MigrationBatch::TYPE_GRADUATIONS) {
+                \App\Models\StudentGraduation::where('migration_batch_id', $batch->id)->delete();
+            } else {
+                $this->removeStudents($batch);
+            }
+
+            $batch->status = MigrationBatch::STATUS_WITHDRAWN;
+            $batch->withdrawn_by = $userId;
+            $batch->withdrawn_at = now();
+            $batch->withdraw_reason = $reason;
+            $batch->save();
+        });
+    }
+
+    private function removeStudents(MigrationBatch $batch): void
+    {
             $students = $batch->students()->get();
             $enrolments = StudentEnroll::whereIn('student_id', $students->pluck('id'))->get();
 
@@ -86,12 +109,5 @@ class BatchWithdrawal
             foreach ($students as $student) {
                 $student->delete();
             }
-
-            $batch->status = MigrationBatch::STATUS_WITHDRAWN;
-            $batch->withdrawn_by = $userId;
-            $batch->withdrawn_at = now();
-            $batch->withdraw_reason = $reason;
-            $batch->save();
-        });
     }
 }

@@ -45,51 +45,18 @@
                     <div class="clearfix"></div>
 
                     @php
-                        $total_credits = 0;
-                        $total_cgpa = 0;
-                        $starting_year = '0000';
-                        $ending_year = '0000';
+                        // One programme only: a student who took two has a
+                        // certificate for each. The figures are the official
+                        // transcript's (App\Services\Academic\ProgrammeResults).
+                        $certProgramId = (int) ((isset($selected_program) && $selected_program != '0') ? $selected_program : $row->program_id);
+                        $certSummary = app(\App\Services\Academic\ProgrammeResults::class)->summary($row, $certProgramId);
+                        $certSessions = $row->studentEnrolls->where('program_id', $certProgramId)->pluck('session')->filter()->sortBy('start_date')->values();
+                        $starting_year = optional($certSessions->first())->start_date ?: '0000';
+                        $ending_year = optional($certSessions->last())->end_date ?: '0000';
+                        $total_credits = $certSummary['credits_earned'];
+                        $total_cgpa = ($certSummary['cgpa'] ?? 0) * ($total_credits > 0 ? $total_credits : 1);
                     @endphp
-
-                    {{-- CGPA and Credit Cal --}}
-                    @foreach( $row->studentEnrolls as $key => $item )
-
-                        {{-- Year Selection --}}
-                        @if($loop->first)
-                        @php
-                            $starting_year = $item->session->start_date;
-                        @endphp
-                        @endif
-
-                        @if($loop->last)
-                        @php
-                            $ending_year = $item->session->end_date;
-                        @endphp
-                        @endif
-
-                        @if(isset($item->subjectMarks))
-                        @foreach($item->subjectMarks as $mark)
-
-                            @php
-                            $marks_per = round($mark->total_marks);
-                            @endphp
-
-                            @foreach($grades as $grade)
-                            @if($marks_per >= $grade->min_mark && $marks_per <= $grade->max_mark)
-                            @php
-                            if($grade->point > 0){
-                            $total_cgpa = $total_cgpa + ($grade->point * $mark->subject->credit_hour);
-                            $total_credits = $total_credits + $mark->subject->credit_hour;
-                            }
-                            @endphp
-                            @break
-                            @endif
-                            @endforeach
-
-                        @endforeach
-                        @endif
-
-                    @endforeach
+                    <input type="hidden" name="program_id" value="{{ $certProgramId }}">
 
                     <div class="">
                     <div class="row">

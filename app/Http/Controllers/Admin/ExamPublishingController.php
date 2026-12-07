@@ -1741,6 +1741,12 @@ class ExamPublishingController extends Controller
                 ->where('subject_id', $state->subject_id)
                 ->first();
 
+            // Migrated results are published by their own verification and
+            // have no exam-by-exam states: synced here they would fall to draft.
+            if ($subjectMarking && $subjectMarking->source === SubjectMarking::SOURCE_MIGRATED) {
+                continue;
+            }
+
             if ($subjectMarking) {
                 // Update the per-exam-type workflow state in subject_marking_exam_states
                 // This is what Subject Marking page reads for each exam type

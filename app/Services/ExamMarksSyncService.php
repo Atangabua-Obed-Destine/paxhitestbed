@@ -31,6 +31,12 @@ class ExamMarksSyncService
      */
     public static function sync(int $studentEnrollId, int $subjectId): ?SubjectMarking
     {
+        // A migrated result is the final mark from the school's old records;
+        // rebuilt from exams and attendance it would become 0.
+        if (SubjectMarking::isMigrated($studentEnrollId, $subjectId)) {
+            return SubjectMarking::where('student_enroll_id', $studentEnrollId)->where('subject_id', $subjectId)->first();
+        }
+
         // Get mark distribution configuration
         $contributions = ResultContributionService::getSubjectContributions($subjectId);
         if (!$contributions['configured']) {

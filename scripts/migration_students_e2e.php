@@ -45,6 +45,10 @@ use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 
 $COMMIT = getenv('E2E_COMMIT') === '1';
+// A rehearsal run must not collide with the demonstration students a committed
+// run left behind: its matricules and e-mails carry a suffix of their own.
+$TAG = $COMMIT ? '' : 'T' . date('His');
+$k = fn (string $matricule) => $matricule . $TAG;
 $OUT = getenv('E2E_OUT') ?: null;
 $log = [];
 $facts = [];
@@ -183,13 +187,13 @@ $sheet = $book->getActiveSheet();
 $sheet->setTitle('Fill in');
 $rows = [
     ['matricule*', 'surname*', 'First name', 'sex*', 'DOB', 'nationality', 'phone', 'email', 'national_id', 'programme*', 'intake_year*', 'status*', 'current_semester', 'left_year', 'left_reason', 'guardian_name', 'guardian_phone', 'address'],
-    ['CAT26X101', 'NKENG', 'Divine Ayuk', 'F', '14/02/2007', 'Cameroonian', '677100101', 'divine.nkeng@example.test', '', $HND->shortcode, '2026', 'active', 'Y1 S1', '', '', 'Ayuk Nkeng', '677100100', 'Bambili'],
-    ['CAT25X102', 'TABI', 'Emmanuel', 'M', '03/09/2005', 'Cameroonian', '677100102', '', '', $HND->shortcode, '2025', 'active', 'Year 1 Second', '', '', '', '', ''],
-    ['CAT24X103', 'ACHO', 'Blessing Mbi', 'F', '22/11/2004', 'Cameroonian', '', '', '', strtolower($HND->shortcode), '2024', 'Actif', 'Y2 S1', '', '', '', '', ''],
-    ['CAT22X104', 'FORBI', 'Julius', 'M', 37123, 'Cameroonian', '', 'julius.forbi@example.test', '', $HND->shortcode, '2022', 'graduated', '', '', '', '', '', ''],
-    ['CAT21X105', 'MANGA', 'Esther', 'F', '1999-07-30', 'Cameroonian', '', '', '', $HND->shortcode, '2021', 'Diplômé', '', '', '', '', '', ''],
-    ['CAT23X106', 'TATA', 'Peter', 'M', '10/10/2003', 'Cameroonian', '', '', '', $HND->shortcode, '2023', 'left', '', '2024', 'withdrew', '', '', ''],
-    ['CAT24X107', 'BIH', 'Rose', 'F', '05/01/2004', 'Cameroonian', '', '', '', $HND->shortcode, '2024', 'left', '', '2025', '', '', '', ''],
+    [$k('CAT26X101'), 'NKENG', 'Divine Ayuk', 'F', '14/02/2007', 'Cameroonian', '677100101', 'divine.nkeng' . $TAG . '@example.test', '', $HND->shortcode, '2026', 'active', 'Y1 S1', '', '', 'Ayuk Nkeng', '677100100', 'Bambili'],
+    [$k('CAT25X102'), 'TABI', 'Emmanuel', 'M', '03/09/2005', 'Cameroonian', '677100102', '', '', $HND->shortcode, '2025', 'active', 'Year 1 Second', '', '', '', '', ''],
+    [$k('CAT24X103'), 'ACHO', 'Blessing Mbi', 'F', '22/11/2004', 'Cameroonian', '', '', '', strtolower($HND->shortcode), '2024', 'Actif', 'Y2 S1', '', '', '', '', ''],
+    [$k('CAT22X104'), 'FORBI', 'Julius', 'M', 37123, 'Cameroonian', '', 'julius.forbi' . $TAG . '@example.test', '', $HND->shortcode, '2022', 'graduated', '', '', '', '', '', ''],
+    [$k('CAT21X105'), 'MANGA', 'Esther', 'F', '1999-07-30', 'Cameroonian', '', '', '', $HND->shortcode, '2021', 'Diplômé', '', '', '', '', '', ''],
+    [$k('CAT23X106'), 'TATA', 'Peter', 'M', '10/10/2003', 'Cameroonian', '', '', '', $HND->shortcode, '2023', 'left', '', '2024', 'withdrew', '', '', ''],
+    [$k('CAT24X107'), 'BIH', 'Rose', 'F', '05/01/2004', 'Cameroonian', '', '', '', $HND->shortcode, '2024', 'left', '', '2025', '', '', '', ''],
 ];
 $sheet->fromArray($rows, null, 'A1', true);
 $goodPath = "$tmp/catuc_students.xlsx";
@@ -213,19 +217,19 @@ $imported = Student::whereIn('student_id', array_column(array_slice($rows, 1), 0
 step($S, 'Imported as one upload; staff are told what was created', $batch && $batch->type === 'students' && $imported->count() === 7 && str_contains($landing, 'Imported 7 students (3 current, 2 graduated, 2 left)'));
 step($S, 'Matricules kept exactly as in the file', $imported->keys()->sort()->values()->all() === collect(array_column(array_slice($rows, 1), 0))->sort()->values()->all());
 step($S, 'Statuses: current = active, graduated = passed out, left = inactive with year and reason',
-    (string) $imported['CAT26X101']->status === '1' && (string) $imported['CAT22X104']->status === '2' && (string) $imported['CAT23X106']->status === '0'
-    && $imported['CAT23X106']->left_year === '2024' && $imported['CAT23X106']->left_reason === 'withdrew');
-step($S, 'Students without an e-mail are accepted (no address made up)', $imported['CAT25X102']->email === null && $imported['CAT21X105']->email === null);
-step($S, 'Dates read right: day first, ISO, and an Excel date number', (string) $imported['CAT26X101']->dob === '2007-02-14' && (string) $imported['CAT21X105']->dob === '1999-07-30'
-    && (string) $imported['CAT22X104']->dob === \PhpOffice\PhpSpreadsheet\Shared\Date::excelToDateTimeObject(37123)->format('Y-m-d'));
+    (string) $imported[$k('CAT26X101')]->status === '1' && (string) $imported[$k('CAT22X104')]->status === '2' && (string) $imported[$k('CAT23X106')]->status === '0'
+    && $imported[$k('CAT23X106')]->left_year === '2024' && $imported[$k('CAT23X106')]->left_reason === 'withdrew');
+step($S, 'Students without an e-mail are accepted (no address made up)', $imported[$k('CAT25X102')]->email === null && $imported[$k('CAT21X105')]->email === null);
+step($S, 'Dates read right: day first, ISO, and an Excel date number', (string) $imported[$k('CAT26X101')]->dob === '2007-02-14' && (string) $imported[$k('CAT21X105')]->dob === '1999-07-30'
+    && (string) $imported[$k('CAT22X104')]->dob === \PhpOffice\PhpSpreadsheet\Shared\Date::excelToDateTimeObject(37123)->format('Y-m-d'));
 $intakes = App\Models\Batch::whereIn('title', ['2021', '2022', '2023', '2024', '2026'])->pluck('title')->sort()->values()->all();
-step($S, 'Each student is in the batch of their intake year (made where the school had none)', $imported['CAT21X105']->batch_id && optional($imported['CAT21X105']->batch)->title === '2021' && count($intakes) === 5, implode(', ', $intakes));
+step($S, 'Each student is in the batch of their intake year (made where the school had none)', $imported[$k('CAT21X105')]->batch_id && optional($imported[$k('CAT21X105')]->batch)->title === '2021' && count($intakes) === 5, implode(', ', $intakes));
 $enrolls = StudentEnroll::whereIn('student_id', $imported->pluck('id'))->get();
 step($S, 'Only the 3 current students are enrolled: in the current year, in the semester given, active', $enrolls->count() === 3
     && $enrolls->every(fn ($e) => (int) $e->session_id === $current->id && (string) $e->status === '1' && $e->matricule === optional($imported->firstWhere('id', $e->student_id))->student_id)
-    && (int) $enrolls->firstWhere('student_id', $imported['CAT24X103']->id)->semester_id === 17
-    && (int) $enrolls->firstWhere('student_id', $imported['CAT25X102']->id)->semester_id === 2);
-$y1s1 = $enrolls->firstWhere('student_id', $imported['CAT26X101']->id);
+    && (int) $enrolls->firstWhere('student_id', $imported[$k('CAT24X103')]->id)->semester_id === 17
+    && (int) $enrolls->firstWhere('student_id', $imported[$k('CAT25X102')]->id)->semester_id === 2);
+$y1s1 = $enrolls->firstWhere('student_id', $imported[$k('CAT26X101')]->id);
 step($S, 'They are registered for their semester\'s compulsory courses (11 in Y1 S1)', $y1s1 && $y1s1->subjects()->count() === 11, (string) optional($y1s1)->subjects()->count());
 $fees = App\Models\Fee::whereIn('student_enroll_id', $enrolls->pluck('id'))->with('category')->get();
 // Y2 S1 raises only the first instalment here: the testbed has no Year 2
@@ -236,13 +240,13 @@ step($S, 'No fee is due outside the current academic year', $fees->every(fn ($f)
 step($S, 'No enrolment or fee lands in a recorded year', !StudentEnroll::whereIn('session_id', $recorded->pluck('id'))->whereIn('student_id', $imported->pluck('id'))->exists());
 step($S, 'Every login is switched off until activation', $imported->every(fn ($s) => (int) $s->login === 0));
 Auth::guard('web')->logout();
-$send('POST', '/student/login', ['email' => 'divine.nkeng@example.test', 'password' => 'anything1']);
+$send('POST', '/student/login', ['email' => 'divine.nkeng' . $TAG . '@example.test', 'password' => 'anything1']);
 step($S, 'A migrated student cannot sign in yet', !Auth::guard('student')->check());
 Auth::guard('web')->login($admin);
 $facts['batch'] = $batch->id;
 $facts['students'] = $imported->map(fn ($s) => ['id' => $s->id, 'status' => $s->status])->all();
 $batchPage = $page($send('GET', '/admin/admission/data-migration/batch/' . $batch->id));
-step($S, 'The upload page lists its students and offers withdrawal', str_contains($batchPage, 'CAT26X101') && str_contains($batchPage, 'Withdraw this upload'));
+step($S, 'The upload page lists its students and offers withdrawal', str_contains($batchPage, $k('CAT26X101')) && str_contains($batchPage, 'Withdraw this upload'));
 
 /* ============ 5. The same file again ============ */
 $S = '5 Again';
@@ -268,7 +272,7 @@ preg_match('/name="token" value="([0-9a-f-]{36})"/', (string) $res->getContent()
 $send('POST', '/admin/admission/data-migration/import', ['token' => $m[1] ?? '', 'confirm' => 1]);
 $batch2 = MigrationBatch::latest('id')->first();
 step($S, 'Imported again after the withdrawal', $batch2->id !== $batch->id && Student::whereIn('student_id', $imported->keys())->count() === 7);
-$one = Student::where('student_id', 'CAT26X101')->first();
+$one = Student::where('student_id', $k('CAT26X101'))->first();
 $one->forceFill(['login' => 1])->save();
 $clear();
 $send('POST', '/admin/admission/data-migration/batch/' . $batch2->id . '/withdraw', ['reason' => 'E2E']);

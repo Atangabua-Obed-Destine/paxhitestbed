@@ -94,6 +94,80 @@
                 </div>
             </div>
 
+            <div class="col-lg-6">
+                <div class="card data-migration-marks">
+                    <div class="card-header">
+                        <h5>{{ __('3. Mark sheets (results)') }}</h5>
+                    </div>
+                    <div class="card-block">
+                        <p class="small text-muted">{{ __('One sheet per programme, past year and semester (resit semesters too). The template lists the students of that intake and one column per course. Results stay hidden from students until somebody other than the uploader verifies the sheet.') }}</p>
+                        <form method="get" action="{{ route('admin.data-migration.marks.template') }}" class="row g-2 mb-2" id="marks-template-form">
+                            <div class="col-md-4">
+                                <label class="form-label small" for="marks_program">{{ __('Programme') }}</label>
+                                <select class="form-control" id="marks_program" name="program" required>
+                                    @foreach($programmes as $p)<option value="{{ $p->id }}">{{ $p->title }}</option>@endforeach
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small" for="marks_session">{{ __('Past year') }}</label>
+                                <select class="form-control" id="marks_session" name="session" required>
+                                    @foreach($years as $y)<option value="{{ $y->id }}">{{ $y->title }}</option>@endforeach
+                                </select>
+                            </div>
+                            <div class="col-md-5">
+                                <label class="form-label small" for="marks_semester">{{ __('Semester') }}</label>
+                                <select class="form-control" id="marks_semester" name="semester" required>
+                                    @foreach($semesters as $sem)<option value="{{ $sem->id }}">{{ $sem->title }}{{ $sem->is_resit ? ' (' . __('resit') . ')' : '' }}</option>@endforeach
+                                </select>
+                            </div>
+                            <div class="col-12">
+                                <button type="submit" class="btn btn-outline-primary" @if($years->isEmpty()) disabled @endif><i class="fas fa-file-excel"></i> {{ __('Download this mark sheet') }}</button>
+                            </div>
+                        </form>
+                        @can('data-migration-import')
+                        <form method="post" action="{{ route('admin.data-migration.marks.upload') }}" enctype="multipart/form-data" id="marks-upload-form">
+                            @csrf
+                            <input type="hidden" name="program"><input type="hidden" name="session"><input type="hidden" name="semester">
+                            <div class="row g-2 align-items-end">
+                                <div class="col-md-3">
+                                    <label class="form-label small" for="marks_out_of">{{ __('Marks out of') }}</label>
+                                    <select class="form-control" id="marks_out_of" name="out_of"><option value="100">100</option><option value="20">20</option></select>
+                                </div>
+                                <div class="col-md-9">
+                                    <label class="form-label small" for="marks_file">{{ __('Filled-in sheet, for the programme, year and semester above') }}</label>
+                                    <div class="input-group">
+                                        <input type="file" class="form-control" id="marks_file" name="file" accept=".xlsx,.xls,.csv" required>
+                                        <button type="submit" class="btn btn-primary">{{ __('Check the sheet') }}</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </form>
+                        @endcan
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-6">
+                <div class="card data-migration-graduations">
+                    <div class="card-header">
+                        <h5>{{ __('4. Graduations') }}</h5>
+                    </div>
+                    <div class="card-block">
+                        <p class="small text-muted">{{ __('One row per graduation: year, CGPA as printed, class of degree, certificate number. Import the mark sheets first, so the system can compare the printed CGPA with the one it computes.') }}</p>
+                        <a href="{{ route('admin.data-migration.graduations.template') }}" class="btn btn-outline-primary mb-3"><i class="fas fa-file-excel"></i> {{ __('Download the Graduations template') }}</a>
+                        @can('data-migration-import')
+                        <form method="post" action="{{ route('admin.data-migration.graduations.upload') }}" enctype="multipart/form-data">
+                            @csrf
+                            <div class="input-group">
+                                <input type="file" class="form-control" id="graduations_file" name="file" accept=".xlsx,.xls,.csv" required>
+                                <button type="submit" class="btn btn-primary">{{ __('Check the file') }}</button>
+                            </div>
+                        </form>
+                        @endcan
+                    </div>
+                </div>
+            </div>
+
             <div class="col-sm-12">
                 <div class="card">
                     <div class="card-header">
@@ -113,14 +187,22 @@
                                     @php $s = $batch->summary ?? []; @endphp
                                     <tr>
                                         <td><a href="{{ route('admin.data-migration.batch', $batch->id) }}">#{{ $batch->id }}</a></td>
-                                        <td>{{ $batch->typeLabel() }}</td>
+                                        <td>{{ $batch->typeLabel() }}@if($batch->sheetLabel())<div class="small text-muted">{{ $batch->sheetLabel() }}</div>@endif</td>
                                         <td>{{ $batch->file_name }}</td>
                                         <td>{{ optional($batch->creator)->first_name }} {{ optional($batch->creator)->last_name }}</td>
                                         <td>{{ $batch->created_at->format('d/m/Y H:i') }}</td>
-                                        <td>{{ __(':n students', ['n' => ($s['active'] ?? 0) + ($s['graduated'] ?? 0) + ($s['left'] ?? 0)]) }}</td>
+                                        <td>
+                                            @if($batch->type === 'marks'){{ __(':r results, :n students', ['r' => $s['results'] ?? 0, 'n' => $s['students'] ?? 0]) }}
+                                            @elseif($batch->type === 'graduations'){{ __(':n graduations', ['n' => $s['graduations'] ?? 0]) }}
+                                            @else{{ __(':n students', ['n' => ($s['active'] ?? 0) + ($s['graduated'] ?? 0) + ($s['left'] ?? 0)]) }}@endif
+                                        </td>
                                         <td>
                                             @if($batch->isWithdrawn())
                                                 <span class="badge badge-secondary">{{ __('Withdrawn') }}</span>
+                                            @elseif($batch->isVerified())
+                                                <span class="badge badge-success">{{ __('Verified') }}</span>
+                                            @elseif($batch->type === 'marks')
+                                                <span class="badge badge-warning">{{ __('Awaiting verification') }}</span>
                                             @else
                                                 <span class="badge badge-success">{{ __('Imported') }}</span>
                                             @endif
@@ -138,3 +220,18 @@
     </div>
 </div>
 @endsection
+
+@push('scripts')
+<script>
+    // The upload uses the programme, year and semester chosen for the template.
+    (function () {
+        var form = document.getElementById('marks-upload-form');
+        if (!form) return;
+        form.addEventListener('submit', function () {
+            ['program', 'session', 'semester'].forEach(function (name) {
+                form.querySelector('input[name="' + name + '"]').value = document.getElementById('marks_' + name).value;
+            });
+        });
+    })();
+</script>
+@endpush

@@ -141,7 +141,7 @@
                         $student_id = $certificateEnroll ? $certificateEnroll->matricule : ($certificate->student->student_id ?? '');
                         
                         $batch = $certificate->student->batch->title ?? '';
-                        $program = $certificate->student->program->title ?? '';
+                        $program = ($certificate->program_id ? optional(\App\Models\Program::find($certificate->program_id))->title : null) ?? ($certificate->student->program->title ?? '');
                         $faculty = $certificate->student->program->faculty->title ?? '';
                         $father_name = $certificate->student->father_name ?? '';
                         $mother_name = $certificate->student->mother_name ?? '';

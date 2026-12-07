@@ -17,6 +17,24 @@ class SubjectMarking extends Model
     public const STATE_APPROVED = 'approved';
     public const STATE_PUBLISHED = 'published';
 
+    /** A final mark copied in from the school's old records (data migration). */
+    public const SOURCE_MIGRATED = 'migrated';
+
+    /**
+     * Is this course result a migrated one?
+     *
+     * Migrated results hold only the final mark, checked by the Registrar on
+     * its mark sheet. Nothing may rebuild them from exam-by-exam marks or
+     * attendance, which they do not have.
+     */
+    public static function isMigrated(int $studentEnrollId, int $subjectId): bool
+    {
+        return static::where('student_enroll_id', $studentEnrollId)
+            ->where('subject_id', $subjectId)
+            ->where('source', self::SOURCE_MIGRATED)
+            ->exists();
+    }
+
     /**
      * The attributes that are mass assignable.
      *

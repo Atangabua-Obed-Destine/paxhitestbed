@@ -47,6 +47,13 @@ class ExamObserver
      */
     protected function recalculateSubjectMarking($studentEnrollId, $subjectId)
     {
+        // A result migrated from the school's old records holds only the final
+        // mark, verified by the Registrar: it has no exam-by-exam marks to be
+        // rebuilt from (App\Services\Migration\MarkSheetImporter).
+        if (SubjectMarking::isMigrated((int) $studentEnrollId, (int) $subjectId)) {
+            return;
+        }
+
         try {
             // Get all exams for this student and subject
             $exams = Exam::where('student_enroll_id', $studentEnrollId)

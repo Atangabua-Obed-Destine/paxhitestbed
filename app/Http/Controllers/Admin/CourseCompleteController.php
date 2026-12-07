@@ -343,6 +343,23 @@ class CourseCompleteController extends Controller
                 $student->updated_by = Auth::guard('web')->user()->id;
                 $student->save();
 
+                // 4. The graduation itself, for this programme: year, CGPA and
+                // credits as the official transcript gives them. A status
+                // alone said nothing about which programme was finished, or when.
+                $results = app(\App\Services\Academic\ProgrammeResults::class)->summary($student, (int) $request->program);
+                \App\Models\StudentGraduation::updateOrCreate(
+                    ['student_id' => $student->id, 'program_id' => (int) $request->program],
+                    [
+                        'matricule' => optional($enrollment)->matricule ?: $student->student_id,
+                        'graduation_year' => date('Y'),
+                        'graduated_on' => now()->toDateString(),
+                        'cgpa_computed' => $results['cgpa'],
+                        'credits_earned' => $results['credits_earned'],
+                        'source' => \App\Models\StudentGraduation::SOURCE_COURSE_GRADUATION,
+                        'created_by' => Auth::guard('web')->id(),
+                    ]
+                );
+
             }}
             DB::commit();
 
