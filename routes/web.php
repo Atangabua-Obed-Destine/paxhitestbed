@@ -323,6 +323,15 @@ Route::middleware(['auth:web', 'XSS', 'license'])->name('admin.')->namespace('Ad
     Route::post('admission/student-import-store', 'StudentController@importStore')->name('student.import.store');
     Route::get('admission/student-password-multiprint', 'StudentController@multiPrintPassword')->name('student.password-multiprint');
 
+    // Data migration: a school's existing students, past years and results.
+    Route::get('admission/data-migration', 'DataMigrationController@index')->name('data-migration.index');
+    Route::post('admission/data-migration/years', 'DataMigrationController@storeYear')->name('data-migration.years.store');
+    Route::get('admission/data-migration/template/students', 'DataMigrationController@template')->name('data-migration.template');
+    Route::post('admission/data-migration/upload', 'DataMigrationController@upload')->name('data-migration.upload');
+    Route::post('admission/data-migration/import', 'DataMigrationController@import')->name('data-migration.import');
+    Route::get('admission/data-migration/batch/{batch}', 'DataMigrationController@batch')->name('data-migration.batch');
+    Route::post('admission/data-migration/batch/{batch}/withdraw', 'DataMigrationController@withdraw')->name('data-migration.withdraw');
+
     // Student Form A2 (Admin)
     Route::get('admission/student-form-a2', 'StudentFormA2Controller@index')->name('student-form-a2.index');
     Route::get('admission/student-form-a2/{enrollment}/preview', 'StudentFormA2Controller@preview')->name('student-form-a2.preview');

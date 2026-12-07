@@ -20,7 +20,7 @@
         </li>
         @endif
 
-        @canany(['application-create', 'application-view', 'applicant-view', 'student-create', 'student-view', 'student-import', 'student-password-print', 'student-password-change', 'student-card', 'student-transfer-in-create', 'student-transfer-in-view', 'student-transfer-out-create', 'student-transfer-out-view', 'status-type-create', 'status-type-view', 'id-card-setting-view', 'student-form-a2-view', 'student-form-a3-view', 'student-exam-code-view'])
+        @canany(['application-create', 'application-view', 'applicant-view', 'student-create', 'student-view', 'student-import', 'student-password-print', 'student-password-change', 'student-card', 'student-transfer-in-create', 'student-transfer-in-view', 'student-transfer-out-create', 'student-transfer-out-view', 'status-type-create', 'status-type-view', 'id-card-setting-view', 'student-form-a2-view', 'student-form-a3-view', 'student-exam-code-view', 'data-migration-view'])
         <li class="nav-item pcoded-hasmenu {{ Request::is('admin/admission*') ? 'pcoded-trigger active' : '' }}">
             <a href="#!" class="nav-link">
                 <span class="pcoded-micon"><i class="fas fa-university"></i></span>
@@ -54,6 +54,10 @@
                 @canany(['student-view', 'student-password-print', 'student-password-change', 'student-card', 'student-import'])
                 <li class="{{ Request::is('admin/admission/student') ? 'active' : '' }}"><a href="{{ route('admin.student.index') }}" class="">{{ trans_choice('module_student', 1) }} {{ __('list') }}</a></li>
                 @endcanany
+
+                @can('data-migration-view')
+                <li class="{{ Request::is('admin/admission/data-migration*') ? 'active' : '' }}"><a href="{{ route('admin.data-migration.index') }}" class="">{{ __('Data migration') }}</a></li>
+                @endcan
 
                 @canany(['student-transfer-in-create', 'student-transfer-in-view', 'student-transfer-out-create', 'student-transfer-out-view'])
                 <li class="nav-item pcoded-hasmenu {{ Request::is('admin/admission/student-transfer*') ? 'pcoded-trigger active' : '' }}">

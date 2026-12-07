@@ -15,10 +15,11 @@ class Session extends Model
      */
     protected $fillable = [
         'title', 'start_date', 'end_date', 'current', 'status', 'applications_open',
-        'progression_open', 'progression_note',
+        'progression_open', 'progression_note', 'is_recorded',
     ];
 
     protected $casts = [
+        'is_recorded' => 'boolean',
         'applications_open' => 'boolean',
         'progression_open' => 'boolean',
     ];
@@ -32,7 +33,18 @@ class Session extends Model
      */
     public function allowsProgression(): bool
     {
-        return (bool) $this->progression_open;
+        return (bool) $this->progression_open && !$this->is_recorded;
+    }
+
+    /**
+     * A year from before the system, copied in from the school's records
+     * (App\Services\Migration\RecordedYears). It holds past enrolments and
+     * results only: it is never the current year, opens no applications,
+     * registration or progression, and bills no fees.
+     */
+    public function isRecorded(): bool
+    {
+        return (bool) $this->is_recorded;
     }
 
     /**

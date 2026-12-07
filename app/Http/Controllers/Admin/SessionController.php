@@ -203,6 +203,15 @@ class SessionController extends Controller
      */
     public function current($id)
     {
+        // A recorded year is a past year copied in from the school's records
+        // (Admission > Data migration). Made current, it would become the year
+        // progression, fees and registration all act on.
+        if (Session::where('id', $id)->where('is_recorded', true)->exists()) {
+            Flasher::addError(__('A recorded past year cannot be made the current year.'), __('msg_error'));
+
+            return redirect()->back();
+        }
+
         // Set current
         Session::where('id', '=', $id)->update([
             'current' => 1,

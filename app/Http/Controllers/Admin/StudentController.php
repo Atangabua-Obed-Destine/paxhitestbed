@@ -374,7 +374,9 @@ class StudentController extends Controller
             'section' => 'required',
             'first_name' => 'required',
             'last_name' => 'required',
-            'email' => 'required|email|unique:students,email',
+            // Optional: many students have no address of their own. When
+            // given it must still be theirs alone.
+            'email' => 'nullable|email|unique:students,email',
             'phone' => 'required',
             'gender' => 'required',
             'dob' => 'required|date',
@@ -713,7 +715,7 @@ class StudentController extends Controller
             'batch' => 'required',
             'first_name' => 'required',
             'last_name' => 'required',
-            'email' => 'required|email|unique:students,email,'.$student->id,
+            'email' => 'nullable|email|unique:students,email,'.$student->id,
             'phone' => 'required',
             'gender' => 'required',
             'dob' => 'required|date',
@@ -1024,7 +1026,7 @@ class StudentController extends Controller
             $receiver = $user->first_name.' '.$user->last_name;
 
             // Passing data to email template
-            $data['name'] = $user->first_name.' '.$user->first_name;
+            $data['name'] = $user->first_name.' '.$user->last_name;
             $data['student_id'] = $user->student_id;
             $data['email'] = $user->email;
             $data['password'] = Crypt::decryptString($user->password_text);
@@ -1421,8 +1423,18 @@ class StudentController extends Controller
 
                     // Calculate due date based on configured due_month/due_day or default based on semester type
                     if ($feeConfig->due_month && $feeConfig->due_day) {
-                        $year = $semester->year ?? date('Y');
-                        $dueDate = \Carbon\Carbon::createFromDate($year, $feeConfig->due_month, $feeConfig->due_day)->format('Y-m-d');
+                        // The configured day and month fall within the academic
+                        // year the student is enrolled in. This used to take
+                        // $semester->year - the programme year, "1", "2" or "3" -
+                        // as the calendar year, so the fee fell due in year 0001.
+                        $yearStart = optional($enrollment->session)->start_date
+                            ? \Carbon\Carbon::parse($enrollment->session->start_date)->startOfDay()
+                            : now()->startOfDay();
+                        $due = \Carbon\Carbon::createFromDate($yearStart->year, $feeConfig->due_month, $feeConfig->due_day)->startOfDay();
+                        if ($due->lt($yearStart)) {
+                            $due->addYear();
+                        }
+                        $dueDate = $due->format('Y-m-d');
                     } else {
                         // Default: First semester: 30 days, Second semester: 60 days (to give more time)
                         $daysToAdd = ($yearSemester->semester_type == 1) ? 30 : 60;
