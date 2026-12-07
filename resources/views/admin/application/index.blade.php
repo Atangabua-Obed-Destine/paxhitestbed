@@ -174,6 +174,9 @@
                                             @if($row->is_transfer)
                                             <span class="badge badge-info" title="{{ __('Transferring from :school', ['school' => $row->previous_school]) }}">{{ __('Transfer') }}</span>
                                             @endif
+                                            @if($row->studied_here_before)
+                                            <span class="badge badge-warning" title="{{ __('Says they studied here before: :programme, last year :year', ['programme' => $row->former_programme, 'year' => $row->former_last_year]) }}">{{ __('Studied here before') }}</span>
+                                            @endif
                                         </td>
                                         <td>
                                             @if( $row->gender == 1 )

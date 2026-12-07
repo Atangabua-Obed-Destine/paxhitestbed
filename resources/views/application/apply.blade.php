@@ -1162,6 +1162,18 @@
                                             <input type="text" class="form-control is-mirrored" value="{{ optional($application->entrySemester)->title }}" readonly>
                                         </div>
                                     @endif
+
+                                    @if($application->studied_here_before)
+                                        {{-- What they told us, as they told it: never whether it matched. --}}
+                                        <div class="form-group col-md-6">
+                                            <label>{{ __('Studied here before') }}</label>
+                                            <input type="text" class="form-control is-mirrored" value="{{ $application->former_programme }}{{ $application->former_last_year ? ', ' . __('last year :year', ['year' => $application->former_last_year]) : '' }}" readonly>
+                                        </div>
+                                        <div class="form-group col-md-6">
+                                            <label>{{ __('Your matricule then') }}</label>
+                                            <input type="text" class="form-control is-mirrored" value="{{ $application->former_matricule ?: __('Not given') }}" readonly>
+                                        </div>
+                                    @endif
                                 </div>
 
                                 {{-- Hidden inputs carry the intake choices so the submission stays valid --}}

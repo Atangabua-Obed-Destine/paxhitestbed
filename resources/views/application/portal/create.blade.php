@@ -149,6 +149,62 @@
                 </div>
                 @endif
 
+                {{-- Studied here before. Asked of everybody: a graduate applying
+                     for another programme stays the same student, and their old
+                     matricule lets the school find their record. --}}
+                @php
+                    $oldFormer = (string) old('studied_here_before', '0') === '1';
+                    $schoolName = optional($setting)->title ?: config('app.name');
+                @endphp
+                <div class="mb-4">
+                    <label class="form-label fw-bold text-dark">{{ ($entrySemesters->isNotEmpty() ? '5. ' : '4. ') . __('Have you studied at :school before?', ['school' => $schoolName]) }}</label>
+                    <div class="d-flex flex-wrap" style="gap: 18px;">
+                        <div class="form-check">
+                            <input class="form-check-input former-radio" type="radio" name="studied_here_before" id="studied_here_before_no" value="0" {{ $oldFormer ? '' : 'checked' }}>
+                            <label class="form-check-label" for="studied_here_before_no">{{ __('No, this is my first time') }}</label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input former-radio" type="radio" name="studied_here_before" id="studied_here_before_yes" value="1" {{ $oldFormer ? 'checked' : '' }}>
+                            <label class="form-check-label" for="studied_here_before_yes">{{ __('Yes, I studied here before') }}</label>
+                        </div>
+                    </div>
+                    <div id="formerFields" class="bg-light p-4 rounded-3 mt-3" style="{{ $oldFormer ? '' : 'display:none;' }}">
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label for="former_programme" class="form-label text-muted fw-semibold">{{ __('Programme you studied') }} <span class="text-danger">*</span></label>
+                                <input type="text" name="former_programme" id="former_programme" list="formerProgrammeList" class="form-control border-0 shadow-sm" maxlength="191" value="{{ old('former_programme') }}" placeholder="{{ __('e.g. HND - Nursing') }}">
+                                <datalist id="formerProgrammeList">
+                                    @foreach($formerProgrammes as $title)
+                                        <option value="{{ $title }}"></option>
+                                    @endforeach
+                                </datalist>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="former_last_year" class="form-label text-muted fw-semibold">{{ __('Last year you studied here') }} <span class="text-danger">*</span></label>
+                                <select name="former_last_year" id="former_last_year" class="form-select border-0 shadow-sm">
+                                    <option value="">{{ __('Select a year') }}</option>
+                                    @for($year = (int) date('Y'); $year >= 2000; $year--)
+                                        <option value="{{ $year }}" {{ (string) old('former_last_year') === (string) $year ? 'selected' : '' }}>{{ $year }}</option>
+                                    @endfor
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="former_matricule" class="form-label text-muted fw-semibold">{{ __('Your matricule then (if you have it)') }}</label>
+                                <input type="text" name="former_matricule" id="former_matricule" class="form-control border-0 shadow-sm" maxlength="40" value="{{ old('former_matricule') }}" placeholder="{{ __('e.g. PAX25MBH071') }}" autocomplete="off">
+                                <div class="form-text">{{ __('It is on your student ID card, your transcript and your fee receipts.') }}</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="former_name" class="form-label text-muted fw-semibold">{{ __('Your name then, if it was different') }}</label>
+                                <input type="text" name="former_name" id="former_name" class="form-control border-0 shadow-sm" maxlength="191" value="{{ old('former_name') }}">
+                            </div>
+                        </div>
+                        <p class="small text-muted mb-0 mt-3">
+                            <i class="fas fa-info-circle me-1"></i>
+                            {{ __('The school uses this to find your record. If you are admitted, the new programme is added to it: you keep one student account and the same login, and your earlier results stay as they are.') }}
+                        </p>
+                    </div>
+                </div>
+
                 <div class="d-flex justify-content-between align-items-center mt-5 pt-3 border-top">
                     <a href="{{ route('application.dashboard') }}" class="btn btn-light rounded-pill px-4">{{ __('Cancel') }}</a>
                     <button type="submit" class="btn btn-primary rounded-pill px-5 py-2 fw-bold">
@@ -214,6 +270,20 @@
             fields.forEach(function (f) { if (f) f.required = yes; });
         }
         document.querySelectorAll('.transfer-radio').forEach(function (r) { r.addEventListener('change', sync); });
+        sync();
+    })();
+
+    // Earlier studies here, only when the applicant says they studied here before.
+    (function () {
+        var box = document.getElementById('formerFields');
+        if (!box) return;
+        var required = [document.getElementById('former_programme'), document.getElementById('former_last_year')];
+        function sync() {
+            var yes = document.getElementById('studied_here_before_yes').checked;
+            box.style.display = yes ? '' : 'none';
+            required.forEach(function (f) { if (f) f.required = yes; });
+        }
+        document.querySelectorAll('.former-radio').forEach(function (r) { r.addEventListener('change', sync); });
         sync();
     })();
 

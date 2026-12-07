@@ -118,6 +118,7 @@ class Application extends Authenticatable
 
     protected $casts = [
         'is_transfer' => 'boolean',
+        'studied_here_before' => 'boolean',
         'apply_date' => 'date',
         'dob' => 'date',
         'email_verified_at' => 'datetime',

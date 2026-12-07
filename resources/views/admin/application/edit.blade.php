@@ -852,7 +852,38 @@
               $returningMatch = $alreadyConverted ? null : $returningService->match($row);
               $returningHistory = $returningMatch ? $returningService->history($returningMatch['student']) : collect();
               $returningBlockers = $returningMatch ? $returningService->blockers($returningMatch['student'], (int) $row->program_id) : [];
+
+              // What the applicant said about studying here before, checked.
+              $formerClaim = $alreadyConverted ? null : $returningService->claim($row);
             @endphp
+            @if($formerClaim)
+              @php
+                $claimStudent = $formerClaim['student'];
+                $claimName = $claimStudent ? trim($claimStudent->first_name . ' ' . $claimStudent->last_name) : null;
+                $agreeWords = collect($formerClaim['agrees'])->map(fn ($a) => $a === 'surname' ? __('surname') : __('date of birth'))->implode(__(' and '));
+              @endphp
+              <div class="alert {{ ['confirmed' => 'alert-info', 'mismatch' => 'alert-danger', 'not_found' => 'alert-warning', 'none_given' => 'alert-secondary'][$formerClaim['status']] }} former-student-claim">
+                <div class="fw-bold mb-1"><i class="fas fa-history"></i> {{ __('The applicant says they studied here before') }}</div>
+                <div class="small mb-1">
+                  {{ $row->former_programme }}, {{ __('last year :year', ['year' => $row->former_last_year]) }}
+                  &middot; {{ __('matricule given: :matricule', ['matricule' => $row->former_matricule ?: __('none')]) }}
+                  @if($row->former_name) &middot; {{ __('name then: :name', ['name' => $row->former_name]) }} @endif
+                </div>
+                @if($formerClaim['status'] === 'confirmed')
+                  <div><i class="fas fa-check-circle text-success"></i> {{ __(':matricule is the matricule of :name; their :what agree.', ['matricule' => $formerClaim['matricule'], 'name' => $claimName, 'what' => $agreeWords]) }}</div>
+                @elseif($formerClaim['status'] === 'mismatch')
+                  <div><i class="fas fa-exclamation-triangle"></i> {{ __(':matricule belongs to :name, whose surname and date of birth do not match this applicant.', ['matricule' => $formerClaim['matricule'], 'name' => $claimName]) }}</div>
+                  <div class="small">{{ __('Check the applicant\'s ID card. The programme cannot be added to that record from here; correct the applicant\'s name or date of birth if they were entered wrongly.') }}</div>
+                @elseif($formerClaim['status'] === 'not_found')
+                  <div><i class="fas fa-search"></i> {{ __('No student has ever had the matricule :matricule.', ['matricule' => $formerClaim['matricule']]) }}</div>
+                  @if(!$returningMatch)
+                    <div class="small">{{ __('Search Students by their name before admitting, so they are not recorded twice.') }}</div>
+                  @endif
+                @elseif(!$returningMatch)
+                  <div class="small">{{ __('No matricule was given, and no record matches their e-mail, phone, or name and date of birth. Search Students by their name before admitting, so they are not recorded twice.') }}</div>
+                @endif
+              </div>
+            @endif
             @if($returningMatch)
               <div class="alert alert-warning returning-student-notice">
                 <div class="fw-bold mb-1"><i class="fas fa-user-graduate"></i> {{ __('Returning student') }}</div>

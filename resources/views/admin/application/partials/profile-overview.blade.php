@@ -57,6 +57,18 @@
                 </span>
             </li>
             @endif
+            @if($row->studied_here_before)
+            <li class="list-group-item">
+                <span class="f-w-500"><i class="fas fa-user-graduate m-r-10"></i>{{ __('Studied here before') }} : </span>
+                <span class="float-end text-end">
+                    {{ $row->former_programme }}, {{ __('last year :year', ['year' => $row->former_last_year]) }}<br>
+                    <small class="text-muted">
+                        {{ __('Matricule given: :matricule', ['matricule' => $row->former_matricule ?: __('none')]) }}
+                        @if($row->former_name) &middot; {{ __('name then: :name', ['name' => $row->former_name]) }} @endif
+                    </small>
+                </span>
+            </li>
+            @endif
             <li class="list-group-item">
                 <span class="f-w-500"><i class="far fa-question-circle m-r-10"></i>{{ __('field_status') }} : </span>
                 <span class="float-end">

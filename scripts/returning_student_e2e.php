@@ -348,14 +348,25 @@ step($S, 'She creates an applicant account with the same email as her student lo
 $start = (string) $send('GET', '/application/create')->getContent();
 step($S, "The start page offers \"Bachelor's degree\" and the top-up", str_contains($start, "BACHELOR&#039;S DEGREE") || str_contains($start, "BACHELOR'S DEGREE"));
 step($S, "On that page the Bachelor's offers no 2nd or 3rd choice (its own form setting)", (bool) preg_match('#"' . $degreeType->id . '":\{[^}]*"second_choice":false[^}]*"third_choice":false#', $start));
+step($S, 'The start page asks "Have you studied at ... before?", with her old programme on offer', str_contains($start, 'name="studied_here_before"') && str_contains($start, 'name="former_matricule"') && str_contains($start, e($HND->title)));
+$countBefore = Application::where('applicant_id', optional($applicant)->id)->count();
+$clearFlash();
+$send('POST', '/application', ['degree_type_id' => $degreeType->id, 'session_id' => $intake->id, 'program' => $bach->id, 'studied_here_before' => 1]);
+step($S, 'Answering "Yes" without the programme and year is refused, with the reason', Application::where('applicant_id', optional($applicant)->id)->count() === $countBefore && str_contains($flash(), 'Enter the programme you studied here'), $flash());
+$clearFlash();
 // A second choice sent anyway is not kept for a degree that does not ask for one.
-$res = $send('POST', '/application', ['degree_type_id' => $degreeType->id, 'session_id' => $intake->id, 'program' => $bach->id, 'second_program_choice_id' => $HND->id]);
+$res = $send('POST', '/application', ['degree_type_id' => $degreeType->id, 'session_id' => $intake->id, 'program' => $bach->id, 'second_program_choice_id' => $HND->id,
+    'studied_here_before' => 1, 'former_programme' => $HND->title, 'former_last_year' => 2026, 'former_matricule' => ' ' . strtolower($hndMatricule) . ' ']);
 $application = Application::where('applicant_id', optional($applicant)->id)->latest('id')->first();
 step($S, 'Application started for B.Sc. Nursing (Top-up), 2026/2027 (a stray 2nd choice dropped)', $application && (int) $application->program_id === $bach->id && $application->second_program_choice_id === null, $application ? "application {$application->id}, no. {$application->registration_no}" : $flash());
 if (!$application) {
     goto finish;
 }
+step($S, 'Her answer is saved: studied here before, ' . $HND->title . ', 2026, matricule ' . $hndMatricule . ' (cleaned up from lower case)',
+    $application->studied_here_before && $application->former_matricule === $hndMatricule && $application->former_last_year === '2026');
 $formHtml = (string) $send('GET', "/application/{$application->id}/edit")->getContent();
+step($S, 'Her form shows her answer back, and nothing about whether it matched', str_contains($formHtml, 'Studied here before') && str_contains($formHtml, $hndMatricule)
+    && !str_contains($formHtml, 'is the matricule of') && !str_contains($formHtml, 'Returning student'));
 step($S, "The form is the Bachelor's own: asks for the HND certificate and transcript, no second programme choice",
     str_contains($formHtml, 'HND transcript') && str_contains($formHtml, 'HND or equivalent') && !str_contains($formHtml, 'name="second_program_choice_id"'),
     json_encode(['hnd_transcript' => str_contains($formHtml, 'HND transcript'), 'hnd_qualification' => str_contains($formHtml, 'HND or equivalent'), 'second_choice_shown' => str_contains($formHtml, 'name="second_program_choice_id"')]));
@@ -435,6 +446,9 @@ if ($MODE === 'baseline') {
     goto finish;
 }
 
+step($S, 'The application page shows her answer, checked: "' . $hndMatricule . ' is the matricule of Grace Fon; their surname and date of birth agree."',
+    str_contains($editHtml, 'The applicant says they studied here before') && str_contains(html_entity_decode($editHtml), $hndMatricule . ' is the matricule of Grace Fon; their surname and date of birth agree'));
+step($S, 'The applications list marks it "Studied here before"', str_contains((string) $send('GET', '/admin/admission/application?registration_no=' . $application->registration_no)->getContent(), 'Studied here before'));
 step($S, 'The application page flags her as a returning student, naming her HND record', str_contains($editHtml, 'Returning student') && str_contains($editHtml, $hndMatricule) && str_contains($editHtml, e($HND->title)));
 step($S, '"Create student record" offers to add the programme to her existing record (chosen by default)', (bool) preg_match('#name="admit_as"\s+value="returning"[^>]*checked#', $editHtml)
     && str_contains($editHtml, 'name="returning_student_id" value="' . $grace->id . '"'));
@@ -469,6 +483,25 @@ $returning = app(App\Services\Admission\ReturningStudent::class);
 step($S, 'Refused: admitting her again to the HND she already finished', $returning->blockers($grace->fresh(), $HND->id) !== [], implode(' ', $returning->blockers($grace->fresh(), $HND->id)));
 $activeStudent = Student::where('status', 1)->whereHas('studentEnrolls', fn ($q) => $q->where('status', 1)->where('program_id', '!=', $bach->id))->where('id', '!=', $grace->id)->first();
 step($S, 'Refused: a student still studying another programme (that is a programme change)', $activeStudent && $returning->blockers($activeStudent, $bach->id) !== [], $activeStudent ? implode(' ', $returning->blockers($activeStudent, $bach->id)) : 'no active student found');
+
+// What the applicant says about studying here before, in the cases that matter.
+// Unsaved applications: nothing is written.
+$probe = fn (array $attrs) => (new Application())->forceFill($attrs + ['first_name' => $GRACE['first'], 'last_name' => $GRACE['last'], 'dob' => $GRACE['dob'],
+    'email' => 'someone.new@example.test', 'phone' => '699000111', 'studied_here_before' => true, 'former_programme' => $HND->title, 'former_last_year' => '2026']);
+$a = $probe(['former_matricule' => $hndMatricule]);
+$m = $returning->match($a);
+step($S, 'New e-mail and phone, old HND matricule: found her by the matricule, confirmed by surname and date of birth', $m && (int) $m['student']->id === $grace->id && $m['reason'] === 'matricule',
+    $m ? $m['reason'] : 'no match');
+$b = $probe(['former_matricule' => $hndMatricule, 'last_name' => 'Nkeng', 'first_name' => 'Divine', 'dob' => '1999-01-01']);
+$claimB = $returning->claim($b);
+step($S, 'Someone else giving her matricule: flagged as a mismatch, and her record is not offered', $claimB['status'] === 'mismatch' && !$returning->belongsTo($b, $grace->fresh()));
+$c = $probe(['former_matricule' => 'PAX20ZZZ999']);
+step($S, 'A matricule nobody ever had: reported as not found', $returning->claim($c)['status'] === 'not_found');
+$d = $probe(['former_matricule' => null]);
+$md = $returning->match($d);
+step($S, 'No matricule, new e-mail and phone: still found by name and date of birth', $returning->claim($d)['status'] === 'none_given'
+    && $returning->matches($d)->contains(fn ($x) => (int) $x['student']->id === $grace->id && $x['reason'] === 'name_dob'),
+    $md ? $md['reason'] : 'no match');
 
 /* ============ 4. Registrar registers her Year 3 courses ============ */
 $S = '4 Courses';

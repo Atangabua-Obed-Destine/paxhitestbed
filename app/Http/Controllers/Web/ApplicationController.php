@@ -323,6 +323,9 @@ class ApplicationController extends Controller
             'setting' => $setting,
             'applicationSetting' => $applicationSetting,
             'entrySemesters' => Application::transferEntrySemesters(),
+            // Every programme ever run, for "the programme you studied": a
+            // graduate may have taken one the school no longer offers.
+            'formerProgrammes' => Program::orderBy('title')->pluck('title')->unique()->values(),
         ]);
     }
 
@@ -348,9 +351,20 @@ class ApplicationController extends Controller
             'is_transfer' => ['nullable', 'boolean'],
             'entry_semester_id' => ['nullable', 'required_if:is_transfer,1', 'integer'],
             'previous_school' => ['nullable', 'required_if:is_transfer,1', 'string', 'max:191'],
+            // Studied here before: what they studied and when, the matricule if
+            // they still have it, and the name they used then. A claim the
+            // school checks (App\Services\Admission\ReturningStudent::claim).
+            'studied_here_before' => ['nullable', 'boolean'],
+            'former_programme' => ['nullable', 'required_if:studied_here_before,1', 'string', 'max:191'],
+            'former_last_year' => ['nullable', 'required_if:studied_here_before,1', 'integer', 'between:1990,' . ((int) date('Y') + 1)],
+            'former_matricule' => ['nullable', 'string', 'max:40', 'regex:/^[A-Za-z0-9\s#\-\/]+$/'],
+            'former_name' => ['nullable', 'string', 'max:191'],
         ], [
             'entry_semester_id.required_if' => __('Choose the semester you want to enter.'),
             'previous_school.required_if' => __('Enter the school you are transferring from.'),
+            'former_programme.required_if' => __('Enter the programme you studied here.'),
+            'former_last_year.required_if' => __('Choose the last year you studied here.'),
+            'former_matricule.regex' => __('A matricule has only letters and numbers.'),
         ]);
 
         // A degree type whose form does not ask for further choices does not
@@ -398,6 +412,17 @@ class ApplicationController extends Controller
             $application->is_transfer = $isTransfer;
             $application->entry_semester_id = $isTransfer ? (int) $validated['entry_semester_id'] : null;
             $application->previous_school = $isTransfer ? trim($validated['previous_school']) : null;
+
+            $studiedHere = $request->boolean('studied_here_before');
+            $application->studied_here_before = $studiedHere;
+            $application->former_programme = $studiedHere ? trim($validated['former_programme']) : null;
+            $application->former_last_year = $studiedHere ? (string) $validated['former_last_year'] : null;
+            $application->former_matricule = $studiedHere
+                ? \App\Services\Admission\ReturningStudent::normaliseMatricule($validated['former_matricule'] ?? null)
+                : null;
+            $application->former_name = $studiedHere && trim((string) ($validated['former_name'] ?? '')) !== ''
+                ? trim($validated['former_name'])
+                : null;
 
             // Prefill identity from the account.
             $application->first_name = $applicant->first_name;

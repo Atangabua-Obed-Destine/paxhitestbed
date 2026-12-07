@@ -42,6 +42,14 @@ class ReturningStudent
     {
         $found = collect();
 
+        // Strongest: the old matricule the applicant gave, confirmed by their
+        // surname or date of birth. On its own a number proves nothing - it is
+        // printed on receipts and ID cards other people may hold.
+        $claim = $this->claim($application);
+        if ($claim && $claim['status'] === 'confirmed') {
+            $found->put($claim['student']->id, ['student' => $claim['student'], 'reason' => 'matricule']);
+        }
+
         $emails = collect([$application->email, optional($application->applicant)->email])
             ->filter()
             ->map(fn ($email) => mb_strtolower(trim($email)))
@@ -67,7 +75,104 @@ class ReturningStudent
                 });
         }
 
+        // Same first name, surname and date of birth: for somebody who changed
+        // e-mail and phone and no longer has their matricule.
+        if ($application->dob && trim((string) $application->first_name) !== '' && trim((string) $application->last_name) !== '') {
+            Student::whereDate('dob', $application->dob)
+                ->whereRaw('LOWER(TRIM(first_name)) = ?', [mb_strtolower(trim($application->first_name))])
+                ->whereRaw('LOWER(TRIM(last_name)) = ?', [mb_strtolower(trim($application->last_name))])
+                ->get()
+                ->each(function (Student $student) use ($found) {
+                    if (!$found->has($student->id)) {
+                        $found->put($student->id, ['student' => $student, 'reason' => 'name_dob']);
+                    }
+                });
+        }
+
         return $found->values();
+    }
+
+    /**
+     * What the applicant said about studying here before, checked against the
+     * records. Null when they said they had not.
+     *
+     * status:
+     *   - confirmed   the matricule is a student's, and that student's surname
+     *                 (or the earlier name the applicant gave) or date of birth
+     *                 agrees with the applicant
+     *   - mismatch    the matricule is a student's, but neither agrees: staff
+     *                 check the applicant's identity before anything else
+     *   - not_found   no student has ever had that matricule
+     *   - none_given  they studied here but did not give a matricule
+     *
+     * For staff only. The applicant is never told whether, or with whom, a
+     * matricule matched: that would let anybody look up who a number belongs to.
+     *
+     * @return array{status: string, matricule: ?string, student: ?Student, agrees: array<int, string>}|null
+     */
+    public function claim(Application $application): ?array
+    {
+        if (!$application->studied_here_before) {
+            return null;
+        }
+
+        $matricule = self::normaliseMatricule($application->former_matricule);
+        if ($matricule === null) {
+            return ['status' => 'none_given', 'matricule' => null, 'student' => null, 'agrees' => []];
+        }
+
+        $student = $this->studentByMatricule($matricule);
+        if (!$student) {
+            return ['status' => 'not_found', 'matricule' => $matricule, 'student' => null, 'agrees' => []];
+        }
+
+        $agrees = [];
+        $surnames = collect([$application->last_name, $application->former_name])
+            ->filter()
+            ->flatMap(fn ($name) => preg_split('/\s+/', mb_strtolower(trim($name))))
+            ->filter()
+            ->all();
+        if (in_array(mb_strtolower(trim((string) $student->last_name)), $surnames, true)) {
+            $agrees[] = 'surname';
+        }
+        if ($application->dob && $student->dob
+            && \Illuminate\Support\Carbon::parse($application->dob)->isSameDay(\Illuminate\Support\Carbon::parse($student->dob))) {
+            $agrees[] = 'date_of_birth';
+        }
+
+        return [
+            'status' => $agrees ? 'confirmed' : 'mismatch',
+            'matricule' => $matricule,
+            'student' => $student,
+            'agrees' => $agrees,
+        ];
+    }
+
+    /**
+     * The student a matricule belongs to: their current one, one of their
+     * enrolments' (an earlier programme), or one retired by a programme change.
+     */
+    public function studentByMatricule(string $matricule): ?Student
+    {
+        $student = Student::where('student_id', $matricule)->first();
+        if ($student) {
+            return $student;
+        }
+
+        $enrolment = StudentEnroll::where('matricule', $matricule)
+            ->orWhere('previous_matricule', $matricule)
+            ->orderByDesc('id')
+            ->first();
+
+        return $enrolment ? Student::find($enrolment->student_id) : null;
+    }
+
+    /** "pax25mbh071 ", "#PAX25MBH071" and "PAX 25 MBH 071" are the same number. */
+    public static function normaliseMatricule(?string $value): ?string
+    {
+        $value = strtoupper(preg_replace('/[^A-Za-z0-9]+/', '', (string) $value));
+
+        return $value === '' ? null : $value;
     }
 
     /** The strongest match, or null. */
@@ -85,9 +190,12 @@ class ReturningStudent
     /** Plain words for how the match was made. */
     public static function reasonLabel(string $reason): string
     {
-        return $reason === 'email'
-            ? __('same e-mail address')
-            : __('same phone number and date of birth');
+        return [
+            'matricule' => __('the old matricule the applicant gave, with a matching name or date of birth'),
+            'email' => __('same e-mail address'),
+            'phone_dob' => __('same phone number and date of birth'),
+            'name_dob' => __('same name and date of birth'),
+        ][$reason] ?? $reason;
     }
 
     /**
