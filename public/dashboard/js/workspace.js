@@ -365,12 +365,24 @@
         formWatch.observe(document.body, { childList: true, subtree: true });
     }
     // Once this page's content has been replaced, let it go.
+    var lifted = [];
     var freeNative = function () {
         if (native.freed) return;
         native.freed = true;
         if (formWatch) formWatch.disconnect();
         var c = main && main.querySelector('.pcoded-content');
         if (c) c.replaceChildren();
+        // Its pop-ups were lifted out to <body> (see below) and would stay on
+        // screen over the page their own form has just led to.
+        lifted.forEach(function (m) {
+            if (m.classList.contains('show')) {
+                document.querySelectorAll('body > .modal-backdrop').forEach(function (b) { b.remove(); });
+                document.body.classList.remove('modal-open');
+                document.body.style.removeProperty('overflow'); document.body.style.removeProperty('padding-right');
+            }
+            m.remove();
+        });
+        lifted = [];
         // From now on the address follows the tab on screen.
         try { history.replaceState(history.state, '', active.url); } catch (e) { /* ignore */ }
     };
@@ -713,7 +725,7 @@
     document.addEventListener('show.bs.modal', function (e) {
         var modal = e.target;
         if (!isDesk() || !modal.classList || !modal.classList.contains('modal') || !contentPanel(modal)) return;
-        if (!modal.closest('form')) { document.body.appendChild(modal); return; }
+        if (!modal.closest('form')) { document.body.appendChild(modal); lifted.push(modal); return; }
         // Bootstrap adds the backdrop straight after this event.
         setTimeout(function () {
             var backdrops = document.body.querySelectorAll(':scope > .modal-backdrop');

@@ -45,7 +45,8 @@ class Subject extends Model
 
     public function classes()
     {
-        return $this->hasMany(ClassRoutine::class, 'subject_id', 'id');
+        // who teaches it, with or without a class hour
+        return $this->hasMany(ClassRoutine::class, 'subject_id', 'id')->withAssigned();
     }
 
     public function attendances()

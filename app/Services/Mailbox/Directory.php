@@ -86,7 +86,7 @@ class Directory
                 $all[(int) $m] = (int) $c;
             }
         }
-        $rows = ClassRoutine::where('session_id', $enrol->session_id)->where('status', '1')
+        $rows = ClassRoutine::withAssigned()->where('session_id', $enrol->session_id)->where('status', '1')
             ->whereIn('subject_id', array_keys($all))->whereNotNull('teacher_id')
             ->get(['teacher_id', 'subject_id']);
         $codes = Subject::whereIn('id', array_values($all))->pluck('code', 'id');
@@ -120,7 +120,7 @@ class Directory
         if (!$session) {
             return collect();
         }
-        $ids = ClassRoutine::where('session_id', $session->id)->where('status', '1')->where('teacher_id', $userId)
+        $ids = ClassRoutine::withAssigned()->where('session_id', $session->id)->where('status', '1')->where('teacher_id', $userId)
             ->distinct()->pluck('subject_id')->all();
 
         return Subject::whereIn('id', $ids)->orderBy('code')->get(['id', 'code', 'title']);

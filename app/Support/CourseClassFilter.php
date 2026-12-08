@@ -197,7 +197,7 @@ class CourseClassFilter
             return $this->routineCache[$key];
         }
 
-        $query = ClassRoutine::with(['subject', 'program', 'semester', 'section'])
+        $query = ClassRoutine::withAssigned()->with(['subject', 'program', 'semester', 'section'])
             ->where('status', '1');
 
         if ($this->sessionId !== null) {

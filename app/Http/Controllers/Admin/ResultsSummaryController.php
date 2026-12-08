@@ -590,7 +590,7 @@ class ResultsSummaryController extends Controller
             $candidatesRegistered = $enrolledQuery->count();
 
             // Get lecturer(s) for this course
-            $classRoutines = \App\Models\ClassRoutine::where('subject_id', $subject->id)
+            $classRoutines = \App\Models\ClassRoutine::withAssigned()->where('subject_id', $subject->id)
                 ->where('session_id', $session)
                 ->with('teacher')
                 ->get();
@@ -744,7 +744,7 @@ class ResultsSummaryController extends Controller
      */
     private function getCourseLecturers($faculty, $department, $program, $session, $semester)
     {
-        $query = \App\Models\ClassRoutine::where('session_id', $session)
+        $query = \App\Models\ClassRoutine::withAssigned()->where('session_id', $session)
             ->whereHas('subject', function ($q) use ($faculty, $department, $program) {
                 if ($program != '0') {
                     $q->whereHas('programs', function ($pq) use ($program) {
@@ -1005,7 +1005,7 @@ class ResultsSummaryController extends Controller
         $examTotal = $finalExamContribution;
 
         // Get lecturer(s) for this course
-        $classRoutines = \App\Models\ClassRoutine::where('subject_id', $subjectId)
+        $classRoutines = \App\Models\ClassRoutine::withAssigned()->where('subject_id', $subjectId)
             ->where('session_id', $session)
             ->with('teacher')
             ->get();

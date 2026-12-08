@@ -76,7 +76,7 @@ $as = function (User $who) {
 $page = fn ($res) => html_entity_decode((string) $res->getContent(), ENT_QUOTES);
 
 $before = [];
-foreach (['exams', 'exam_mark_drafts', 'marks_deadlines', 'marks_deadline_extensions', 'marks_reminders', 'subject_markings', 'student_attendances', 'mailbox_threads'] as $t) {
+foreach (['exams', 'exam_mark_drafts', 'marks_deadlines', 'marks_deadline_extensions', 'marks_reminders', 'subject_markings', 'student_attendances', 'mailbox_threads', 'class_routines'] as $t) {
     $before[$t] = DB::table($t)->count();
 }
 $sumBefore = DB::table('exams')->sum('achieve_marks');
@@ -329,6 +329,92 @@ try {
     step('G', 'once a lecturer is added the course is theirs', $course($two)['teacher_id'] === (int) $lecturer->id && !str_contains($page($send('GET', '/admin/exam/marks-deadline')), 'id="no-lecturer"'));
     $as($lecturer);
     step('G', 'and they can open its sheet', $send('GET', $path($course($two))['url'])->getStatusCode() === 200);
+    $as($office);
+
+    // ---- H. a lecturer without a class hour ------------------------------
+    $R = App\Models\ClassRoutine::class;
+    // a course several programmes take, under different codes where there is such a group
+    $many = $progress->courses($sessionId, 1, $ca)->filter(fn ($c) => $c['teacher_id'] !== (int) $lecturer->id && $c['configured'])
+        ->sortByDesc(fn ($c) => count($c['subject_ids']) * 1000 + $c['total'])->first();
+    $R::where('session_id', $sessionId)->whereIn('subject_id', $many['subject_ids'])->delete();
+    $row = $course($many);
+    $seats = collect($row['classes'])->flatMap(fn ($c) => $c['seats']);
+    step('H', 'a course of several classes, none with a lecturer', $row['teacher_id'] === 0 && $seats->count() > 1, $row['codes'] . ', ' . $seats->count() . ' classes');
+    $as($lecturer);
+    step('H', 'its sheet is closed to the lecturer', $send('GET', '/admin/exam/exam-marking?' . http_build_query(['faculty' => 1, 'program' => $seats[0]['program_id'], 'session' => $sessionId, 'semester' => 0, 'section' => 0, 'subject' => $seats[0]['subject_ids'][0], 'type' => $ca->id]))->getStatusCode() === 404);
+    step('H', 'and a lecturer cannot assign anybody', $send('POST', '/admin/exam/marks-deadline/lecturer', [])->getStatusCode() === 403);
+
+    $as($office);
+    $assign = fn (array $c, array $who, array $more = []) => $send('POST', '/admin/exam/marks-deadline/lecturer', $more + ['session_id' => $sessionId, 'semester_type' => 1, 'exam_type_id' => $ca->id, 'subject_id' => $c['subject_id'], 'lecturers' => $who]);
+    $free = fn () => $R::withAssigned()->whereNull('day');
+    $timetable = $R::count();
+    $assign($row, [$seats[0]['key'] => $lecturer->id]);
+    step('H', 'a class left without a lecturer is refused', $free()->count() === 0);
+    $student = User::whereDoesntHave('roles', fn ($q) => $q->where('slug', 'teacher'))->where('status', 1)->first();
+    $assign($row, $seats->mapWithKeys(fn ($x) => [$x['key'] => $student->id])->all());
+    step('H', 'so is somebody who is not a lecturer', $free()->count() === 0, $student->getRoleNames()->implode(', '));
+    $assign($row, $seats->mapWithKeys(fn ($x) => [$x['key'] => $lecturer->id])->all());
+    $own = $free()->get()->every(fn ($r) => DB::table('student_enroll_subject as a')->join('student_enrolls as e', 'e.id', '=', 'a.student_enroll_id')->where('e.session_id', $sessionId)
+        ->where('e.program_id', $r->program_id)->where('e.semester_id', $r->semester_id)->where('a.subject_id', $r->subject_id)->exists());
+    $now = $course($many);
+    step('H', 'the office assigns one lecturer to them all, each programme under its own code', $now['teacher_id'] === (int) $lecturer->id && $now['assigned'] && $now['total'] === $row['total'] && $own, $free()->count() . ' entries');
+
+    $html = $page($send('GET', '/admin/exam/marks-deadline'));
+    step('H', 'it leaves the list and can be changed', !str_contains($html, 'id="no-lecturer"') && str_contains($html, 'No class hour') && str_contains($html, 'Change lecturer'));
+    step('H', 'the timetable does not show it', $R::count() === $timetable && $lecturer->classes()->whereNull('day')->count() === 0
+        && App\Models\Program::find($seats[0]['program_id'])->classes()->whereNull('day')->count() === 0);
+
+    $as($lecturer);
+    $sheet = $send('GET', $path($now)['url']);
+    $html = $page($sheet);
+    step('H', 'the lecturer opens the sheet', $sheet->getStatusCode() === 200 && str_contains($html, 'id="btnSaveDraft"'));
+    $exam = Exam::whereIn('subject_id', $now['subject_ids'])->where('exam_type_id', $ca->id)->whereHas('studentEnroll', fn ($q) => $q->where('session_id', $sessionId)->whereIn('status', [1, 2])->whereHas('semester', fn ($m) => $m->where('semester_type', 1)->where('is_resit', 0)))->first();
+    Exam::where('id', $exam->id)->update(['achieve_marks' => null, 'marks_locked' => 0]);
+    $send('POST', '/admin/exam/exam-marking', ['subject' => $exam->subject_id, 'type' => $ca->id, 'session' => $sessionId, 'marks' => [$exam->id => '13']]);
+    step('H', 'and submits a mark', (float) Exam::find($exam->id)->achieve_marks === 13.0);
+    $mineNow = App\Services\Academic\AssignedCourses::forUser($lecturer->id)->flatMap(fn ($p) => $p['subjects'])->pluck('subject_id');
+    step('H', 'it is among their courses on the marks page', $mineNow->contains($now['subject_id']));
+    step('H', 'and their class groups in the mailbox', (new App\Services\Mailbox\Directory())->coursesTaughtBy($lecturer->id)->pluck('id')->contains($now['subject_id']));
+    $seat = ['faculty' => DB::table('programs')->where('id', $seats[0]['program_id'])->value('faculty_id'), 'program' => $seats[0]['program_id'], 'session' => $sessionId,
+        'semester' => $row['classes'][0]['semester_id'], 'section' => $row['classes'][0]['section_id'], 'subject' => $seats[0]['subject_ids'][0]];
+    $codes = collect(['/admin/dashboard', '/admin/routine/class-routine-teacher', '/admin/exam/exam-marking',
+        '/admin/student-attendance?' . http_build_query($seat + ['date' => '2026-01-12']), '/admin/course-class-list?' . http_build_query(['session' => $sessionId, 'subject' => $seat['subject']]),
+        '/admin/exam/exam-attendance?' . http_build_query($seat + ['type' => $final->id, 'date' => '2026-01-12'])])->mapWithKeys(fn ($u) => [strtok($u, '?') => $send('GET', $u)->getStatusCode()]);
+    step('H', 'so are its attendance, class list and exam attendance; the other pages still open', $codes->every(fn ($c) => $c === 200), $codes->map(fn ($c, $u) => basename($u) . ' ' . $c)->implode(', '));
+
+    $as($office);
+    $two_ = $progress->courses($sessionId, 1, $ca)->where('teacher_id', '>', 0)->pluck('teacher_id')->unique()->map(fn ($id) => User::find($id))
+        ->first(fn ($u) => $u && $u->id !== $lecturer->id && $u->status == 1 && $u->roles->contains('slug', 'teacher'));
+    $assign($now, $seats->values()->mapWithKeys(fn ($x, $i) => [$x['key'] => $i === 0 ? $two_->id : $lecturer->id])->all());
+    $shared = $progress->courses($sessionId, 1, $ca)->where('key', $many['key']);
+    step('H', 'changed to two lecturers, each owes their own classes', $shared->count() === 2 && $shared->sum('total') === $row['total'], $shared->pluck('total')->implode(' + '));
+    $first = $now['classes'][0];
+    $send('POST', '/admin/routine/class-routine-joint', ['subject' => $now['subject_id'], 'session' => $sessionId, 'semester' => $first['semester_id'], 'section' => $first['section_id'],
+        'programs' => $first['programs'], 'teacher' => $two_->id, 'room' => $slot->room_id, 'day' => 2, 'start_time' => '06:00', 'end_time' => '07:00']);
+    step('H', 'put on the timetable, the timetable takes over', $free()->count() === 0 && $course($many)['teacher_id'] === (int) $two_->id && !$course($many)['assigned']);
+    $assign($now, $seats->mapWithKeys(fn ($x) => [$x['key'] => $lecturer->id])->all());
+    step('H', 'and the office is sent there to change it', $free()->count() === 0);
+    $R::where('session_id', $sessionId)->whereIn('subject_id', $many['subject_ids'])->delete();
+    $assign($now, $seats->mapWithKeys(fn ($x) => [$x['key'] => $lecturer->id])->all());
+    $had = $free()->count();
+    $assign($now, [], ['remove' => 1]);
+    step('H', 'a lecturer can be taken away again, marks stay', $had > 0 && $free()->count() === 0 && $course($many)['teacher_id'] === 0 && (float) Exam::find($exam->id)->achieve_marks === 13.0);
+
+    // an internship as the school has it: one course, a code for each programme
+    $pair = $progress->courses($sessionId, 1, $ca)->where('teacher_id', '>', 0)->where('configured', true)->filter(fn ($c) => count($c['subject_ids']) === 1)
+        ->unique('key')->values();
+    $programsOf = fn ($c) => DB::table('program_subject')->where('subject_id', $c['subject_id'])->pluck('program_id');
+    [$a1, $a2] = $pair->crossJoin($pair)->first(fn ($x) => $x[0]['key'] < $x[1]['key'] && $programsOf($x[0])->intersect($programsOf($x[1]))->isEmpty());
+    $group = App\Models\CourseGroup::create(['title' => 'Internship test']);
+    App\Services\Academic\CourseGroups::setMembers($group, [$a1['subject_id'], $a2['subject_id']]);
+    $R::where('session_id', $sessionId)->whereIn('subject_id', [$a1['subject_id'], $a2['subject_id']])->delete();
+    $joint = $course(['key' => 'g' . $group->id]);
+    $assign($joint, collect($joint['classes'])->flatMap(fn ($c) => $c['seats'])->mapWithKeys(fn ($x) => [$x['key'] => $lecturer->id])->all());
+    $done = $course(['key' => 'g' . $group->id]);
+    $as($lecturer);
+    $html = $page($send('GET', $path($done)['url']));
+    step('H', 'a course with a code for each programme is assigned once, under both codes, on one sheet', $free()->distinct()->pluck('subject_id')->sort()->values()->all() === collect([$a1['subject_id'], $a2['subject_id']])->sort()->values()->all()
+        && $done['teacher_id'] === (int) $lecturer->id && $done['total'] === $joint['total'] && substr_count($html, 'name="marks[') >= $done['total'], $done['codes'] . ', ' . $done['total'] . ' students');
     $as($office);
 
     $send('POST', '/admin/exam/marks-deadline', $set(['remove' => 1]));

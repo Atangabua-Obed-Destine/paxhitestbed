@@ -26,6 +26,8 @@
     .mdl-part{background:#fdf8ec;color:#7a5406;border-color:#e8d9a8}
     .mdl-draft{background:#eef4fc;color:#1d4f91;border-color:#c6d8f0}
     .mdl-none{background:#fdf0ee;color:#8f2b22;border-color:#f0cdc9}
+    .mdl-who td.b{width:330px}
+    .mdl-gap{display:inline-block;width:152px}
     .mdl-alert{border-color:#e0b95a;scroll-margin-top:80px}
     .mdl-alert .mdl-head{background:#fdf8ec;border-radius:8px 8px 0 0}
     .mdl-alert tr.more td{border-top:0;padding-top:0}
@@ -38,6 +40,8 @@
         .mdl-who td,.mdl-who td.c,.mdl-who td.n{border:0;padding:0;width:auto;text-align:left}
         .mdl-who td.t{flex:1 0 60%}
         .mdl-who td.o{margin-left:auto}
+        .mdl-gap{display:none}
+        .mdl-who td.b{width:100%;display:flex;flex-direction:row-reverse;justify-content:flex-end;gap:.4rem}
     }
 </style>
 @endsection
@@ -118,8 +122,7 @@
                 <div class="mdl-who mdl-alert" id="no-lecturer">
                     <div class="mdl-head">
                         <b><i class="fas fa-exclamation-triangle"></i> {{ trans_choice('{1} 1 course has no lecturer|[2,*] :count courses have no lecturer', $noLecturer->count(), ['count' => $noLecturer->count()]) }}</b>
-                        <span class="mdl-sub">{{ __('Students are registered, but no lecturer is on the timetable for them. Until there is one, nobody can enter these marks on a marks sheet or be reminded.') }}
-                            @unless($canTimetable){{ __('Ask someone who manages the timetable to add a lecturer.') }}@endunless</span>
+                        <span class="mdl-sub">{{ __('Students are registered, but nobody can enter these marks or be reminded until a lecturer is named. Assign one if the course has no class hour, such as an internship. Otherwise add it to the timetable.') }}</span>
                     </div>
                     <table>
                         @foreach($noLecturer as $c)
@@ -130,11 +133,16 @@
                                 <div class="mdl-sub">{{ $semesters[$class['semester_id']] ?? '' }}: {{ collect($class['programs'])->map(fn ($id) => $programs[$id] ?? null)->filter()->implode(', ') }}</div>
                             </td>
                             <td class="n">{{ trans_choice('{1} 1 student|[2,*] :count students', $class['students'], ['count' => $class['students']]) }}</td>
-                            @if($canTimetable)
-                            <td class="n w">
-                                <a class="btn btn-outline-primary btn-sm" href="{{ route('admin.class-routine.joint', ['subject' => $c['subject_id'], 'session' => $session->id, 'semester' => $class['semester_id'], 'section' => $class['section_id'], 'programs' => $class['programs']]) }}"><i class="fas fa-user-plus"></i> {{ __('Add a lecturer') }}</a>
+                            <td class="n b">
+                                @if($canTimetable)
+                                <a class="btn btn-link btn-sm" href="{{ route('admin.class-routine.joint', ['subject' => $c['subject_id'], 'session' => $session->id, 'semester' => $class['semester_id'], 'section' => $class['section_id'], 'programs' => $class['programs']]) }}">{{ __('Add to timetable') }}</a>
+                                @endif
+                                @if($loop->first)
+                                <button type="button" class="btn btn-outline-primary btn-sm" data-assign="{{ $c['key'] }}"><i class="fas fa-user-plus"></i> {{ __('Assign a lecturer') }}</button>
+                                @else
+                                <span class="mdl-gap"></span>
+                                @endif
                             </td>
-                            @endif
                         </tr>
                         @endforeach
                         @endforeach
@@ -162,6 +170,9 @@
                         <tr>
                             <td class="c">{{ $c['codes'] }}</td>
                             <td class="t">{{ $c['title'] }}
+                                @if($c['assigned'])
+                                <div class="mdl-sub">{{ __('No class hour') }} &middot; <button type="button" class="btn btn-link btn-sm p-0 align-baseline" data-assign="{{ $c['key'] }}">{{ __('Change lecturer') }}</button></div>
+                                @endif
                                 @unless($c['configured'])
                                 <div class="text-danger small"><i class="fas fa-exclamation-triangle"></i> {{ __('Mark distribution not set: the lecturer cannot submit until it is.') }}</div>
                                 @endunless
@@ -192,6 +203,53 @@
         </div>
     </div>
 </div>
+
+@if($cards->isNotEmpty())
+@php
+    $toAssign = $chosen['courses']->filter(fn ($c) => $c['classes'])->unique('key')->map(fn ($c) => [
+        'key' => $c['key'], 'id' => $c['subject_id'], 'name' => $c['codes'] . ' ' . $c['title'], 'assigned' => $c['assigned'],
+        'seats' => collect($c['classes'])->flatMap(fn ($class) => collect($class['seats'])->map(fn ($s) => [
+            'key' => $s['key'], 'now' => $s['teacher_id'], 'students' => $s['students'],
+            'title' => ($programs[$s['program_id']] ?? '') . ', ' . ($semesters[$class['semester_id']] ?? ''),
+        ]))->values(),
+    ])->values();
+@endphp
+@if($toAssign->isNotEmpty())
+<div class="modal fade" id="assignModal" tabindex="-1" aria-hidden="true" aria-labelledby="assignTitle">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <form class="modal-content" method="post" action="{{ route('admin.marks-deadline.assign') }}">
+            @csrf
+            <input type="hidden" name="session_id" value="{{ $session->id }}">
+            <input type="hidden" name="semester_type" value="{{ $chosen['semester_type'] }}">
+            <input type="hidden" name="exam_type_id" value="{{ $chosen['type']->id }}">
+            <input type="hidden" name="subject_id" id="assignCourse">
+            <div class="modal-header">
+                <h5 class="modal-title" id="assignTitle">{{ __('Assign a lecturer') }}</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ __('btn_close') }}"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-2"><strong id="assignName"></strong></p>
+                <p class="text-muted small">{{ __('For a course with no class hour. It does not appear on the timetable. The lecturer can enter its CA and Final Exam marks, take attendance and be reminded, for this semester only.') }}</p>
+                <div class="form-group">
+                    <label class="form-label" for="assignAll">{{ __('Lecturer') }}</label>
+                    <select class="form-control" id="assignAll"></select>
+                </div>
+                <div id="assignEach">
+                    <div class="small text-muted mb-2">{{ __('If classes have different lecturers, change them here.') }}</div>
+                    <div id="assignSeats"></div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="submit" class="btn btn-outline-danger me-auto" name="remove" value="1" id="assignRemove" formnovalidate
+                        onclick="return confirm('{{ __('Take the lecturers of this course away? Marks already entered stay.') }}');">{{ __('Remove') }}</button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">{{ __('btn_close') }}</button>
+                <button type="submit" class="btn btn-primary"><i class="fas fa-check"></i> {{ __('btn_save') }}</button>
+            </div>
+        </form>
+    </div>
+</div>
+@endif
+@endif
 
 @if($deadline)
 @php
@@ -273,6 +331,40 @@
             $(this).toggle(show === 'all' || (show === 'left') === left);
         });
     });
+
+    @if(isset($toAssign) && $toAssign->isNotEmpty())
+    var courses = @json($toAssign);
+    var staff = @json($staff->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->values());
+
+    function people(select, chosen) {
+        $('<option value="">').text(@json(__('select'))).appendTo(select.empty());
+        staff.forEach(function (u) { $('<option>').val(u.id).text(u.name).appendTo(select); });
+        // somebody who is no longer offered shows as not chosen
+        select.val(chosen && staff.some(function (u) { return u.id === chosen; }) ? chosen : '');
+    }
+
+    $('[data-assign]').on('click', function () {
+        var key = String($(this).data('assign'));
+        var c = courses.filter(function (x) { return x.key === key; })[0];
+        if (!c) { return; }
+        var now = c.seats.map(function (s) { return s.now; });
+        var same = now.every(function (n) { return n === now[0]; });
+        $('#assignCourse').val(c.id);
+        $('#assignName').text(c.name);
+        $('#assignTitle').text(c.assigned ? @json(__('Change lecturer')) : @json(__('Assign a lecturer')));
+        $('#assignRemove').toggle(c.assigned);
+        people($('#assignAll').prop('required', c.seats.length === 1), same ? now[0] : null);
+        var box = $('#assignSeats').empty();
+        c.seats.forEach(function (s, i) {
+            var row = $('<div class="form-group mb-2">').appendTo(box);
+            $('<label class="form-label small mb-1">').attr('for', 'seat' + i).text(s.title + ' (' + s.students + ')').appendTo(row);
+            people($('<select class="form-control form-control-sm" required>').attr({ id: 'seat' + i, name: 'lecturers[' + s.key + ']' }).appendTo(row), s.now);
+        });
+        $('#assignEach').toggle(c.seats.length > 1);
+        $('#assignModal').modal('show');
+    });
+    $('#assignAll').on('change', function () { $('#assignSeats select').val(this.value); });
+    @endif
 
     @if($deadline)
     var owing = @json($owing);

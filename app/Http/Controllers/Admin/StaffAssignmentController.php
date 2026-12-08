@@ -92,7 +92,7 @@ class StaffAssignmentController extends Controller
             $createdAssignments = [];
             
             // Check for class routine conflicts
-            $hasClassRoutine = ClassRoutine::whereHas('teacher', function($query) use ($userId) {
+            $hasClassRoutine = ClassRoutine::withAssigned()->whereHas('teacher', function($query) use ($userId) {
                 $query->where('id', $userId);
             })->exists();
             
@@ -172,7 +172,7 @@ class StaffAssignmentController extends Controller
         $data['faculties'] = Faculty::where('status', 1)->orderBy('title')->get();
         
         // Check for class routine
-        $data['hasClassRoutine'] = ClassRoutine::whereHas('teacher', function($query) use ($userId) {
+        $data['hasClassRoutine'] = ClassRoutine::withAssigned()->whereHas('teacher', function($query) use ($userId) {
             $query->where('id', $userId);
         })->exists();
         
@@ -199,7 +199,7 @@ class StaffAssignmentController extends Controller
             $createdBy = Auth::id();
             
             // Check for class routine conflicts
-            $hasClassRoutine = ClassRoutine::whereHas('teacher', function($query) use ($userId) {
+            $hasClassRoutine = ClassRoutine::withAssigned()->whereHas('teacher', function($query) use ($userId) {
                 $query->where('id', $userId);
             })->exists();
             
@@ -263,7 +263,7 @@ class StaffAssignmentController extends Controller
     {
         try {
             // Check for class routine
-            $hasClassRoutine = ClassRoutine::whereHas('teacher', function($query) use ($userId) {
+            $hasClassRoutine = ClassRoutine::withAssigned()->whereHas('teacher', function($query) use ($userId) {
                 $query->where('id', $userId);
             })->exists();
             

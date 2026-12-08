@@ -3,11 +3,13 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\ClassRoutine;
 use App\Models\CourseRegistrationDeadline;
 use App\Models\ExamType;
 use App\Models\MarksDeadline;
 use App\Models\MarksDeadlineExtension;
 use App\Models\Session;
+use App\Services\Academic\CourseGroups;
 use App\Services\Academic\MarksDeadlines;
 use App\Services\Academic\MarksProgress;
 use App\Services\Mailbox\Mailbox;
@@ -21,7 +23,8 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Marks deadlines, for the office: the date of each semester type and exam
- * type, who has submitted, extensions for one lecturer, and reminders.
+ * type, who has submitted, extensions for one lecturer, reminders, and the
+ * lecturers of courses without a class hour.
  */
 class MarksDeadlineController extends Controller
 {
@@ -86,8 +89,9 @@ class MarksDeadlineController extends Controller
             'sessions' => $sessions, 'session' => $session, 'cards' => $cards, 'chosen' => $chosen,
             'lecturers' => $lecturers, 'extensions' => $extensions,
             'noLecturer' => $noLecturer = $chosen['courses']->where('teacher_id', 0)->where('state', '!=', MarksProgress::DONE)->values(),
-            'semesters' => $noLecturer->isEmpty() ? collect() : DB::table('semesters')->pluck('title', 'id'),
-            'programs' => $noLecturer->isEmpty() ? collect() : DB::table('programs')->pluck('title', 'id'),
+            'semesters' => DB::table('semesters')->pluck('title', 'id'),
+            'programs' => DB::table('programs')->pluck('title', 'id'),
+            'staff' => $this->lecturers()->get(),
             'reminder' => $deadline ? $this->reminderText($deadline) : null,
         ]);
     }
@@ -132,6 +136,68 @@ class MarksDeadlineController extends Controller
                 'when' => $registration->closesAtLabel(),
             ]), __('msg_warning'));
         }
+
+        return redirect()->back();
+    }
+
+    /** Those who can be given a course: the people the timetable offers as teachers. */
+    protected function lecturers()
+    {
+        return User::where('status', '1')->whereHas('roles', fn ($q) => $q->where('slug', 'teacher'))->orderBy('first_name')->orderBy('last_name');
+    }
+
+    /**
+     * Name, change or take away the lecturers of a course without a class hour,
+     * one for each class that takes it. A course on the timetable gets its
+     * lecturers there.
+     */
+    public function assign(Request $request)
+    {
+        $data = $request->validate([
+            'session_id' => 'required|exists:sessions,id',
+            'semester_type' => 'required|in:1,2',
+            'exam_type_id' => 'required|exists:exam_types,id',
+            'subject_id' => 'required|exists:subjects,id',
+            'remove' => 'nullable|boolean',
+            'lecturers' => 'required_unless:remove,1|array',
+            'lecturers.*' => 'nullable|integer',
+        ]);
+        $course = $this->progress->courses((int) $data['session_id'], (int) $data['semester_type'], ExamType::find($data['exam_type_id']))
+            ->first(fn ($c) => CourseGroups::same($c['subject_id'], (int) $data['subject_id']));
+        if (!$course || ($course['teacher_id'] && !$course['assigned'])) {
+            Flasher::addError($course
+                ? __(':code is on the timetable now. Change its lecturer there.', ['code' => $course['codes']])
+                : __('No student is registered for this course any more.'), __('msg_error'));
+
+            return redirect()->back();
+        }
+
+        $remove = $request->boolean('remove');
+        $seats = collect($course['classes'])->flatMap(fn ($c) => collect($c['seats'])->map(fn ($s) => $s + ['semester_id' => $c['semester_id'], 'section_id' => $c['section_id']]));
+        $chosen = collect($data['lecturers'] ?? [])->map(fn ($id) => (int) $id);
+        $allowed = $this->lecturers()->whereIn('id', $chosen->filter()->unique())->pluck('id')->map(fn ($id) => (int) $id);
+        if (!$remove && $seats->contains(fn ($s) => !$allowed->contains($chosen->get($s['key'])))) {
+            Flasher::addError(__('Choose a lecturer for every class of :code.', ['code' => $course['codes']]), __('msg_error'));
+
+            return redirect()->back();
+        }
+
+        DB::transaction(function () use ($course, $data, $seats, $chosen, $remove) {
+            ClassRoutine::assignedTo($course['subject_id'], (int) $data['session_id'], (int) $data['semester_type'])->get()->each->delete();
+            foreach ($remove ? [] : $seats as $seat) {
+                foreach ($seat['subject_ids'] as $subjectId) {
+                    ClassRoutine::create([
+                        'teacher_id' => $chosen[$seat['key']], 'subject_id' => $subjectId, 'session_id' => $data['session_id'],
+                        'program_id' => $seat['program_id'], 'semester_id' => $seat['semester_id'], 'section_id' => $seat['section_id'], 'status' => 1,
+                    ]);
+                }
+            }
+        });
+
+        $names = User::whereIn('id', $allowed)->get()->pluck('name')->implode(', ');
+        Flasher::addSuccess($remove
+            ? __(':code has no lecturer any more.', ['code' => $course['codes']])
+            : __(':code: :who can now open the marks sheet and submit the marks.', ['code' => $course['codes'], 'who' => $names]), __('msg_success'));
 
         return redirect()->back();
     }

@@ -200,7 +200,8 @@
                             <button type="submit" class="btn btn-primary" id="save-btn">
                                 <i class="fas fa-save"></i> {{ __('save_draft') }}
                             </button>
-                            <button type="submit" class="btn btn-success" id="save-post-btn" name="post_immediately" value="1">
+                            {{-- Saves a draft, posted from its own page: posting from here would skip the review and the journal-entry-post permission. --}}
+                            <button type="submit" class="btn btn-success" id="save-post-btn" name="post_immediately" value="1" data-value-not-sent>
                                 <i class="fas fa-check"></i> {{ __('save_and_post') }}
                             </button>
                             <a href="{{ route('admin.journal-entries.index') }}" class="btn btn-secondary">

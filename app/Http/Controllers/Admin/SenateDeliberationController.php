@@ -2585,7 +2585,7 @@ class SenateDeliberationController extends Controller
                     }
 
                     // Lecturers — try dept programs first, fall back to any program in this session/semester
-                    $lecturers = ClassRoutine::where('subject_id', $subj->id)
+                    $lecturers = ClassRoutine::withAssigned()->where('subject_id', $subj->id)
                         ->where('session_id', $sessionId)
                         ->where('semester_id', $semesterId)
                         ->whereIn('program_id', $deptProgramIds)
@@ -2597,7 +2597,7 @@ class SenateDeliberationController extends Controller
                         ->implode(', ');
 
                     if (empty($lecturers)) {
-                        $lecturers = ClassRoutine::where('subject_id', $subj->id)
+                        $lecturers = ClassRoutine::withAssigned()->where('subject_id', $subj->id)
                             ->where('session_id', $sessionId)
                             ->where('semester_id', $semesterId)
                             ->with('teacher')
@@ -2655,7 +2655,7 @@ class SenateDeliberationController extends Controller
      */
     private function buildLecturerPerformance(int $sessionId, int $semesterId, ?int $facultyId): array
     {
-        $routineQuery = ClassRoutine::where('session_id', $sessionId)
+        $routineQuery = ClassRoutine::withAssigned()->where('session_id', $sessionId)
             ->where('semester_id', $semesterId)
             ->where('status', '1');
 
@@ -2931,7 +2931,7 @@ class SenateDeliberationController extends Controller
     {
         if (empty($subjectIds)) return [];
 
-        $query = ClassRoutine::whereIn('subject_id', $subjectIds)
+        $query = ClassRoutine::withAssigned()->whereIn('subject_id', $subjectIds)
             ->where('session_id', $sessionId)
             ->where('semester_id', $semesterId)
             ->with('teacher');

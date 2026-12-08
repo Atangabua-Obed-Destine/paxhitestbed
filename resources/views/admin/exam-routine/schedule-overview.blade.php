@@ -707,7 +707,7 @@
                                 $isNewDate = ($lastDate !== $date);
                                 
                                 // Get teacher IDs who teach this course (to exclude them from supervisors)
-                                $courseTeacherIds = \App\Models\ClassRoutine::where('subject_id', $routine->subject_id)
+                                $courseTeacherIds = \App\Models\ClassRoutine::withAssigned()->where('subject_id', $routine->subject_id)
                                     ->where('session_id', $routine->session_id)
                                     ->where('program_id', $routine->program_id)
                                     ->where('semester_id', $routine->semester_id)

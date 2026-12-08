@@ -171,6 +171,7 @@
             button.disabled = false;
             button.removeAttribute('data-loading-locked');
         });
+        Array.prototype.forEach.call(form.querySelectorAll('[data-loading-value]'), function (value) { value.remove(); });
     }
 
     /** A click that opens something elsewhere leaves this page where it is. */
@@ -251,6 +252,18 @@
         }
 
         form.setAttribute('data-sending', '1');
+
+        // A disabled button is not sent, so the button that was pressed (Remove,
+        // Save and review…) hands its value to a hidden field before it is locked.
+        var pressed = event.submitter;
+        if (pressed && pressed.name && !pressed.hasAttribute('data-value-not-sent')) {
+            var value = document.createElement('input');
+            value.type = 'hidden';
+            value.name = pressed.name;
+            value.value = pressed.value;
+            value.setAttribute('data-loading-value', '1');
+            form.appendChild(value);
+        }
 
         Array.prototype.forEach.call(form.querySelectorAll('button[type="submit"], input[type="submit"]'), function (button) {
             if (button.disabled) {

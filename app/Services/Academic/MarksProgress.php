@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\DB;
  * has no mark to give and is left out.
  *
  * Who owes the marks comes from the timetable of that session and semester
- * type. When several lecturers share a course, each owes the marks of the
+ * type, and from the lecturers assigned to a course without a class hour. When several lecturers share a course, each owes the marks of the
  * classes they teach; a student in none of those classes (repeating the course
  * from another year, say) is counted for each of them. Courses of one course
  * group are one course with one sheet.
@@ -30,18 +30,19 @@ class MarksProgress
     public const NONE = 'none';
 
     /**
-     * One row per course and lecturer (lecturer 0: none on the timetable).
+     * One row per course and lecturer (lecturer 0: the course has none).
      *
      * @return Collection<int, array{key:string, subject_id:int, subject_ids:int[], codes:string, title:string, teacher_id:int,
      *     total:int, in:int, draft:int, left:int, state:string, configured:bool, url:?string,
-     *     classes:array<int, array{semester_id:int, section_id:int, programs:int[], students:int}>}>  classes: only without a lecturer
+     *     assigned:bool, classes:array}>  assigned: its lecturers have no class hour; classes: see classes(), only when
+     *     the course has no lecturer or only assigned ones
      */
     public function courses(int $sessionId, int $semesterType, ExamType $type, ?int $teacherId = null): Collection
     {
         $routines = DB::table('class_routines as c')->join('semesters as m', 'm.id', '=', 'c.semester_id')
             ->where('c.session_id', $sessionId)->where('c.status', 1)
             ->where('m.semester_type', $semesterType)->where('m.is_resit', 0)
-            ->select('c.subject_id', 'c.teacher_id', 'c.program_id', 'c.semester_id', 'c.section_id')->distinct()->get();
+            ->selectRaw('distinct c.subject_id, c.teacher_id, c.program_id, c.semester_id, c.section_id, c.day is null as assigned')->get();
 
         CourseGroups::load($routines->pluck('subject_id')->all());
         $mine = null;
@@ -77,6 +78,10 @@ class MarksProgress
                 continue;
             }
 
+            // no lecturer, or only ones without a class hour: the office names them here
+            $assigned = $classes->isNotEmpty() && $classes->every(fn ($c) => (bool) $c->assigned);
+            $seats = $classes->isEmpty() || $assigned ? $this->classes($students, $classes) : [];
+
             $ids = $students->pluck('subject_id')->merge($classes->pluck('subject_id'))->map(fn ($id) => (int) $id)->unique()->values();
             $named = $ids->map(fn ($id) => $subjects->get($id))->filter()->sortBy('code')->values();
 
@@ -103,7 +108,7 @@ class MarksProgress
                     'teacher_id' => $teacher,
                     'total' => $total, 'in' => $in, 'draft' => $draft, 'left' => $total - $in,
                     'state' => $in >= $total ? self::DONE : ($in > 0 ? self::PART : ($draft > 0 ? self::DRAFT : self::NONE)),
-                    'classes' => $teacher ? [] : $this->classes($own),
+                    'assigned' => $assigned, 'classes' => $seats,
                     'configured' => $ids->every(fn ($id) => $weights[$id]['configured'] ?? false),
                     // the whole course on one sheet: every year and, when several programmes take it, all of them
                     'url' => $class ? route('admin.exam-marking.index', array_filter([
@@ -188,13 +193,28 @@ class MarksProgress
         return $routines->pluck('subject_id')->unique()->flatMap(fn ($id) => CourseGroups::memberIds((int) $id))->unique()->values()->all();
     }
 
-    /** The classes the students of a course sit in, the largest first: what the timetable needs to add it. */
-    protected function classes(Collection $students): array
+    /**
+     * The classes the students of a course sit in, the largest semester first:
+     * what the timetable needs to add it, and for whom a lecturer is assigned.
+     *
+     * @return array<int, array{semester_id:int, section_id:int, programs:int[], students:int,
+     *     seats:array<int, array{key:string, program_id:int, subject_ids:int[], students:int, teacher_id:?int}>}>
+     */
+    protected function classes(Collection $students, Collection $classes): array
     {
+        $seat = fn ($r) => $r->program_id . ':' . $r->semester_id . ':' . $r->section_id;
+        $now = $classes->mapWithKeys(fn ($c) => [$seat($c) => (int) $c->teacher_id]);
+
         return $students->groupBy(fn ($s) => $s->semester_id . ':' . $s->section_id)->map(fn ($rows) => [
             'semester_id' => (int) $rows->first()->semester_id, 'section_id' => (int) $rows->first()->section_id,
             'programs' => $rows->pluck('program_id')->map(fn ($id) => (int) $id)->unique()->values()->all(),
             'students' => $rows->count(),
+            'seats' => $rows->groupBy($seat)->map(fn ($own, $key) => [
+                'key' => $key, 'program_id' => (int) $own->first()->program_id,
+                // each programme takes the course under its own code
+                'subject_ids' => $own->pluck('subject_id')->map(fn ($id) => (int) $id)->unique()->values()->all(),
+                'students' => $own->count(), 'teacher_id' => $now[$key] ?? null,
+            ])->values()->all(),
         ])->sortByDesc('students')->values()->all();
     }
 

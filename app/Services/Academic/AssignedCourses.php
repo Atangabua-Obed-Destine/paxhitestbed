@@ -68,7 +68,7 @@ class AssignedCourses
      */
     protected static function routinesFor(int $userId, int $sessionId): Collection
     {
-        $query = ClassRoutine::where('session_id', $sessionId)
+        $query = ClassRoutine::withAssigned()->where('session_id', $sessionId)
             ->where('status', '1')
             ->with(['subject', 'program.faculty', 'semester', 'section']);
 

@@ -2,10 +2,19 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use App\User;
 use App\Traits\Auditable;
 
+/**
+ * One weekly class on the timetable: or, with no day, times and room, a lecturer
+ * assigned to a course that has no class hour (an internship).
+ *
+ * Every query leaves the second kind out, so no timetable has to know about it.
+ * Ask withAssigned() when the question is who teaches a course rather than when.
+ * Subject::classes() already does.
+ */
 class ClassRoutine extends Model
 {
     use Auditable;
@@ -17,6 +26,32 @@ class ClassRoutine extends Model
     protected $fillable = [
         'teacher_id', 'subject_id', 'room_id', 'session_id', 'program_id', 'semester_id', 'section_id', 'start_time', 'end_time', 'day', 'status',
     ];
+
+    protected static function booted()
+    {
+        static::addGlobalScope('timetable', fn (Builder $q) => $q->whereNotNull($q->getModel()->getTable() . '.day'));
+
+        // Once a course has a class hour, the timetable says who teaches it.
+        static::created(function (self $class) {
+            if ($class->day !== null) {
+                static::assignedTo((int) $class->subject_id, (int) $class->session_id, (int) optional($class->semester)->semester_type)->get()->each->delete();
+            }
+        });
+    }
+
+    /** The lecturers assigned without a class hour to one course (with its course group) in a session and semester type. */
+    public static function assignedTo(int $subjectId, int $sessionId, int $semesterType): Builder
+    {
+        return static::withAssigned()->whereNull('day')->where('session_id', $sessionId)
+            ->whereIn('subject_id', \App\Services\Academic\CourseGroups::memberIds($subjectId))
+            ->whereHas('semester', fn ($q) => $q->where('semester_type', $semesterType)->where('is_resit', 0));
+    }
+
+    /** Also the lecturers assigned to a course without a class hour. */
+    public function scopeWithAssigned(Builder $query): Builder
+    {
+        return $query->withoutGlobalScope('timetable');
+    }
 
     public function teacher()
     {
@@ -83,6 +118,10 @@ class ClassRoutine extends Model
             $subjectTitle = $subject ? ($subject->title ?? 'Subject #' . $this->subject_id) : 'Subject #' . $this->subject_id;
         }
         
+        if ($this->day === null) {
+            return "Lecturer without a class hour {$event}: {$teacherName} for {$subjectTitle}";
+        }
+
         // Get room title with fallback
         $roomTitle = 'Unknown Room';
         if ($this->room) {
