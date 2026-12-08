@@ -118,6 +118,8 @@
                 </div>
             </div>
 
+            @include('admin.exam-publishing.partials.waiting')
+
             <!-- Filter Card -->
             <div class="col-sm-12 no-print">
                 <div class="card">
@@ -373,6 +375,8 @@
             @endforeach
 
             @elseif(isset($subjects) && count($subjects) > 0)
+            <div class="col-sm-12 no-print">
+                <div class="alert alert-{{ $is_final_exam ? 'warning' : 'info' }} d-flex align-items-center">
                     <i class="fas fa-{{ $is_final_exam ? 'exclamation-triangle' : 'info-circle' }} fa-2x mr-3"></i>
                     <div>
                         @if($is_final_exam)
@@ -437,7 +441,13 @@
             </div>
 
             <!-- Bulk Actions Card -->
-            <div class="col-sm-12 no-print">
+            <div class="col-sm-12 no-print" id="bulkActions">
+                @if(!empty($next_step))
+                <div class="alert alert-info" id="nextStepNote" data-from="{{ $next_step['from'] }}" data-to="{{ $next_step['to'] }}" style="display: none;">
+                    <i class="fas fa-check-square"></i> <span></span>
+                    <a href="{{ route($route.'.index') }}" class="alert-link">{{ __('Back to all results waiting') }}</a>
+                </div>
+                @endif
                 <div class="card">
                     <div class="card-header d-flex justify-content-between align-items-center">
                         <h5><i class="fas fa-tasks"></i> {{ __('Bulk Workflow Actions') }}</h5>
@@ -1993,6 +2003,18 @@
         $('.course-checkbox[data-state="' + targetState + '"]:not(:disabled)').prop('checked', true);
         updateSelectedCount();
     });
+
+    // Opened from the list of results waiting: tick them and choose the next step.
+    var nextNote = document.getElementById('nextStepNote');
+    if (nextNote) {
+        var due = $('.course-checkbox[data-state="' + nextNote.dataset.from + '"]:not(:disabled)').prop('checked', true);
+        $('#bulkState').val(due.length ? nextNote.dataset.to : '').trigger('change');
+        $(nextNote).show().children('span').text(due.length
+            ? @json(__(':n course(s) are ticked below. Look at them in the table, then press Apply Transition; you confirm on the next screen.')).replace(':n', due.length)
+            : @json(__('Nothing is left to do here for this class.')));
+        nextNote.style.scrollMarginTop = '80px';
+        setTimeout(function () { nextNote.scrollIntoView({ block: 'start' }); }, 300);
+    }
 
     // Individual transition buttons
     $('.transition-btn').on('click', function() {

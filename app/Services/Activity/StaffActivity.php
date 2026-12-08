@@ -7,7 +7,6 @@ use App\Models\BookRequest;
 use App\Models\ClassRoutine;
 use App\Models\ClassSession;
 use App\Models\Equipment\Loan;
-use App\Models\ExamPublishingState;
 use App\Models\IssueReturn;
 use App\Models\JournalEntry;
 use App\Models\Leave;
@@ -15,6 +14,7 @@ use App\Models\MarksDeadline;
 use App\Models\MigrationBatch;
 use App\Models\PaymentPlanAgreement;
 use App\Models\Payroll;
+use App\Models\PayrollSetting;
 use App\Models\PlatformFeePayment;
 use App\Models\ResitRequest;
 use App\Models\Session;
@@ -23,6 +23,7 @@ use App\Models\StudentLeave;
 use App\Models\SupplierBill;
 use App\Services\Academic\MarksDeadlines;
 use App\Services\Academic\MarksProgress;
+use App\Services\Academic\ResultsWaiting;
 use App\Services\Mailbox\Mailbox;
 use App\Support\PendingVerifications;
 use App\User;
@@ -165,22 +166,26 @@ class StaffActivity
 
         $waiting = [];
         Application::where('status', '1')->where('stage', '!=', 'draft')
-            ->with('approvals')->select('id', 'status', 'stage')
+            ->with('approvals')->select('id', 'status', 'stage', 'apply_date', 'created_at')
             ->chunk(200, function ($apps) use (&$waiting, $steps) {
                 foreach ($apps as $app) {
                     $step = $app->currentApprovalStep();
                     if ($step && isset($steps[$step])) {
-                        $waiting[$step] = ($waiting[$step] ?? 0) + 1;
+                        $waiting[$step][$app->id] = substr((string) ($app->apply_date ?: $app->created_at), 0, 10);
                     }
                 }
             });
 
         $items = [];
-        foreach ($waiting as $step => $n) {
+        foreach ($waiting as $step => $apps) {
+            $n = count($apps);
+            // one: straight to it; several: the list, from the oldest of them (it opens on the last year)
+            $url = $n === 1 ? route('admin.application.show', array_key_first($apps))
+                : route('admin.application.index', ['status' => 1, 'start_date' => min($apps)]);
             $items[] = Activity::item('app_' . $step, 'now', 'fa-user-graduate', '#7c3aed',
                 trans_choice('{1} 1 application waiting for you|[2,*] :count applications waiting for you', $n, ['count' => $n]),
                 __('Step: :step', ['step' => Application::approvalStepTitle($step)]),
-                __('Review'), route('admin.application.index', ['status' => 1]), $n, __('Application to review'));
+                __('Review'), $url, $n, __('Application to review'));
         }
 
         return $items;
@@ -189,27 +194,17 @@ class StaffActivity
     /** Course results waiting at the publishing step this person may take. */
     protected function results(User $user): array
     {
-        $next = [
-            ExamPublishingState::STATE_SUBMITTED => ['exam-publishing-check', __('submitted, waiting to be checked')],
-            ExamPublishingState::STATE_CHECKED => ['exam-publishing-approve', __('checked, waiting to be approved')],
-            ExamPublishingState::STATE_APPROVED => ['exam-publishing-publish', __('approved, waiting to be published')],
-        ];
-        $mine = array_filter($next, fn ($n) => $user->can($n[0]));
-        if (!$mine) {
-            return [];
-        }
-
-        $counts = ExamPublishingState::whereIn('workflow_state', array_keys($mine))
-            // approved with a publish date still ahead is scheduled, not waiting
-            ->where(fn ($q) => $q->where('workflow_state', '!=', ExamPublishingState::STATE_APPROVED)
-                ->orWhereNull('publish_date')->orWhere('publish_date', '<=', today()))
-            ->selectRaw('workflow_state, count(*) as n')->groupBy('workflow_state')->pluck('n', 'workflow_state');
-
         $items = [];
-        foreach ($counts as $state => $n) {
-            $items[] = Activity::item('results_' . $state, 'now', 'fa-file-signature', '#0e7490',
-                trans_choice('{1} 1 course result|[2,*] :count course results', $n, ['count' => $n]) . ' ' . $mine[$state][1],
-                __('Results publishing'), __('Open'), route('admin.exam-publishing.index'), (int) $n, __('Results to sign'));
+        foreach (app(ResultsWaiting::class)->forUser($user)->groupBy('step') as $step => $classes) {
+            $n = $classes->sum(fn ($c) => $c->courses->count());
+            $first = $classes->first();
+            // one class: straight to it, its courses ticked; several: the list of them
+            $items[] = Activity::item('results_' . $step, 'now', 'fa-file-signature', '#0e7490',
+                trans_choice('{1} 1 course result|[2,*] :count course results', $n, ['count' => $n]) . ' ' . ResultsWaiting::label($step),
+                $classes->count() === 1
+                    ? $first->program->title . ' · ' . $first->semester->title . ' · ' . $first->type->title
+                    : __('In :count classes', ['count' => $classes->count()]),
+                __('Open'), $classes->count() === 1 ? $first->url : route('admin.exam-publishing.index') . '#waiting', $n, __('Results to sign'));
         }
 
         return $items;
@@ -244,11 +239,23 @@ class StaffActivity
         if (!$states) {
             return [];
         }
-        $n = ResitRequest::whereIn('workflow_state', $states)->count();
+        $about = [
+            ResitRequest::STATE_REQUESTED => __('Waiting for a decision'),
+            ResitRequest::STATE_AWAITING_PAYMENT => __('Waiting for the resit fee: approve once paid, or refuse'),
+            ResitRequest::STATE_FINANCE_REVIEW => __('Waiting for the finance check'),
+        ];
+        $counts = ResitRequest::whereIn('workflow_state', $states)
+            ->selectRaw('workflow_state, count(*) as n')->groupBy('workflow_state')->pluck('n', 'workflow_state');
 
-        return $n ? [Activity::item('resits', 'now', 'fa-redo', '#b54708',
-            trans_choice('{1} 1 resit request|[2,*] :count resit requests', $n, ['count' => $n]),
-            __('Waiting for a decision'), __('Review'), route('admin.resit-requests.index'), $n, __('Resit request'))] : [];
+        $items = [];
+        foreach ($counts as $state => $n) {
+            // every session: the page opens on the current one, older requests would be out of sight
+            $items[] = Activity::item('resits_' . $state, 'now', 'fa-redo', '#b54708',
+                trans_choice('{1} 1 resit request|[2,*] :count resit requests', $n, ['count' => $n]),
+                $about[$state], __('Review'), route('admin.resit-requests.index') . '?session_id=&state=' . $state, (int) $n, __('Resit request'));
+        }
+
+        return $items;
     }
 
     protected function receipts(User $user): array
@@ -322,16 +329,26 @@ class StaffActivity
         return $items;
     }
 
+    /** Only where the school approves payslips before paying them; otherwise there is nothing to approve. */
     protected function payroll(User $user): array
     {
-        if (!$user->can('payroll-approve')) {
+        if (!$user->can('payroll-approve') || !$user->can('payroll-action') || !PayrollSetting::current()->require_approval) {
             return [];
         }
-        $n = Payroll::where('status', '0')->whereNull('approved_at')->count();
+        // as the payroll page lists them: one month and salary type at a time
+        $groups = Payroll::where('status', '0')->whereNull('approved_at')
+            ->whereHas('user', fn ($q) => $q->where('status', '1')->whereDoesntHave('roles', fn ($r) => $r->whereIn('name', ['Super Admin', 'Admin'])))
+            ->selectRaw('salary_month, salary_type, count(*) as n')->groupBy('salary_month', 'salary_type')
+            ->orderByDesc('salary_month')->limit(6)->get();
 
-        return $n ? [Activity::item('payroll', 'now', 'fa-money-check-alt', '#15803d',
-            trans_choice('{1} 1 payslip to approve|[2,*] :count payslips to approve', $n, ['count' => $n]),
-            __('Payroll'), __('Open'), route('admin.payroll.index'), $n)] : [];
+        return $groups->map(function ($g) {
+            $month = Carbon::parse($g->salary_month);
+
+            return Activity::item('payroll_' . $month->format('Ym') . '_' . $g->salary_type, 'now', 'fa-money-check-alt', '#15803d',
+                trans_choice('{1} 1 payslip to approve|[2,*] :count payslips to approve', (int) $g->n, ['count' => (int) $g->n]),
+                __('Payroll') . ' · ' . $month->format('F Y'), __('Open'),
+                route('admin.payroll.index', ['salary_type' => $g->salary_type, 'month' => $month->month, 'year' => $month->year]), (int) $g->n);
+        })->all();
     }
 
     protected function journal(User $user): array
@@ -343,7 +360,7 @@ class StaffActivity
 
         return $n ? [Activity::item('journal', 'unfinished', 'fa-book', '#475467',
             trans_choice('{1} 1 journal entry not posted|[2,*] :count journal entries not posted', $n, ['count' => $n]),
-            __('Not in the books until posted'), __('Open'), route('admin.journal-entries.index'), $n)] : [];
+            __('Not in the books until posted'), __('Open'), route('admin.journal-entries.index', ['is_posted' => 0]), $n)] : [];
     }
 
     protected function supplierBills(User $user): array
@@ -355,7 +372,7 @@ class StaffActivity
 
         return $n ? [Activity::item('bills', 'now', 'fa-file-invoice', '#15803d',
             trans_choice('{1} 1 supplier bill to approve|[2,*] :count supplier bills to approve', $n, ['count' => $n]),
-            __('Supplier bills'), __('Review'), route('admin.supplier-bill.index'), $n)] : [];
+            __('Supplier bills'), __('Review'), route('admin.supplier-bill.index', ['status' => 'draft']), $n)] : [];
     }
 
     protected function equipment(User $user): array

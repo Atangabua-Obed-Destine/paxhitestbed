@@ -25,6 +25,7 @@ use App\Models\SubjectMarking;
 use App\Models\SubjectMarkingExamState;
 use App\Notifications\ExamPublishingNotification;
 use App\Services\ResultContributionService;
+use App\Services\Academic\ResultsWaiting;
 use App\Services\StaffAssignmentService;
 use App\Traits\ChoosesSemesters;
 use Flasher\Laravel\Facade\Flasher;
@@ -222,6 +223,15 @@ class ExamPublishingController extends Controller
                 $data = array_merge($data, $draftPreview);
             }
         }
+
+        // Nothing opened yet: say where results are waiting for this person.
+        if (!isset($data['subjects'])) {
+            $data['waiting'] = app(ResultsWaiting::class)->forUser(Auth::guard('web')->user());
+        }
+        // Arrived from that list: its courses come ticked, ready for the next step.
+        $step = $request->step;
+        $data['next_step'] = is_string($step) && isset(ResultsWaiting::STEPS[$step]) && Auth::guard('web')->user()->can(ResultsWaiting::STEPS[$step][0])
+            ? ['from' => $step, 'to' => ResultsWaiting::STEPS[$step][1]] : null;
 
         return view($this->view . '.index', $data);
     }
@@ -570,43 +580,8 @@ class ExamPublishingController extends Controller
         $examType = ExamType::find($examTypeId);
         $isFinalExam = $examType && $examType->is_final;
 
-        // Get all subjects for this program/semester
-        // First try EnrollSubject (specific course offerings), then fall back to program subjects
-        $enrollSubjectQuery = \App\Models\EnrollSubject::where('program_id', $programId)
-            ->where('semester_id', $semesterId)
-            ->where('status', 1);
-        
-        if ($sectionId) {
-            $enrollSubjectQuery->where('section_id', $sectionId);
-        }
-        
-        $enrollSubjects = $enrollSubjectQuery->with('subjects')->get();
-        
-        // Collect all unique subjects from the EnrollSubject records
-        $subjects = collect();
-        foreach ($enrollSubjects as $enrollSubject) {
-            foreach ($enrollSubject->subjects as $subject) {
-                if ($subject->status == '1' && !$subjects->contains('id', $subject->id)) {
-                    $subjects->push($subject);
-                }
-            }
-        }
-        
-        // If no EnrollSubject records, fall back to getting subjects from the program
-        // This matches how SubjectMarkingController works
-        if ($subjects->isEmpty()) {
-            $subjectQuery = Subject::where('status', '1')
-                ->whereHas('programs', function ($query) use ($programId) {
-                    $query->where('program_id', $programId);
-                });
-            
-            // Apply staff assignment filter if needed
-            $subjectQuery = StaffAssignmentService::filterCourses($subjectQuery);
-            
-            $subjects = $subjectQuery->orderBy('code', 'asc')->get();
-        }
-        
-        $subjects = $subjects->sortBy('code')->values();
+        $waiting = app(ResultsWaiting::class);
+        $subjects = $waiting->coursesListed($programId, $semesterId, $sectionId);
 
         // Get all student enrollments for this selection
         $enrollQuery = StudentEnroll::where('program_id', $programId)
@@ -919,16 +894,7 @@ class ExamPublishingController extends Controller
         if ($isFinalExam) {
             foreach ($subjects as $subject) {
                 // Check if any CA exam type is published for this subject
-                $anyCAPublished = ExamPublishingState::where('program_id', $programId)
-                    ->where('session_id', $sessionId)
-                    ->where('semester_id', $semesterId)
-                    ->where('section_id', $sectionId)
-                    ->where('subject_id', $subject->id)
-                    ->whereHas('examType', function ($q) {
-                        $q->where('is_final', false);
-                    })
-                    ->where('workflow_state', ExamPublishingState::STATE_PUBLISHED)
-                    ->exists();
+                $anyCAPublished = $waiting->caPublished($programId, $sessionId, $semesterId, $sectionId, $subject->id);
                 
                 $caPublishingStatus[$subject->id] = $anyCAPublished;
                 
@@ -977,16 +943,7 @@ class ExamPublishingController extends Controller
 
         // For final exam publishing, check if CA is published
         if ($targetState === ExamPublishingState::STATE_PUBLISHED && $examPublishingState->isFinalExam()) {
-            $caPublished = ExamPublishingState::where('program_id', $examPublishingState->program_id)
-                ->where('session_id', $examPublishingState->session_id)
-                ->where('semester_id', $examPublishingState->semester_id)
-                ->where('section_id', $examPublishingState->section_id)
-                ->where('subject_id', $examPublishingState->subject_id)
-                ->whereHas('examType', function ($q) {
-                    $q->where('is_final', false);
-                })
-                ->where('workflow_state', ExamPublishingState::STATE_PUBLISHED)
-                ->exists();
+            $caPublished = app(ResultsWaiting::class)->caPublished($examPublishingState->program_id, $examPublishingState->session_id, $examPublishingState->semester_id, $examPublishingState->section_id, $examPublishingState->subject_id);
 
             if (!$caPublished) {
                 Flasher::addError(__('Cannot publish Final Exam results. CA must be published first.'), __('Error'));
@@ -1130,16 +1087,7 @@ class ExamPublishingController extends Controller
         if ($targetState === ExamPublishingState::STATE_PUBLISHED && $examType && $examType->is_final) {
             $unpublishedCA = [];
             foreach ($subjectIds as $subjectId) {
-                $caPublished = ExamPublishingState::where('program_id', $request->program_id)
-                    ->where('session_id', $request->session_id)
-                    ->where('semester_id', $request->semester_id)
-                    ->where('section_id', $sectionId)
-                    ->where('subject_id', $subjectId)
-                    ->whereHas('examType', function ($q) {
-                        $q->where('is_final', false);
-                    })
-                    ->where('workflow_state', ExamPublishingState::STATE_PUBLISHED)
-                    ->exists();
+                $caPublished = app(ResultsWaiting::class)->caPublished($request->program_id, $request->session_id, $request->semester_id, $sectionId, $subjectId);
 
                 if (!$caPublished) {
                     $subject = Subject::find($subjectId);
@@ -1319,16 +1267,7 @@ class ExamPublishingController extends Controller
         if ($targetState === ExamPublishingState::STATE_PUBLISHED && $examType && $examType->is_final) {
             $unpublishedCA = [];
             foreach ($states as $state) {
-                $caPublished = ExamPublishingState::where('program_id', $state->program_id)
-                    ->where('session_id', $state->session_id)
-                    ->where('semester_id', $state->semester_id)
-                    ->where('section_id', $state->section_id)
-                    ->where('subject_id', $state->subject_id)
-                    ->whereHas('examType', function ($q) {
-                        $q->where('is_final', false);
-                    })
-                    ->where('workflow_state', ExamPublishingState::STATE_PUBLISHED)
-                    ->exists();
+                $caPublished = app(ResultsWaiting::class)->caPublished($state->program_id, $state->session_id, $state->semester_id, $state->section_id, $state->subject_id);
 
                 if (!$caPublished) {
                     $subject = Subject::find($state->subject_id);
