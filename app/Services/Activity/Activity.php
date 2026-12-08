@@ -25,11 +25,15 @@ class Activity
     /** One answer is reused this long, so several open tabs cost one count. */
     public const CACHE_SECONDS = 25;
 
-    /** One line of the list. `n` lets the bubble chime when a count grows; `snooze` offers "Later". */
+    /**
+     * One line of the list. `n` lets the bubble chime when a count grows; `snooze` offers "Later";
+     * `task` opens that quick task in the bubble instead of going to `url` (kept as the way there
+     * when the task is not on the page).
+     */
     public static function item(string $key, string $group, string $icon, string $color, string $title, string $sub,
-        ?string $label, ?string $url, ?int $n = null, ?string $peek = null, bool $snooze = false): array
+        ?string $label, ?string $url, ?int $n = null, ?string $peek = null, bool $snooze = false, ?string $task = null): array
     {
-        return compact('key', 'group', 'icon', 'color', 'title', 'sub', 'label', 'url', 'n', 'peek', 'snooze');
+        return compact('key', 'group', 'icon', 'color', 'title', 'sub', 'label', 'url', 'n', 'peek', 'snooze', 'task');
     }
 
     /** {items, needs, total, poll} for the signed-in person of a portal. */

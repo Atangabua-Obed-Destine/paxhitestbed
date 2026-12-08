@@ -128,7 +128,7 @@
             panel.style.setProperty('--pax-act-below', below() + 'px');
             return;
         }
-        var w = Math.min(380, window.innerWidth - 24), h = panel.offsetHeight || 420, floor = window.innerHeight - below();
+        var w = Math.min(panel.offsetWidth || 380, window.innerWidth - 24), h = panel.offsetHeight || 420, floor = window.innerHeight - below();
         var anchor = root.hidden ? null : root.getBoundingClientRect();
         var left, top;
         if (anchor && anchor.width) {
@@ -172,6 +172,10 @@
 
     function rowHtml(it) {
         var act = it.url ? '<a class="pax-act-go" href="' + esc(it.url) + '">' + esc(it.label || '›') + '</a>' : '';
+        // a line with a quick task on this page opens it in the bubble (activity-tasks.js); the link stays the way there otherwise
+        if (it.task && C.tasks && C.tasks[it.task]) {
+            act = '<a class="pax-act-go" href="' + esc(it.url || '#') + '" data-pax-task="' + esc(it.task) + '">' + esc(it.label || '›') + '</a>';
+        }
         if (it.snooze) {
             act = '<span class="pax-act-acts">' + act + '<button type="button" class="pax-act-later" data-later="' + esc(it.key) + '" title="' + esc(L.later_title) + '">' + esc(L.later) + '</button></span>';
         }
@@ -273,7 +277,13 @@
         open: function () { if (panel.hidden) { openPanel(); } },
         toggle: function () { if (panel.hidden) { openPanel(); } else { closePanel(false); } },
         refresh: function () { poll(true); },
-        ask: function (q) { if (window.paxAsk) { window.paxAsk(q); } }
+        ask: function (q) { if (window.paxAsk) { window.paxAsk(q); } },
+        // for the quick tasks (activity-tasks.js): the panel, its placing and its title (null puts it back)
+        panel: {
+            el: panel,
+            place: function () { if (!panel.hidden) { placePanel(); } },
+            title: function (t) { $('pax_act_title').textContent = t || L.title; }
+        }
     };
 
     place();
@@ -354,5 +364,6 @@
     form.addEventListener('submit', function (e) { e.preventDefault(); var t = q.value; q.value = ''; ask(t); });
     q.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.dispatchEvent(new Event('submit', { cancelable: true })); } });
     msgs.addEventListener('click', function (e) { var c = e.target.closest && e.target.closest('.pax-ask-chip'); if (c) { ask(c.textContent); } });
-    window.paxAsk = function (text) { if (panel.hidden) { openPanel(); } show(); if (text) { ask(text); } };
+    window.paxAsk = function (text) { if (panel.hidden) { openPanel(); } if (window.paxTasks) { window.paxTasks.close(); } show(); if (text) { ask(text); } };
+    window.paxActivity.hideAsk = function () { if (!view.hidden) { hide(); } };
 })();

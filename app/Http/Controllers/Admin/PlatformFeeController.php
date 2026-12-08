@@ -473,6 +473,7 @@ class PlatformFeeController extends Controller
      */
     public function getPendingCount()
     {
-        return PlatformFeePayment::where('status', 'pending')->count();
+        // The sidebar badge reads response.count.
+        return response()->json(['count' => PlatformFeePayment::where('status', 'pending')->count()]);
     }
 }

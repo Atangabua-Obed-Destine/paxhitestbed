@@ -183,7 +183,7 @@ class StaffActivity
         return [Activity::item('receipts', 'now', 'fa-receipt', '#15803d',
             trans_choice('{1} 1 payment to verify|[2,*] :count payments to verify', $n, ['count' => $n]),
             $days ? trans_choice('{1} Oldest waiting 1 day|[2,*] Oldest waiting :count days', $days, ['count' => $days]) : __('Receipts sent by students'),
-            __('Verify'), route('admin.payment-verification.index'), $n, __('Payment to verify'))];
+            __('Check'), route('admin.payment-verification.index'), $n, __('Payment to verify'), false, 'receipts')];
     }
 
     protected function platformFees(User $user): array

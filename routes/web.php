@@ -1406,6 +1406,15 @@ Route::middleware(['auth:web', 'XSS', 'license'])->name('admin.')->namespace('Ad
     // The activity bubble (App\Services\Activity): its list, "Ask", and its settings
     Route::get('activity', [\App\Http\Controllers\ActivityController::class, 'staff'])->name('activity');
     Route::post('activity/ask', [\App\Http\Controllers\ActivityController::class, 'staffAsk'])->middleware('throttle:20,1')->name('activity.ask');
+    // Its quick tasks (App\Services\Activity\Tasks): each checks its own permission
+    Route::get('activity/task/payment/students', [\App\Http\Controllers\ActivityTaskController::class, 'paymentStudents'])->name('activity.task.payment.students');
+    Route::get('activity/task/payment/student/{student}', [\App\Http\Controllers\ActivityTaskController::class, 'paymentStudent'])->whereNumber('student')->name('activity.task.payment.student');
+    Route::get('activity/task/payment/spread', [\App\Http\Controllers\ActivityTaskController::class, 'paymentSpread'])->name('activity.task.payment.spread');
+    Route::post('activity/task/payment', [\App\Http\Controllers\ActivityTaskController::class, 'paymentSave'])->middleware('throttle:30,1')->name('activity.task.payment.save');
+    Route::get('activity/task/receipts', [\App\Http\Controllers\ActivityTaskController::class, 'receipts'])->name('activity.task.receipts');
+    Route::get('activity/task/receipts/{type}/{id}', [\App\Http\Controllers\ActivityTaskController::class, 'receipt'])->whereNumber('id')->name('activity.task.receipt');
+    Route::post('activity/task/receipts/{type}/{id}/approve', [\App\Http\Controllers\ActivityTaskController::class, 'receiptApprove'])->whereNumber('id')->name('activity.task.receipt.approve');
+    Route::post('activity/task/receipts/{type}/{id}/reject', [\App\Http\Controllers\ActivityTaskController::class, 'receiptReject'])->whereNumber('id')->name('activity.task.receipt.reject');
     Route::get('setting/activity', 'ActivitySettingController@index')->name('activity-setting.index');
     Route::post('setting/activity', 'ActivitySettingController@update')->name('activity-setting.update');
 
@@ -1688,6 +1697,9 @@ Route::middleware(['auth:student', 'XSS', 'own.password'])->prefix('student')->n
     Route::get('manual-payment', 'ManualPaymentController@index')->name('manual-payment.index');
     Route::get('manual-payment/create/{fee_id}', 'ManualPaymentController@create')->name('manual-payment.create');
     Route::post('manual-payment/store', 'ManualPaymentController@store')->name('manual-payment.store');
+    // The activity bubble's "Send a payment receipt": under manual-payment so the fee middlewares treat it as the upload screen
+    Route::get('manual-payment/assist', [\App\Http\Controllers\ActivityTaskController::class, 'studentReceipt'])->name('manual-payment.assist');
+    Route::post('manual-payment/assist', [\App\Http\Controllers\ActivityTaskController::class, 'studentReceiptSend'])->middleware('throttle:10,1')->name('manual-payment.assist.send');
     Route::get('manual-payment/{id}', 'ManualPaymentController@show')->name('manual-payment.show');
 
     // Multi-Payment Routes

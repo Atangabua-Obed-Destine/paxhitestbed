@@ -278,203 +278,57 @@ class FeesStudentController extends Controller
             return redirect()->back();
         }
 
-        // A fee held by a payment plan agreement is paid through its plan —
-        // and while the agreement awaits approval, not at all.
-        if ($fee->hasPendingPaymentPlan()) {
-            Flasher::addError(__('This fee is on a payment plan agreement that is awaiting the Vice Chancellor\'s approval. No payment can be taken on it until it is approved or rejected.'));
-            return redirect()->back();
-        }
-
-        if ($fee->hasActivePaymentPlan()) {
-            Flasher::addError('This fee is currently under an active payment plan. Direct payment is not allowed. Please use the payment plan to make installment payments.');
-            return redirect()->back();
-        }
-
-        // Resit fees require full payment - no partial payments allowed
-        $fee->load('resitRequest');
-        if ($fee->resitRequest) {
-            $remainingBalance = $fee->remaining_balance;
-            if ($request->paid_amount < $remainingBalance) {
-                Flasher::addError(__('Partial payment is not allowed for resit fees. You must pay the full remaining balance.'));
-                return redirect()->back();
-            }
-        }
-
-        // The discount, the fine and the write itself all live in
-        // FeePaymentRecorder now. They were lifted out of here unchanged so that
-        // a payment spread across a student's instalments records each leg
-        // EXACTLY as an ordinary payment is recorded - two copies of this
-        // sequence would drift, and a leg recorded almost-like a payment is the
-        // kind of fault only an audit finds.
-        $recorder = app(FeePaymentRecorder::class);
-
-        $discount_amount = $recorder->discountFor($fee);
-        $fine_amount = $recorder->fineFor($fee);
-        $net_amount = $recorder->netAmount($fee, $discount_amount, $fine_amount);
-
-        DB::beginTransaction();
-
+        // The refusals, the spread across the student's instalments, each part
+        // written by FeePaymentRecorder and the credit beyond every instalment
+        // all live in FeePaymentDesk, which the activity bubble's "Receive a
+        // student payment" saves through too: one way to take a payment.
         try {
-            $current_paid = $fee->paid_amount ?? 0;
-            $new_payment = $request->paid_amount;
-            $total_paid = $current_paid + $new_payment;
-
-            // Whether money beyond this fee's balance may be taken at all, and
-            // what becomes of it, stays here: it is policy, and it differs
-            // between a single payment and a distributed one.
-            $overpayment_amount = 0;
-            $allow_overpayment = $request->allow_overpayment == '1';
-
-            if ($total_paid > $net_amount) {
-                if (!$allow_overpayment) {
-                    DB::rollBack();
-                    Flasher::addError(__('overpayment_not_allowed'));
-                    return redirect()->back();
-                }
-
-            }
-
-            // Where the money actually goes.
-            //
-            // Students here pay toward the year, not toward an instalment, so
-            // more than this fee's balance is the ordinary case rather than a
-            // mistake. Rather than booking the excess as credit for somebody to
-            // apply by hand later - which is what overstated the ledger - it is
-            // carried onto the student's other instalments now.
-            $distributor = app(FeePaymentDistribution::class);
-
-            if ($request->filled('allocation')) {
-                // The bursar moved money between the instalments themselves.
-                // Taken as submitted, then checked again below - never trusted.
-                $legs = collect($request->input('allocation'))
-                    ->map(fn ($leg) => [
-                        'fee_id' => (int) ($leg['fee_id'] ?? 0),
-                        'applied' => round((float) ($leg['applied'] ?? 0), 2),
-                    ])
-                    ->filter(fn ($leg) => $leg['applied'] > 0.005)
-                    ->values()
-                    ->all();
-
-                $leftover = round($new_payment - collect($legs)->sum('applied'), 2);
-            } else {
-                $proposal = $distributor->propose($fee, (float) $new_payment);
-                $legs = $proposal['legs'];
-                $leftover = $proposal['leftover'];
-            }
-
-            $refusals = $distributor->blockers($fee, $legs, (float) $new_payment);
-
-            if ($refusals !== []) {
-                DB::rollBack();
-                Flasher::addError(implode(' ', $refusals));
-                return redirect()->back();
-            }
-
-            // Money beyond every instalment the student owes is a genuine
-            // prepayment. It still becomes credit, as it always did, but never
-            // by accident: the bursar has to say so deliberately.
-            if ($leftover > 0.005 && $request->allow_leftover_credit != '1') {
-                DB::rollBack();
-                Flasher::addError(__('leftover_needs_confirmation', [
-                    'amount' => number_format($leftover, 2),
-                ]));
-                return redirect()->back();
-            }
-
-            // One handover, several receipts. The group ties them together so a
-            // receipt can show every instalment this payment settled.
-            $paymentGroup = count($legs) > 1 ? (string) Str::uuid() : null;
-
-            $paymentData = [
-                'pay_date' => $request->pay_date,
-                'payment_method' => $request->payment_method,
-                'payment_account_id' => $request->payment_account_id,
-                'note' => $request->note,
-                'user_id' => Auth::guard('web')->user()->id,
-                'payment_group' => $paymentGroup,
-            ];
-
-            $applied = [];
-
-            foreach ($legs as $leg) {
-                // Re-read each one inside the transaction: the figures the
-                // browser had are not the figures money is moved against.
-                $target = $leg['fee_id'] === $fee->id
-                    ? $fee
-                    : Fee::with(['category', 'studentEnroll.student'])->findOrFail($leg['fee_id']);
-
-                $recorder->record($target, (float) $leg['applied'], $paymentData);
-
-                $applied[] = ($target->category->title ?? __('field_fees')) . ' '
-                    . number_format($leg['applied'], 2);
-            }
-
-            if (count($legs) > 1) {
-                Flasher::addSuccess(__('Payment split across :count fees: :detail', [
-                    'count' => count($legs),
-                    'detail' => implode(', ', $applied),
-                ]), __('msg_success'));
-            }
-
-            // Only what is left once every instalment is settled becomes credit.
-            $overpayment_amount = $leftover > 0.005 ? round($leftover, 2) : 0;
-
-            // Handle overpayment - create student credit
-            if ($overpayment_amount > 0) {
-                $creditService = app(\App\Services\StudentCreditService::class);
-                // Beyond every instalment: never added to a fee's paid amount,
-                // so it is cash received in advance, posted as such (419).
-                $credit = $creditService->createPrepayment(
-                    $fee,
-                    $overpayment_amount,
-                    [
-                        'pay_date' => $request->pay_date,
-                        'payment_method' => $request->payment_method,
-                        'payment_account_id' => $request->payment_account_id,
-                    ],
-                    Auth::guard('web')->user()->id
-                );
-
-                // Add note about credit created
-                $fee->note = ($fee->note ? $fee->note . ' | ' : '') .
-                    "Overpayment of " . number_format($overpayment_amount, 2) . " credited (Credit ID: {$credit->id})";
-                $fee->save();
-
-                Flasher::addInfo(__('overpayment_credit_created', ['amount' => number_format($overpayment_amount, 2)]));
-            }
-
-            DB::commit();
-
-            Flasher::addSuccess(__('msg_updated_successfully'), __('msg_success'));
-
-            /*
-             * Straight to the receipt, the way the admission walk-in payment
-             * already does it.
-             *
-             * This used to redirect back and flash a `receipt` id, which the
-             * LIST then turned into PopupWin() — window.open() from a
-             * page-load script. Browsers only allow that from inside a user
-             * gesture, so it was blocked and nothing opened; and the REPORT
-             * never carried the block at all, so paying from there flashed an
-             * id that nothing read. Either way the Bursar recorded money and
-             * got no receipt.
-             *
-             * A redirect cannot be blocked. The receipt's own Back link runs
-             * off url()->previous(), which is the filtered screen the payment
-             * was made from, so their place is kept.
-             */
-            if (in_array((int) $fee->status, [1, 2], true) || $fee->payment_plan_id) {
-                return redirect()->route($this->route . '.print', ['id' => $fee->id]);
-            }
-
-            return redirect()->back();
-            
+            $result = app(\App\Services\FeePaymentDesk::class)->take($fee, $request->all(), Auth::guard('web')->user()->id);
         } catch (\Exception $e) {
-            DB::rollBack();
             \Log::error('Fee payment error: ' . $e->getMessage(), ['trace' => $e->getTraceAsString()]);
             Flasher::addError(__('msg_updated_error'), __('msg_error'));
             return redirect()->back();
         }
+
+        if (!$result['ok']) {
+            Flasher::addError($result['error']);
+            return redirect()->back();
+        }
+
+        if (count($result['legs']) > 1) {
+            Flasher::addSuccess(__('Payment split across :count fees: :detail', [
+                'count' => count($result['legs']),
+                'detail' => implode(', ', $result['applied']),
+            ]), __('msg_success'));
+        }
+
+        if ($result['credit'] > 0) {
+            Flasher::addInfo(__('overpayment_credit_created', ['amount' => number_format($result['credit'], 2)]));
+        }
+
+        Flasher::addSuccess(__('msg_updated_successfully'), __('msg_success'));
+
+        /*
+         * Straight to the receipt, the way the admission walk-in payment
+         * already does it.
+         *
+         * This used to redirect back and flash a `receipt` id, which the
+         * LIST then turned into PopupWin() — window.open() from a
+         * page-load script. Browsers only allow that from inside a user
+         * gesture, so it was blocked and nothing opened; and the REPORT
+         * never carried the block at all, so paying from there flashed an
+         * id that nothing read. Either way the Bursar recorded money and
+         * got no receipt.
+         *
+         * A redirect cannot be blocked. The receipt's own Back link runs
+         * off url()->previous(), which is the filtered screen the payment
+         * was made from, so their place is kept.
+         */
+        if (in_array((int) $fee->status, [1, 2], true) || $fee->payment_plan_id) {
+            return redirect()->route($this->route . '.print', ['id' => $fee->id]);
+        }
+
+        return redirect()->back();
     }
 
     /**

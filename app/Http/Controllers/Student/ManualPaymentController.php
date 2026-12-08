@@ -138,80 +138,21 @@ class ManualPaymentController extends Controller
 
         $user = Student::where('id', Auth::guard('student')->user()->id)->firstOrFail();
 
-        // Verify the fee belongs to this student  
-        $fee = Fee::with('resitRequest')->whereHas('studentEnroll', function ($query) use ($user) {
-            $query->where('student_id', $user->id);
-        })
-        ->where('id', $request->fee_id)
-        ->whereIn('status', [0, 2]) // Allow unpaid (0) or partially paid (2)
-        ->firstOrFail();
+        // The checks, the file and the pending receipt live in
+        // StudentReceiptSubmission, which the activity bubble's "Send a payment
+        // receipt" sends through too.
+        $result = app(\App\Services\StudentReceiptSubmission::class)->submit($user, $request);
 
-        // A fee held by a payment plan is paid through the plan's
-        // instalments; one awaiting approval takes nothing at all. The screen
-        // already hides the upload for these — this is the lock behind it.
-        if ($fee->hasPendingPaymentPlan()) {
-            Flasher::addError(__('This fee is on a payment plan agreement that is awaiting the Vice Chancellor\'s approval. No payment can be taken on it until it is approved or rejected.'));
-            return redirect()->route($this->route . '.index');
+        $flash = ['success' => 'addSuccess', 'warning' => 'addWarning'][$result['flash']] ?? 'addError';
+        Flasher::$flash($result['message']);
+
+        if ($result['go'] === 'show') {
+            return redirect()->route($this->route . '.show', $result['receipt_id']);
         }
 
-        if ($fee->hasActivePaymentPlan()) {
-            Flasher::addError(__('msg_pay_via_payment_plan'));
-            return redirect()->route($this->route . '.index');
-        }
-
-        // Check if there's a pending multi-payment for this fee
-        if ($fee->hasPendingMultiPayment()) {
-            Flasher::addError('This fee has a pending multi-payment verification. Cannot submit another payment.');
-            return redirect()->route($this->route . '.index');
-        }
-
-        // Check if payment amount exceeds remaining balance
-        $remainingBalance = $fee->remaining_balance;
-        if ($request->amount > $remainingBalance) {
-            Flasher::addError(__('msg_payment_exceeds_balance') . ' Remaining: ' . $remainingBalance);
-            return redirect()->back()->withInput();
-        }
-
-        // Resit fees require full payment — no partial payments allowed
-        if ($fee->resitRequest && $request->amount < $remainingBalance) {
-            Flasher::addError(__('Partial payment is not allowed for resit fees. You must pay the full remaining balance.'));
-            return redirect()->back()->withInput();
-        }
-
-        // Check for existing pending receipt
-        $existingReceipt = PaymentReceipt::where('fee_id', $request->fee_id)
-            ->where('student_id', $user->id)
-            ->where('verification_status', 'pending')
-            ->first();
-
-        if ($existingReceipt) {
-            Flasher::addWarning(__('msg_payment_receipt_already_submitted'));
-            return redirect()->route($this->route . '.show', $existingReceipt->id);
-        }
-
-        // Upload receipt file
-        $receiptFile = $this->uploadMedia($request, 'receipt_file', $this->path);
-
-        // Create payment receipt record
-        // A new receipt means a new item in the queue, so the menu badge
-        // should show it now rather than when a two-minute cache expires.
-        \App\Support\PendingVerifications::forget();
-
-        $receipt = PaymentReceipt::create([
-            'fee_id' => $request->fee_id,
-            'student_id' => $user->id,
-            'receipt_file' => $receiptFile,
-            'payment_reference' => $request->payment_reference,
-            'payment_date' => $request->payment_date,
-            'amount' => $request->amount,
-            'payment_method' => \App\Support\FeesPaymentMethod::normalize($request->payment_method),
-            'student_note' => $request->student_note,
-            'verification_status' => 'pending',
-        ]);
-
-        Flasher::addSuccess(__('msg_payment_receipt_submitted_successfully'));
-        
-        return redirect()->route($this->route . '.show', $receipt->id);
+        return $result['go'] === 'back'
+            ? redirect()->back()->withInput()
+            : redirect()->route($this->route . '.index');
     }
 
     /**

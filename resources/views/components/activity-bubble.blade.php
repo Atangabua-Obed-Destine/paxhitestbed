@@ -8,6 +8,8 @@
         IN PROGRESS / REMINDERS, each line with one button; "Later" puts a reminder off until tomorrow.
       - something new that needs them: a chime, the tab title flashing and a short card beside the button.
       - "Ask": questions answered from the person's own records (App\Services\Activity\AskService).
+      - quick tasks: a few guided steps inside the panel, ending on a check screen ticked before
+        anything is saved (App\Services\Activity\Tasks, public/dashboard/js/activity-tasks.js).
     Usage: @include('components.activity-bubble', ['portal' => 'staff'|'student'|'applicant'])
 --}}
 @php
@@ -33,6 +35,8 @@
         $actAsk = \App\Services\Activity\Activity::askOn($portal);
         $actLeft = $actAsk ? app(\App\Services\Activity\AskService::class)->left($portal, $actPerson) : 0;
         $actLinks = \App\Services\Activity\Activity::links($portal, $actPerson);
+        // quick tasks (App\Services\Activity\Tasks): only those this person may do
+        $actTasks = \App\Services\Activity\Tasks\Tasks::for($portal, $actPerson);
         $actStarters = [
             'staff' => [__('What is waiting for me?'), __('Where do I record a payment?'), __('What do I teach today?')],
             'student' => [__('How much do I still owe?'), __('What is my CGPA?'), __('Which courses do I still owe?'), __('When is my next exam?')],
@@ -44,6 +48,9 @@
             'ask' => $actAsk ? route($actRoutes[1]) : null,
             'data' => $actData,
             'left' => $actLeft,
+            'tasks' => $actTasks ?: null,
+            'TL' => $actTasks ? \App\Services\Activity\Tasks\Tasks::words() : null,
+            'currency' => $actTasks ? \App\Services\Activity\Tasks\Tasks::currency() : null,
             'L' => [
                 'title' => __('Your activity'), 'empty' => __('Nothing needs you right now.'),
                 'g_now' => __('Needs you now'), 'g_unfinished' => __('Not finished'), 'g_progress' => __('In progress'), 'g_remind' => __('Reminders'),
@@ -93,6 +100,28 @@
                 <div class="pax-ask-foot" id="pax_ask_left"></div>
             </div>
         @endif
+        @if(count($actTasks))
+            <div class="pax-task-tiles" id="pax_task_tiles" aria-label="{{ __('Do it here') }}">
+                @foreach($actTasks as $taskKey => $task)
+                    <button type="button" class="pax-task-tile" data-pax-task="{{ $taskKey }}">
+                        <span class="pax-act-ic" style="background:{{ $task['color'] }}22;color:{{ $task['color'] }}"><i class="fas {{ $task['icon'] }}" aria-hidden="true"></i></span>
+                        <span><b>{{ $task['title'] }}</b><small>{{ $task['sub'] }}</small></span>
+                    </button>
+                @endforeach
+            </div>
+            <div class="pax-task-view" id="pax_task_view" hidden>
+                <div class="pax-task-bar">
+                    <button type="button" class="pax-ask-back" id="pax_task_back0"><i class="fas fa-arrow-left" aria-hidden="true"></i> {{ __('Back to your activity') }}</button>
+                    <span class="pax-task-step" id="pax_task_step"></span>
+                </div>
+                <div class="pax-task-prog" id="pax_task_prog" hidden></div>
+                <div class="pax-task-body" id="pax_task_body" aria-live="polite"></div>
+                <div class="pax-task-nav" id="pax_task_nav" hidden>
+                    <button type="button" class="pax-task-btn" id="pax_task_prev"></button>
+                    <button type="button" class="pax-task-btn go" id="pax_task_next"></button>
+                </div>
+            </div>
+        @endif
         <div class="pax-act-list" id="pax_act_list"></div>
         @if(count($actLinks))
             <div class="pax-act-foot">
@@ -104,4 +133,7 @@
     </section>
     <script>window.PAX_ACT = {!! json_encode($actConfig, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!};</script>
     <script src="{{ asset('dashboard/js/activity-bubble.js') }}?v={{ @filemtime(public_path('dashboard/js/activity-bubble.js')) }}" defer></script>
+    @if(count($actTasks))
+        <script src="{{ asset('dashboard/js/activity-tasks.js') }}?v={{ @filemtime(public_path('dashboard/js/activity-tasks.js')) }}" defer></script>
+    @endif
 @endif
