@@ -376,7 +376,7 @@
         </li>
         @endcanany
 
-        @canany(['exam-attendance', 'exam-marking', 'exam-result', 'subject-marking', 'subject-result', 'exam-publishing-view', 'grade-view', 'grade-create', 'exam-type-view', 'exam-type-create', 'admit-card-view', 'admit-card-print', 'admit-card-download', 'admit-setting-view', 'result-contribution-view', 'results-summary-view', 'senate-deliberation-view'])
+        @canany(['exam-attendance', 'exam-marking', 'exam-result', 'subject-marking', 'subject-result', 'exam-publishing-view', 'grade-view', 'grade-create', 'exam-type-view', 'exam-type-create', 'admit-card-view', 'admit-card-print', 'admit-card-download', 'admit-setting-view', 'result-contribution-view', 'results-summary-view', 'senate-deliberation-view', 'marks-deadline-manage'])
         <li class="nav-item pcoded-hasmenu {{ Request::is('admin/exam*') ? 'pcoded-trigger active' : '' }}">
             <a href="#!" class="nav-link">
                 <span class="pcoded-micon"><i class="fas fa-file-alt"></i></span>
@@ -391,6 +391,10 @@
                 @can('exam-marking')
                 <li class="{{ Request::is('admin/exam/exam-marking*') ? 'active' : '' }}"><a href="{{ route('admin.exam-marking.index') }}" class="">{{ trans_choice('module_exam_marking', 2) }}</a></li>
                 <li class="{{ Request::is('admin/exam/student-exam-config*') ? 'active' : '' }}"><a href="{{ route('admin.student-exam-config.index') }}" class="">{{ __('Student Exam Config') }}</a></li>
+                @endcan
+
+                @can('marks-deadline-manage')
+                <li class="{{ Request::is('admin/exam/marks-deadline*') ? 'active' : '' }}"><a href="{{ route('admin.marks-deadline.index') }}" class="">{{ __('Marks deadlines') }}</a></li>
                 @endcan
 
                 @can('exam-result')

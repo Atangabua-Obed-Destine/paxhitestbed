@@ -85,8 +85,14 @@
                 $anonymousCode = $row->scriptCode->anonymous_code ?? null;
                 $canMark = !$isFinalExam || !empty($anonymousCode);
                 $is_locked = $row->marks_locked;
-                $markValue = old('marks.' . $row->id, $row->achieve_marks !== null && $row->achieve_marks !== ''
-                    ? round($row->achieve_marks, 2) + 0 : '');
+                // Typed earlier and kept as a draft: the sheet opens on it.
+                $draft = $is_locked ? null : $drafts->get($row->id);
+                $shownMark = $draft ? $draft->mark : $row->achieve_marks;
+                $markValue = old('marks.' . $row->id, $shownMark !== null && $shownMark !== ''
+                    ? round($shownMark, 2) + 0 : '');
+                // Past the marks deadline for this person: read only.
+                $is_closed = isset($closed_exams[$row->id]);
+                $isOpenRow = $canMark && !$is_locked && !$is_closed;
             @endphp
 
             @if($cross_program && $rowProgram && $rowProgram->id !== $prevMarkingProgramId)
@@ -142,7 +148,7 @@
                            value="{{ $markValue }}"
                            data-v-max="{{ $maxMarks }}" data-v-min="0"
                            aria-label="{{ __('field_max_marks') }}"
-                           @unless($canMark && !$is_locked) disabled @endunless>
+                           @unless($isOpenRow) disabled @endunless>
                     @if($isFinalExam && !$canMark)
                         <span class="exm-feedback">{{ __('Awaiting student exam ID') }}</span>
                     @endif
@@ -150,9 +156,9 @@
 
                 <td>
                     <input type="text" class="exm-note" name="notes[{{ $row->id }}]"
-                           value="{{ old('notes.' . $row->id, $row->note) }}"
+                           value="{{ old('notes.' . $row->id, $draft ? $draft->note : $row->note) }}"
                            aria-label="{{ __('field_note') }}"
-                           @unless($canMark && !$is_locked) disabled @endunless>
+                           @unless($isOpenRow) disabled @endunless>
                 </td>
 
                 @if(!$isFinalExam)
@@ -161,7 +167,8 @@
                            name="absences[{{ $row->student_enroll_id }}]" form="marksForm"
                            data-enroll="{{ $row->student_enroll_id }}" placeholder="0"
                            aria-label="{{ __('Absences') }}"
-                           value="{{ $mig_absences[$row->student_enroll_id] ?? '' }}">
+                           value="{{ $mig_absences[$row->student_enroll_id] ?? '' }}"
+                           @if($is_closed) disabled @endif>
                 </td>
                 <td class="n">
                     <span class="att-score exm-tag exm-num" data-enroll="{{ $row->student_enroll_id }}">0</span>
@@ -181,6 +188,10 @@
                             <i class="fas fa-unlock"></i>
                         </button>
                         @endcan
+                    @elseif($is_closed)
+                        <span class="exm-tag"><i class="fas fa-calendar-times"></i> {{ $draft ? __('Draft, not submitted') : __('Closed') }}</span>
+                    @elseif($draft)
+                        <span class="exm-tag exm-tag-draft"><i class="fas fa-pencil-alt"></i> {{ __('Draft') }}</span>
                     @else
                         <span class="exm-tag exm-tag-open"><i class="fas fa-lock-open"></i> {{ __('exam_unlocked') }}</span>
                     @endif

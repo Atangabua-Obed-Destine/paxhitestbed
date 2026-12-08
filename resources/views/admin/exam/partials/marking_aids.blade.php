@@ -1,5 +1,5 @@
 {{--
-  The four things that help somebody typing a column of up to 88 marks.
+  The things that help somebody typing a column of up to 88 marks.
 
   All of it is additive: nothing here validates, saves or submits. The
   existing browser validation on #btnShowConfirmModal and the server-side
@@ -123,12 +123,14 @@
     recount();
 
     /* ---- 3. do not lose a half-typed column -------------------------------
-       Marks LOCK on save, so losing 60 of 88 means unlocking before they can
-       be entered again. Armed on the first edit, disarmed on submit. */
+       Armed on the first edit; disarmed when the marks are submitted or kept as
+       a draft. jQuery's .submit() fires no native submit event, so the page
+       says so itself with 'exm:kept'. */
     var dirty = false;
 
     form.addEventListener('input', function () { dirty = true; });
     form.addEventListener('submit', function () { dirty = false; });
+    form.addEventListener('exm:kept', function () { dirty = false; });
 
     window.addEventListener('beforeunload', function (event) {
         if (!dirty) { return; }

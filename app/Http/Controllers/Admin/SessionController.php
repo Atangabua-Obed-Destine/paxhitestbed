@@ -61,6 +61,11 @@ class SessionController extends Controller
             ->keyBy(fn ($d) => $d->session_id . ':' . $d->semester_type);
         $data['registrationCounts'] = $this->registrationCounts($data['rows']);
 
+        // And by when lecturers submit their marks, per semester and exam type.
+        $data['marksTypes'] = \App\Models\ExamType::where('status', '1')->orderBy('is_final')->orderBy('title')->get();
+        $data['marksDeadlines'] = \App\Models\MarksDeadline::with(['examType', 'setter'])->get()
+            ->keyBy(fn ($d) => $d->session_id . ':' . $d->semester_type . ':' . $d->exam_type_id);
+
         return view($this->view.'.index', $data);
     }
 

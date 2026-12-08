@@ -571,7 +571,14 @@ Route::middleware(['auth:web', 'XSS', 'license'])->name('admin.')->namespace('Ad
     Route::post('exam/student-exam-config', 'StudentExamConfigController@store')->name('student-exam-config.store');
     Route::get('exam/exam-marking/check-status', 'ExamMarkingController@checkStatus')->name('exam-marking.check-status');
     Route::post('exam/exam-marking/attendance-migration', 'ExamMarkingController@attendanceMigration')->name('exam-marking.attendance-migration');
+    Route::post('exam/exam-marking/draft', 'ExamMarkingController@draft')->name('exam-marking.draft');
     Route::resource('exam/exam-marking', 'ExamMarkingController');
+    // Marks deadlines: the dates, who has submitted, extensions and reminders
+    Route::get('exam/marks-deadline', 'MarksDeadlineController@index')->name('marks-deadline.index');
+    Route::post('exam/marks-deadline', 'MarksDeadlineController@store')->name('marks-deadline.store');
+    Route::post('exam/marks-deadline/{deadline}/extension', 'MarksDeadlineController@extend')->name('marks-deadline.extend');
+    Route::delete('exam/marks-deadline/extension/{extension}', 'MarksDeadlineController@endExtension')->name('marks-deadline.end-extension');
+    Route::post('exam/marks-deadline/{deadline}/remind', 'MarksDeadlineController@remind')->name('marks-deadline.remind');
     Route::post('exam/exam-marking/unlock', 'ExamMarkingController@unlock')->name('exam-marking.unlock');
     Route::post('exam/exam-marking/bulk-unlock', 'ExamMarkingController@bulkUnlock')->name('exam-marking.bulk-unlock');
     Route::get('exam/exam-result', 'ExamMarkingController@result')->name('exam-result');

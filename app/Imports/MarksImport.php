@@ -15,6 +15,10 @@ class MarksImport implements ToCollection, WithHeadingRow
 {
     protected $data;
 
+    /** Rows left out because their marks deadline is over for the person importing. */
+    public int $closed = 0;
+    public ?\App\Models\MarksDeadline $deadline = null;
+
     /**
      * @return void
      */
@@ -68,6 +72,14 @@ class MarksImport implements ToCollection, WithHeadingRow
             );
 
             if(isset($student) && isset($examType)){
+            $over = app(\App\Services\Academic\MarksDeadlines::class)->closedEnrolments(
+                [$student->id], (int) $this->data['subject'], (int) $examType->id, Auth::guard('web')->user());
+            if ($over) {
+                $this->closed++;
+                $this->deadline = reset($over);
+                continue;
+            }
+
             // Attendance Update
             Exam::updateOrCreate(
                 [

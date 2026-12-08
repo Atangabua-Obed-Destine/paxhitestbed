@@ -24,6 +24,14 @@ class ScreenDirectory
                                score scores upload marks my assigned courses marksheet',
             ],
             [
+                'route' => 'admin.marks-deadline.index',
+                'label' => 'Marks deadlines',
+                'description' => 'Set by when lecturers submit CA and exam marks, see who has not, give extra time and send reminders.',
+                'permissions' => ['marks-deadline-manage'],
+                'keywords' => 'marks deadline ca deadline submission deadline late marks who has not submitted marks
+                               extend deadline extension extra time remind lecturers outstanding marks',
+            ],
+            [
                 'route' => 'admin.subject-marking.index',
                 'label' => 'Subject marking',
                 'description' => 'Continuous assessment and subject marks.',

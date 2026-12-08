@@ -101,6 +101,7 @@
                                         <th>{{ __('Applications') }}</th>
                                         <th>{{ __('Progression') }}</th>
                                         <th>{{ __('Course registration') }}</th>
+                                        <th>{{ __('Marks deadlines') }}</th>
                                         <th>{{ __('field_action') }}</th>
                                     </tr>
                                 </thead>
@@ -320,6 +321,21 @@
                                                     </div>
                                                 </div>
                                                 @endcan
+                                            @endforeach
+                                        </td>
+                                        {{-- By when lecturers submit their marks: one chip per semester and
+                                             exam type. Who has submitted is on the Marks deadlines screen. --}}
+                                        <td>
+                                            @foreach([1, 2] as $semesterType)
+                                                @foreach($marksTypes as $marksType)
+                                                <div class="mb-1 text-nowrap">
+                                                    <small class="text-muted d-inline-block" style="min-width: 110px;">{{ $semesterType === 1 ? __('First') : __('Second') }}, {{ $marksType->title }}</small>
+                                                    @include('admin.marks-deadline.partials.date', [
+                                                        'session' => $row, 'semesterType' => $semesterType, 'type' => $marksType,
+                                                        'deadline' => $marksDeadlines[$row->id . ':' . $semesterType . ':' . $marksType->id] ?? null,
+                                                    ])
+                                                </div>
+                                                @endforeach
                                             @endforeach
                                         </td>
                                         <td>

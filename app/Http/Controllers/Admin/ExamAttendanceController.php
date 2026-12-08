@@ -908,8 +908,15 @@ class ExamAttendanceController extends Controller
         $data['type'] = $request->type;
         $data['date'] = $request->date;
 
-        Excel::import(new MarksImport($data), $request->file('import'));
+        $import = new MarksImport($data);
+        Excel::import($import, $request->file('import'));
 
+        if ($import->closed > 0) {
+            Flasher::addError(trans_choice('{1} 1 student was left out.|[2,*] :count students were left out.', $import->closed, ['count' => $import->closed])
+                . ' ' . $import->deadline->closedNote(), __('msg_error'));
+
+            return redirect()->back();
+        }
 
         Flasher::addSuccess(__('msg_updated_successfully'), __('msg_success'));
 

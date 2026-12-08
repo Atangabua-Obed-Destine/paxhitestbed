@@ -11,6 +11,7 @@ use App\Models\ExamPublishingState;
 use App\Models\IssueReturn;
 use App\Models\JournalEntry;
 use App\Models\Leave;
+use App\Models\MarksDeadline;
 use App\Models\MigrationBatch;
 use App\Models\PaymentPlanAgreement;
 use App\Models\Payroll;
@@ -20,6 +21,8 @@ use App\Models\Session;
 use App\Models\StaffAttendance;
 use App\Models\StudentLeave;
 use App\Models\SupplierBill;
+use App\Services\Academic\MarksDeadlines;
+use App\Services\Academic\MarksProgress;
 use App\Services\Mailbox\Mailbox;
 use App\Support\PendingVerifications;
 use App\User;
@@ -39,7 +42,7 @@ class StaffActivity
         $items = [];
 
         foreach ([
-            'mail', 'applications', 'results', 'migration', 'resits', 'receipts', 'platformFees',
+            'mail', 'marksDue', 'marksDeadlines', 'applications', 'results', 'migration', 'resits', 'receipts', 'platformFees',
             'paymentPlans', 'leave', 'payroll', 'journal', 'supplierBills', 'equipment', 'library',
             'teaching', 'clockIn',
         ] as $source) {
@@ -71,6 +74,74 @@ class StaffActivity
             trans_choice('{1} 1 unread message|[2,*] :count unread messages', $n, ['count' => $n]),
             __('In your mailbox'), __('Read'), route('admin.mailbox.index'), $n,
             __('New message'))] : [];
+    }
+
+    /** The lecturer's own courses with marks not submitted, against each marks deadline. */
+    protected function marksDue(User $user): array
+    {
+        $session = Session::where('status', '1')->where('current', '1')->first();
+        if (!$session || !$user->can('exam-marking')) {
+            return [];
+        }
+
+        $items = [];
+        foreach (app(MarksProgress::class)->owedBy($user, (int) $session->id) as $owed) {
+            $deadline = $owed['deadline'];
+            $open = $owed['left']->where('closed', false);
+
+            if ($open->isEmpty()) {
+                // over for them: said for two weeks, then left to the office
+                if ($deadline->closes_at->gt(now()->subDays(14))) {
+                    $n = $owed['left']->count();
+                    $items[] = Activity::item('marks_closed_' . $deadline->id, 'now', 'fa-calendar-times', '#d92d20',
+                        trans_choice('{1} :title marks closed: 1 course not submitted|[2,*] :title marks closed: :count courses not submitted', $n, ['count' => $n, 'title' => $deadline->title()]),
+                        $owed['left']->pluck('codes')->take(3)->implode(', ') . ' · ' . __('ask Academic Affairs for extra time'),
+                        __('See'), $owed['left']->first()['url'] ?? route('admin.exam-marking.index'), $n);
+                }
+                continue;
+            }
+
+            $n = $open->count();
+            // the soonest date among their open courses (an extension moves one course only)
+            $due = new MarksDeadline(['closes_at' => $open->min('closes')]);
+            if ($due->closes_at->lt(now()->subDays(14))) {
+                continue; // still open to whoever manages the deadlines, but old news
+            }
+            $near = $due->urgency() !== 'open';
+            $drafts = $open->sum('draft');
+            $items[] = Activity::item('marks_due_' . $deadline->id, $near ? 'now' : 'remind', 'fa-pen-square',
+                $due->urgency() === 'imminent' ? '#d92d20' : '#b54708',
+                trans_choice('{1} :title marks: 1 course to submit|[2,*] :title marks: :count courses to submit', $n, ['count' => $n, 'title' => $deadline->title()]),
+                __('Due :when, :left', ['when' => $due->closes_at->format('d/m H:i'), 'left' => $due->countdown()]) . ' · '
+                    . ($drafts ? __(':n marks still in draft', ['n' => $drafts]) : $open->pluck('codes')->take(3)->implode(', ') . ($n > 3 ? '…' : '')),
+                __('Enter marks'), $open->first()['url'] ?? route('admin.exam-marking.index'), $n, $near ? __('Marks due soon') : null, !$near);
+        }
+
+        return $items;
+    }
+
+    /** For whoever manages the marks deadlines: how many courses are in, as a date comes near and just after. */
+    protected function marksDeadlines(User $user): array
+    {
+        if (!$user->can(MarksDeadlines::PERMISSION)) {
+            return [];
+        }
+        $items = [];
+        $progress = app(MarksProgress::class);
+        $near = MarksDeadline::with('examType')->whereHas('session', fn ($q) => $q->where('current', '1'))
+            ->whereBetween('closes_at', [now()->subDays(14), now()->addDays(MarksDeadline::SOON_DAYS)])->orderBy('closes_at')->get();
+        foreach ($near as $deadline) {
+            $sum = $progress->summary($progress->courses((int) $deadline->session_id, (int) $deadline->semester_type, $deadline->examType));
+            if ($sum['done'] >= $sum['courses']) {
+                continue;
+            }
+            $items[] = Activity::item('marks_deadline_' . $deadline->id, 'progress', 'fa-calendar-check', '#0e7490',
+                __(':title marks: :done of :total courses in', ['title' => $deadline->title(), 'done' => $sum['done'], 'total' => $sum['courses']]),
+                trans_choice('{0} :when|{1} :when · 1 lecturer not finished|[2,*] :when · :count lecturers not finished', $sum['waiting'], ['count' => $sum['waiting'], 'when' => ucfirst($deadline->countdown())]),
+                __('See who'), route('admin.marks-deadline.index', ['session' => $deadline->session_id, 'semester_type' => $deadline->semester_type, 'type' => $deadline->exam_type_id]));
+        }
+
+        return $items;
     }
 
     /** Applications waiting at an approval step this person signs. */

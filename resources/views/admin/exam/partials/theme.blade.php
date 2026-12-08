@@ -180,7 +180,20 @@
         background:var(--ground);color:var(--body);border:1px solid var(--rule);
     }
     .exm-tag-locked{background:#fdf8ec;color:#7a5406;border-color:#e8d9a8}
+    .exm-tag-draft{background:#eef4fc;color:#1d4f91;border-color:#c6d8f0}
     .exm-tag-open{background:#eaf6ef;color:#0b6230;border-color:#bfe2cd}
+
+    /* by when, and what is still a draft: above the marks, not in a toast */
+    .exm-due{
+        display:flex;gap:.7rem;align-items:flex-start;border:1px solid var(--rule);
+        border-radius:8px;padding:.7rem 1rem;margin-bottom:.75rem;background:var(--surface);
+        font-size:.86rem;color:var(--body);
+    }
+    .exm-due i{margin-top:.2rem}
+    .exm-due b{color:var(--ink)}
+    .exm-due.is-soon{background:#fdf8ec;border-color:#e8d9a8}
+    .exm-due.is-imminent,.exm-due.is-closed{background:#fdf0ee;border-color:#f0cdc9}
+    .exm-due.is-draft{background:#eef4fc;border-color:#c6d8f0}
 
     .exm-count-bad{color:var(--bad);font-size:.82rem;font-weight:600}
     .exm-count-ok{color:var(--muted);font-size:.82rem}

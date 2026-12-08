@@ -19,6 +19,11 @@ class ExamObserver
      */
     public function saved(Exam $exam)
     {
+        // A mark saved by any route replaces whatever was still typed as a draft
+        if (!$exam->wasRecentlyCreated && $exam->wasChanged('achieve_marks')) {
+            \App\Models\ExamMarkDraft::where('exam_id', $exam->id)->delete();
+        }
+
         // Check if relevant fields were changed
         if ($exam->wasChanged(['achieve_marks', 'marks', 'contribution', 'attendance']) || $exam->wasRecentlyCreated) {
             $this->recalculateSubjectMarking($exam->student_enroll_id, $exam->subject_id);

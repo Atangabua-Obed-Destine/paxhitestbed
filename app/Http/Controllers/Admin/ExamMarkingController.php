@@ -16,6 +16,7 @@ use App\Models\Section;
 use App\Models\Subject;
 use App\Models\Grade;
 use App\Models\Exam;
+use App\Models\ExamMarkDraft;
 use App\Models\ClassRoutine;
 use App\Models\StudentEnroll;
 use App\Models\StudentAttendance;
@@ -42,7 +43,7 @@ class ExamMarkingController extends Controller
         $this->path = 'exam';
         $this->access = 'exam';
 
-        $this->middleware('permission:'.$this->access.'-marking', ['only' => ['index','store']]);
+        $this->middleware('permission:'.$this->access.'-marking', ['only' => ['index','store','draft']]);
         $this->middleware('permission:'.$this->access.'-result', ['only' => ['result']]);
     }
 
@@ -206,12 +207,15 @@ class ExamMarkingController extends Controller
 
             // Check Subject Access
             $subject_check = Subject::where('id', $subject);
-            $subject_check->with('classes')->whereHas('classes', function ($query) use ($teacher_id, $session, $superAdmin, $hasAssignments){
+            // Whoever manages the marks deadlines may open any course's sheet: they
+            // enter marks for a lecturer once the deadline has passed.
+            $managesMarks = Auth::guard('web')->user()->can(\App\Services\Academic\MarksDeadlines::PERMISSION);
+            $subject_check->with('classes')->whereHas('classes', function ($query) use ($teacher_id, $session, $superAdmin, $hasAssignments, $managesMarks){
                 if(isset($session)){
                     $query->where('session_id', $session);
                 }
                 // Only filter by teacher_id if user is NOT super admin AND has NO staff assignments
-                if(!$superAdmin && !$hasAssignments){
+                if(!$superAdmin && !$hasAssignments && !$managesMarks){
                     $query->where('teacher_id', $teacher_id);
                 }
             })->firstOrFail();
@@ -349,6 +353,17 @@ class ExamMarkingController extends Controller
                 }
         }
 
+        // The marks deadline over this sheet, the rows it closes for this
+        // person, and what was typed here and not submitted yet.
+        $sheet = collect($data['rows'] ?? []);
+        $marksRules = app(\App\Services\Academic\MarksDeadlines::class);
+        $marksUser = Auth::guard('web')->user();
+        $data['marks_deadlines'] = $marksRules->onSheet($sheet, $marksUser);
+        $data['closed_exams'] = collect($data['marks_deadlines'])->contains('closed', true)
+            ? $marksRules->closedExams($sheet->pluck('id'), $marksUser) : [];
+        $data['drafts'] = $sheet->isEmpty() ? collect()
+            : ExamMarkDraft::with('saver')->whereIn('exam_id', $sheet->reject(fn ($r) => $r->marks_locked)->pluck('id'))->get()->keyBy('exam_id');
+
         // Attendance weight (from result-contribution) for the inline attendance-migration panel.
         $data['attendance_weight'] = 0;
         if (!empty($request->subject) && $request->subject != '0') {
@@ -402,6 +417,21 @@ class ExamMarkingController extends Controller
             }
         }
 
+        // Absences typed and kept as a draft come back with their dates.
+        $draftAttendance = $data['drafts']->pluck('attendance')->filter();
+        if ($draftAttendance->isNotEmpty() && empty($request->start_date)) {
+            $dates = $draftAttendance->first();
+            $data['mig_start_date'] = $dates['start'] ?? null;
+            $data['mig_end_date'] = $dates['end'] ?? null;
+            $data['mig_total_classes'] = $dates['total'] ?? null;
+            foreach ($sheet as $row) {
+                $typed = optional($data['drafts']->get($row->id))->attendance;
+                if ($typed) {
+                    $data['mig_absences'][$row->student_enroll_id] = $typed['absences'];
+                }
+            }
+        }
+
         return view($this->view.'.marking', $data);
     }
 
@@ -433,9 +463,24 @@ class ExamMarkingController extends Controller
         $marks = $validated['marks'] ?? [];
         $notes = $validated['notes'] ?? [];
 
+        // Past the marks deadline, for this person and these students? Those rows
+        // are dropped whatever the page showed: a sheet opened before the
+        // deadline can still be sent after it.
+        $closedNote = $this->dropClosed($request, $marks, $notes);
+
         $examIds = collect([$marks, $notes])->flatMap(function ($items) {
             return is_array($items) ? array_keys($items) : [];
         })->unique()->filter()->values();
+
+        if ($closedNote !== null) {
+            $anythingLeft = $examIds->isNotEmpty() || collect($request->absences)->contains(fn ($v) => $v !== null && $v !== '');
+            if (!$anythingLeft) {
+                Flasher::addError($closedNote, __('msg_error'));
+
+                return redirect()->back()->withInput();
+            }
+            Flasher::addWarning($closedNote, __('msg_warning'));
+        }
 
         // Is an attendance migration bundled into this same Save?
         $migReady = $request->filled('start_date') && $request->filled('end_date')
@@ -490,6 +535,7 @@ class ExamMarkingController extends Controller
 
         $blocked = [];
         $updatedCount = 0;
+        $submittedCount = 0; // marks given; a student left blank is not one
         $currentUserId = Auth::guard('web')->id();
         $syncPairs = collect();
 
@@ -637,7 +683,9 @@ class ExamMarkingController extends Controller
                 // Cast in one place rather than at the assignment, so the
                 // column never sees a raw request value.
                 $exam->achieve_marks = \App\Support\ExamMark::toStore($markValue);
-                $exam->marks_locked = 1; // Lock upon saving
+                // A submitted mark locks. A student left blank does not: their
+                // box stays open so the lecturer can still give the mark.
+                $exam->marks_locked = $exam->achieve_marks === null ? 0 : 1;
                 $exam->note = $noteValue;
                 $exam->updated_by = $currentUserId;
 
@@ -662,6 +710,7 @@ class ExamMarkingController extends Controller
 
                 if ($changed) {
                     $updatedCount++;
+                    $submittedCount += $exam->achieve_marks === null ? 0 : 1;
                 }
 
                 // Collect sync pairs from the already-loaded exam (no extra query)
@@ -670,6 +719,9 @@ class ExamMarkingController extends Controller
                     $syncPairs->put($key, ['enroll' => $exam->student_enroll_id, 'subject' => $exam->subject_id]);
                 }
             }
+
+            // What was submitted is no longer a draft.
+            ExamMarkDraft::whereIn('exam_id', $examIds->all())->delete();
 
             \Illuminate\Support\Facades\DB::commit();
         } catch (\Exception $e) {
@@ -693,10 +745,11 @@ class ExamMarkingController extends Controller
             // Flash detailed success data so the view can show a prominent success modal
             $firstExamModel = $allExams->first();
             session()->flash('marks_saved', [
-                'count'   => $updatedCount,
+                'count'   => $submittedCount,
                 'subject' => ($firstExamModel->subject->code ?? '') . ' - ' . ($firstExamModel->subject->title ?? ''),
                 'type'    => $firstExamModel->type->title ?? '',
                 'blocked' => count($blocked),
+                'open'    => $allExams->filter(fn ($e) => !$e->marks_locked && $e->achieve_marks === null)->count() - count($blocked),
             ]);
         }
 
@@ -754,6 +807,109 @@ class ExamMarkingController extends Controller
         }
 
         return redirect()->back();
+    }
+
+    /**
+     * Keep what is typed on the sheet without submitting it, so the lecturer
+     * can stop and carry on later. Nothing reaches the results: drafts live in
+     * their own table and only the sheet reads them. Saving a draft again
+     * replaces it.
+     */
+    public function draft(Request $request)
+    {
+        $data = $request->validate([
+            'marks' => 'nullable|array',
+            'notes' => 'nullable|array',
+            'notes.*' => 'nullable|string|max:1000',
+            'absences' => 'nullable|array',
+            'absences.*' => 'nullable|integer|min:0',
+            'start_date' => 'nullable|date',
+            'end_date' => 'nullable|date',
+            'total_classes' => 'nullable|integer|min:1',
+        ]);
+        $marks = $data['marks'] ?? [];
+        $notes = $data['notes'] ?? [];
+        $closedNote = $this->dropClosed($request, $marks, $notes);
+        $absences = (array) $request->absences;
+
+        $exams = Exam::with(['type', 'scriptCode', 'studentEnroll.student'])
+            ->whereIn('id', array_unique(array_merge(array_keys($marks), array_keys($notes))))
+            ->where(fn ($q) => $q->whereNull('marks_locked')->orWhere('marks_locked', 0))->get();
+
+        $kept = 0;
+        $refused = [];
+        $userId = Auth::guard('web')->id();
+
+        \Illuminate\Support\Facades\DB::transaction(function () use ($exams, $marks, $notes, $absences, $data, $userId, &$kept, &$refused) {
+            foreach ($exams as $exam) {
+                if (optional($exam->type)->is_final && !$exam->scriptCode) {
+                    continue;
+                }
+                $typed = $marks[$exam->id] ?? null;
+                $why = \App\Support\ExamMark::refusal($typed, optional($exam->type)->marks !== null ? (float) $exam->type->marks : null);
+                if ($why !== null) {
+                    // a final sheet is anonymous: its students are known by their script code only
+                    $who = optional($exam->type)->is_final ? $exam->scriptCode->anonymous_code
+                        : trim(optional(optional($exam->studentEnroll)->student)->first_name . ' ' . optional(optional($exam->studentEnroll)->student)->last_name);
+                    $refused[] = $who . ': ' . $why;
+                    continue;
+                }
+                $mark = \App\Support\ExamMark::toStore($typed);
+                $note = trim((string) ($notes[$exam->id] ?? '')) ?: null;
+                $absent = $absences[$exam->student_enroll_id] ?? null;
+                $attendance = $absent === null || $absent === '' ? null : [
+                    'absences' => (int) $absent, 'start' => $data['start_date'] ?? null,
+                    'end' => $data['end_date'] ?? null, 'total' => $data['total_classes'] ?? null,
+                ];
+
+                $saved = $exam->achieve_marks === null ? null : (float) $exam->achieve_marks;
+                if ($mark === $saved && $note === (trim((string) $exam->note) ?: null) && $attendance === null) {
+                    ExamMarkDraft::where('exam_id', $exam->id)->delete();
+                    continue;
+                }
+                ExamMarkDraft::updateOrCreate(['exam_id' => $exam->id],
+                    ['mark' => $mark, 'note' => $note, 'attendance' => $attendance, 'saved_by' => $userId]);
+                $kept += $mark === null ? 0 : 1;
+            }
+        });
+
+        if ($closedNote !== null && $exams->isEmpty()) {
+            return response()->json(['ok' => false, 'message' => $closedNote], 422);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'saved' => $kept,
+            'message' => trans_choice('{0} Draft saved at :time.|{1} Draft saved at :time: 1 mark, not submitted yet.|[2,*] Draft saved at :time: :count marks, not submitted yet.', $kept, ['count' => $kept, 'time' => now()->format('H:i')]),
+            'refused' => $refused,
+            'closed' => $closedNote,
+        ]);
+    }
+
+    /**
+     * Take out of a save the rows whose marks deadline is over for this person,
+     * and say so. The absences typed on a CA sheet close with its marks.
+     */
+    protected function dropClosed(Request $request, array &$marks, array &$notes): ?string
+    {
+        $user = Auth::guard('web')->user();
+        $rules = app(\App\Services\Academic\MarksDeadlines::class);
+
+        $closed = $rules->closedExams(array_merge(array_keys($marks), array_keys($notes)), $user);
+        $marks = array_diff_key($marks, $closed);
+        $notes = array_diff_key($notes, $closed);
+
+        $absences = array_filter((array) $request->absences, fn ($v) => $v !== null && $v !== '');
+        $closedEnrols = [];
+        if ($absences) {
+            $type = (int) ($request->type ?? $request->exam_type) ?: null;
+            $closedEnrols = $rules->closedEnrolments(array_keys($absences), (int) $request->subject ?: null, $type, $user);
+            $request->merge(['absences' => array_diff_key((array) $request->absences, $closedEnrols)]);
+        }
+
+        $deadline = reset($closed) ?: reset($closedEnrols);
+
+        return $deadline ? $deadline->closedNote() : null;
     }
 
     /**
@@ -1186,6 +1342,8 @@ class ExamMarkingController extends Controller
             ->get();
         
         $marksEntered = $examRecords->whereNotNull('achieve_marks')->count();
+        $drafted = ExamMarkDraft::whereIn('exam_id', $examRecords->whereNull('achieve_marks')->pluck('id'))->whereNotNull('mark')->count();
+        $inDraft = $drafted ? ' · ' . __(':n in draft', ['n' => $drafted]) : '';
         $lockedCount = $examRecords->where('marks_locked', 1)->count();
         $pendingCount = $totalStudents - $marksEntered;
         
@@ -1200,7 +1358,7 @@ class ExamMarkingController extends Controller
         if ($marksEntered == 0) {
             return response()->json([
                 'status' => 'not_taken',
-                'message' => 'Marks not entered yet',
+                'message' => $drafted ? __('Not submitted yet') . $inDraft : 'Marks not entered yet',
                 'icon' => 'fas fa-clock',
                 'color' => 'warning',
                 'total' => $totalStudents,
@@ -1212,7 +1370,7 @@ class ExamMarkingController extends Controller
         } elseif ($pendingCount > 0) {
             return response()->json([
                 'status' => 'partial',
-                'message' => $marksEntered . '/' . $totalStudents . ' entered',
+                'message' => $marksEntered . '/' . $totalStudents . ' entered' . $inDraft,
                 'icon' => 'fas fa-user-clock',
                 'color' => 'info',
                 'total' => $totalStudents,
@@ -1259,6 +1417,17 @@ class ExamMarkingController extends Controller
             'absences'      => 'required|array',
             'absences.*'    => 'nullable|integer|min:0',
         ]);
+
+        // It belongs to the CA, so it closes with the CA marks deadline.
+        $noMarks = [];
+        $noNotes = [];
+        $closedNote = $this->dropClosed($request, $noMarks, $noNotes);
+        if ($closedNote !== null) {
+            Flasher::addWarning($closedNote, __('msg_warning'));
+            if (!collect($request->absences)->contains(fn ($v) => $v !== null && $v !== '')) {
+                return redirect()->back();
+            }
+        }
 
         $subjectId = (int) $request->subject;
         $T         = (int) $request->total_classes;

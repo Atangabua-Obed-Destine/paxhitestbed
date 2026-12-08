@@ -629,7 +629,7 @@
                         </div>
                         <small class="text-muted d-block">
                             <i class="fas fa-info-circle"></i>
-                            {{ __('Optional: to also record attendance, set the dates + total classes and enter each student\'s absences below, then click Update — it saves marks and attendance together. Presents = Total Classes − Absences; records are placed on real class days from the timetable when available. Saving REPLACES the student\'s entire attendance for this subject; students left blank are untouched.') }}
+                            {{ __('Optional: to also record attendance, set the dates + total classes and enter each student\'s absences below, then click Submit marks: it saves marks and attendance together. Save draft keeps them here without recording them. Presents = Total Classes − Absences; records are placed on real class days from the timetable when available. Saving REPLACES the student\'s entire attendance for this subject; students left blank are untouched.') }}
                         </small>
                     </div>
                 </div>
@@ -678,13 +678,24 @@
                                 ?? optional(optional($firstRow)->subject)->code,
                         ])
 
+                        @include('admin.exam.partials.marking_deadline')
+
                         @include('admin.exam.partials.marking_table')
                     </div>
 
                     <div class="exm-actions">
-                        <button type="button" class="exm-btn exm-btn-main" id="btnShowConfirmModal">
-                            <i class="fas fa-check"></i> {{ __('btn_update') }}
+                        @if(count($closed_exams) < count($rows))
+                        <button type="button" class="exm-btn" id="btnSaveDraft" data-url="{{ route('admin.exam-marking.draft') }}"
+                                data-saving="{{ __('Saving…') }}"
+                                data-refused="{{ __('Not kept:') }}"
+                                data-failed="{{ __('The draft was not saved. Check your connection and try again; what you typed is still here.') }}">
+                            <i class="far fa-save"></i> {{ __('Save draft') }}
                         </button>
+                        <button type="button" class="exm-btn exm-btn-main" id="btnShowConfirmModal">
+                            <i class="fas fa-check"></i> {{ __('Submit marks') }}
+                        </button>
+                        @endif
+                        <span id="exmDraftState" class="exm-count-ok" role="status"></span>
 
                         <div class="exm-right">
                             {{-- The inline red message per field already exists; this is
@@ -695,6 +706,7 @@
                     </div>
 
                     @include('admin.exam.partials.marking_aids')
+                    @include('admin.exam.partials.marking_draft')
                     @else
                     <div class="card-block">
                         <h5>{{ __('no_result_found') }}</h5>
@@ -1039,7 +1051,8 @@
                         <i class="fas fa-exclamation-circle fa-2x mr-3"></i>
                         <div>
                             <strong>Please Review Before Submitting!</strong>
-                            <p class="mb-0 small">Once submitted, marks will be saved. Ensure all entries are correct before proceeding.</p>
+                            <p class="mb-0 small">{{ __('Submitted marks are locked: only the office can open them again. Not finished? Cancel and use Save draft.') }}</p>
+                            <p class="mb-0 small" id="confirmOpenNote" style="display:none"><strong></strong></p>
                         </div>
                     </div>
                 </div>
@@ -1081,11 +1094,16 @@
                     </div>
                 </div>
 
-                <h4 class="text-success mb-3">All Done!</h4>
+                <h4 class="text-success mb-3">{{ ($saved['open'] ?? 0) > 0 ? __('Submitted') : 'All Done!' }}</h4>
 
                 <p class="mb-2" style="font-size:16px;">
                     <strong>{{ $saved['count'] }}</strong> mark(s) have been saved and locked.
                 </p>
+                @if(($saved['open'] ?? 0) > 0)
+                <p class="mb-2">
+                    {{ trans_choice('{1} 1 student still has no mark. Their box is open: come back and submit it.|[2,*] :count students still have no mark. Their boxes are open: come back and submit them.', $saved['open'], ['count' => $saved['open']]) }}
+                </p>
+                @endif
 
                 <div class="card bg-light border-0 mx-auto" style="max-width:360px;">
                     <div class="card-body py-2 px-3 text-left" style="font-size:14px;">
@@ -1460,6 +1478,7 @@
             // Calculate statistics
             var totalStudents = 0;
             var markedCount = 0;
+            var alreadyIn = 0;      // submitted before, shown but not sent again
             var unmarkedCount = 0;
             var totalMarks = 0;
             var passCount = 0;
@@ -1480,7 +1499,7 @@
                 totalStudents++;
                 
                 if ($input.is(':disabled')) {
-                    unmarkedCount++;
+                    if ($input.val().trim() !== '') { alreadyIn++; } else { unmarkedCount++; }
                     return true;
                 }
                 
@@ -1529,12 +1548,13 @@
             
             // Calculate averages and rates
             var averageMarks = markedCount > 0 ? (totalMarks / markedCount).toFixed(2) : 0;
-            var completionRate = totalStudents > 0 ? Math.round((markedCount / totalStudents) * 100) : 0;
+            var completionRate = totalStudents > 0 ? Math.round(((markedCount + alreadyIn) / totalStudents) * 100) : 0;
             var passRate = markedCount > 0 ? Math.round((passCount / markedCount) * 100) : 0;
             
             // Update modal with statistics
             $("#totalStudents").text(totalStudents);
-            $("#markedCount").text(markedCount);
+            $("#markedCount").text(markedCount + (alreadyIn ? ' (+' + alreadyIn + ')' : ''))
+                .attr('title', alreadyIn ? "{{ __('In brackets: marks submitted before') }}" : '');
             $("#unmarkedCount").text(unmarkedCount);
             $("#averageMarks").text(averageMarks + '/' + maxMarksValue);
             $("#completionRate").text(completionRate + '%');
@@ -1567,12 +1587,9 @@
                 $("#lowestMarks").text('--');
             }
             
-            // Warn about unmarked students
-            if (unmarkedCount > 0 && markedCount > 0) {
-                if (!confirm('Note: ' + unmarkedCount + ' student(s) have no marks entered. Do you want to continue?')) {
-                    return;
-                }
-            }
+            // Students left blank are not locked: say so where the marks are confirmed
+            $('#confirmOpenNote').toggle(unmarkedCount > 0).find('strong').text(
+                "{{ __(':n student(s) have no mark. They stay open, and this course is not fully submitted until they have one.') }}".replace(':n', unmarkedCount));
             
             // Attendance summary: only when a migration is bundled (dates + total + ≥1 absence entered)
             var attStart = $('#att_start_date').val();
@@ -1599,6 +1616,7 @@
             $("#confirmMarksModal").modal('hide');
             
             setTimeout(function() {
+                document.getElementById('marksForm').dispatchEvent(new Event('exm:kept'));
                 $('#marksForm').submit();
             }, 300);
         });
