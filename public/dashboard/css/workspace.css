@@ -147,16 +147,13 @@
 
     /* "Ask PAX" lives in the status bar here, so nothing floats over the
        screen; its window opens just above the bar. */
-    html.ws #pax-chat { bottom: calc(var(--ws-status, 24px) + 8px); }
-    html.ws #pax-chat-toggle { display: none !important; }
-    html.ws #pax-chat-panel { max-height: calc(100vh - 140px); }
 }
 
 @keyframes ws-spin { to { transform: rotate(360deg); } }
 
 /* A screen inside a tab: its content only; the window around it has the rest. */
 html.ws-framed .pcoded-navbar, html.ws-framed .pcoded-header, html.ws-framed .site-announcement,
-html.ws-framed .loader-bg, html.ws-framed #pax-chat { display: none !important; }
+html.ws-framed .loader-bg, html.ws-framed .pax-actw, html.ws-framed .pax-act-panel { display: none !important; }
 html.ws-framed body { background: #eef0f3; font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; }
 html.ws-framed .pcoded-main-container,
 html.ws-framed .pcoded-navbar ~ .pcoded-main-container,

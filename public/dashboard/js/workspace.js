@@ -632,25 +632,18 @@
     status.append(make('span', 'ws-spacer'), go, clock);
     document.body.appendChild(status);
 
-    // The assistant's launcher floats over the screen's corner; on the
-    // desktop layout it is a button here instead, pressing the real one.
-    // The widget comes after this script in the page, so wait for it.
-    var addAsk = function () {
-        var chatToggle = document.getElementById('pax-chat-toggle');
-        if (!chatToggle) return;
-        var ask = make('button', 'ws-ask', textOf(chatToggle.querySelector('.pax-chat-toggle-label')) || 'Ask PAX');
-        ask.type = 'button';
-        ask.addEventListener('click', function () {
-            var panel = document.getElementById('pax-chat-panel');
-            var close = document.getElementById('pax-chat-close');
-            if (panel && !panel.hidden && close) close.click(); else chatToggle.click();
-        });
-        var showUnread = function () { ask.classList.toggle('unread', chatToggle.classList.contains('has-unread')); };
-        new MutationObserver(showUnread).observe(chatToggle, { attributes: true, attributeFilter: ['class'] });
-        showUnread();
-        status.insertBefore(ask, clock);
-    };
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', addAsk); else addAsk();
+    // The activity bubble's count in the status bar; a click opens the bubble
+    // (resources/views/components/activity-bubble.blade.php).
+    var act = make('button', 'ws-ask', T.activity || 'Your activity');
+    act.type = 'button'; act.hidden = true; act.setAttribute('data-pax-act-toggle', '');
+    act.addEventListener('click', function () { if (window.paxActivity) window.paxActivity.toggle(); });
+    document.addEventListener('pax:activity', function (e) {
+        var d = e.detail || {};
+        act.hidden = false;
+        act.textContent = (T.activity || 'Your activity') + (d.needs ? ' · ' + d.needs : '');
+        act.classList.toggle('unread', !!d.needs);
+    });
+    status.insertBefore(act, clock);
 
     var showConn = function () {
         status.dataset.conn = navigator.onLine ? 'online' : 'offline';

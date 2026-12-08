@@ -355,18 +355,7 @@
     {{-- Dynamic Popup Component for Admin Portal --}}
     @include('components.dynamic-popup', ['area' => 'admin_portal'])
 
-    {{-- Third-party support chatbot, loaded only when one is configured. The
-         host it used to point at unconditionally no longer resolves, so every
-         page load spent a failed DNS lookup on it. Set CHATBOT_SCRIPT_URL and
-         CHATBOT_UUID to switch it back on. --}}
-    @if(config('services.chatbot.script_url') && config('services.chatbot.uuid'))
-        <script defer src="{{ config('services.chatbot.script_url') }}"
-                data-chatbot-uuid="{{ config('services.chatbot.uuid') }}"
-                data-iframe-width="420" data-iframe-height="745" data-language="{{ app()->getLocale() }}"></script>
-    @endif
-
-
-    @include('components.chat-widget')
+    @include('components.activity-bubble', ['portal' => 'staff'])
     {{-- Says a click landed, and stops the same form being sent twice. --}}
     @include('partials.loading-screen')
 

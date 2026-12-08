@@ -246,8 +246,9 @@ foreach ([
 }
 
 // Both of these already asked for the inset and were getting zero.
-ok('the chat launcher clears the bar',
-    (bool) preg_match('~#pax-chat\s*\{[^}]*calc\(var\(--app-nav-h\)~s', $shell));
+// The activity bubble measures the bar itself, wherever it is dragged to.
+ok('the activity bubble clears the bar',
+    str_contains(file_get_contents($base . '/public/dashboard/js/activity-bubble.js'), "querySelector('.app-nav')"));
 ok('the install card clears the bar',
     (bool) preg_match('~\.pwa-install--floating\s*\{[^}]*calc\(var\(--app-nav-h\)~s', $shell));
 
@@ -303,7 +304,7 @@ ok('and a desktop block after it', $desktopAt !== false && $desktopAt > $mobileA
 
 $mobileBlock = substr($shell, $mobileAt, $desktopAt - $mobileAt);
 
-foreach (['.modal:not(.app-sheet) .modal-dialog', '.app-nav {', '.app-link {', '#pax-chat'] as $rule) {
+foreach (['.modal:not(.app-sheet) .modal-dialog', '.app-nav {', '.app-link {'] as $rule) {
     ok('"' . $rule . '" is inside the mobile block', str_contains($mobileBlock, $rule));
 }
 
@@ -356,7 +357,7 @@ echo PHP_EOL . "=== 10. it holds up at small sizes and over dialogs ===" . PHP_E
  */
 
 // The bar leaves while a dialog is open. Lowering it instead would put it
-// under the chat launcher, which it has to stay above.
+// under the activity bubble, which it has to stay above.
 ok('the bar yields to an open dialog',
     (bool) preg_match('~body\.modal-open\s+\.app-nav\s*\{[^}]*transform:\s*translateY\(100%\)~s', $shell));
 ok('and it moves rather than blinking', str_contains($shell, '.app-nav {') && (bool) preg_match('~\.app-nav\s*\{[^}]*transition:[^}]*transform~s', $shell));

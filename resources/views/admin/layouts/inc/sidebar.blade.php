@@ -1720,7 +1720,7 @@
         @endcanany
 
         @canany(['setting-view', 'province-view', 'province-create', 'district-view', 'district-create', 'language-view', 'language-create', 'translations-view', 'translations-create', 'setting-mail', 'setting-sms', 'setting-payment', 'application-setting-view', 'religion-view', 'religion-create', 'schedule-setting-view', 'role-view', 'role-edit', 'field-staff', 'field-student', 'field-application', 'student-panel-view'])
-        <li class="nav-item pcoded-hasmenu {{ Request::is('admin/setting*') ? 'pcoded-trigger active' : '' }} {{ Request::is('admin/translations*') ? 'pcoded-trigger active' : '' }} {{ Request::is('admin/chat*') ? 'pcoded-trigger active' : '' }}">
+        <li class="nav-item pcoded-hasmenu {{ Request::is('admin/setting*') ? 'pcoded-trigger active' : '' }} {{ Request::is('admin/translations*') ? 'pcoded-trigger active' : '' }}">
             <a href="#!" class="nav-link">
                 <span class="pcoded-micon"><i class="fas fa-cog"></i></span>
                 <span class="pcoded-mtext">{{ trans_choice('module_setting', 2) }}</span>
@@ -1766,16 +1766,8 @@
                 <li class="{{ Request::is('admin/setting/application-setting*') ? 'active' : '' }}"><a href="{{ route('admin.application-setting.index') }}" class="">{{ trans_choice('module_application_setting', 1) }}</a></li>
                 @endcan
 
-                @can('chat-setting-view')
-                <li class="{{ Request::is('admin/chat/setting*') ? 'active' : '' }}"><a href="{{ route('admin.chat-setting.index') }}" class="">{{ __('Chat Assistant') }}</a></li>
-                @endcan
-
-                @can('chat-knowledge-view')
-                <li class="{{ Request::is('admin/chat/knowledge*') ? 'active' : '' }}"><a href="{{ route('admin.chat-knowledge.index') }}" class="">{{ __('Chat Knowledge Base') }}</a></li>
-                @endcan
-
-                @can('chat-conversation-view')
-                <li class="{{ Request::is('admin/chat/conversation*') ? 'active' : '' }}"><a href="{{ route('admin.chat-conversation.index') }}" class="">{{ __('Chat Conversations') }}</a></li>
+                @can('activity-setting-view')
+                <li class="{{ Request::is('admin/setting/activity*') ? 'active' : '' }}"><a href="{{ route('admin.activity-setting.index') }}" class="">{{ __('Activity bubble') }}</a></li>
                 @endcan
 
                 @canany(['religion-view', 'religion-create', 'religion-edit', 'religion-delete'])
@@ -1904,8 +1896,6 @@
         @endcanany
 
     </ul>
-    {{-- <script defer src="https://chatbot.innovakickstarter.com/vendor/chatbot/js/external-chatbot.js" data-chatbot-uuid="da16e707-2e49-4691-a562-423c7cd25ac3" data-iframe-width="420" data-iframe-height="745" data-language="en" ></script> --}}
-
     {{-- Platform Fee Pending Badge Script --}}
     @push('scripts')
     <script>

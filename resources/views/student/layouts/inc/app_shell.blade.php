@@ -248,9 +248,6 @@
         /* Both of these already ask for the safe-area inset; until
            viewport-fit=cover was set it resolved to zero and they sat in the
            home-indicator strip. Now they clear the inset AND the bar. */
-        #pax-chat {
-            bottom: calc(var(--app-nav-h) + 14px + env(safe-area-inset-bottom, 0px)) !important;
-        }
         .pwa-install--floating {
             bottom: calc(var(--app-nav-h) + 14px + env(safe-area-inset-bottom, 0px)) !important;
         }

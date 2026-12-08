@@ -4122,6 +4122,6 @@
 {{-- Dynamic Popup Component for Applicant Portal --}}
 @include('components.dynamic-popup', ['area' => 'applicant_portal'])
 
-    @include('components.chat-widget')
+    @include('components.activity-bubble', ['portal' => 'applicant'])
 </body>
 </html>

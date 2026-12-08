@@ -1,0 +1,99 @@
+/*
+ * The activity bubble (resources/views/components/activity-bubble.blade.php,
+ * public/dashboard/js/activity-bubble.js). Modelled on PosInnova's activity widget.
+ */
+.pax-actw { position: fixed; z-index: 1039; width: 68px; height: 68px; top: 70%; right: 4px; display: flex; align-items: center; justify-content: center; touch-action: none; }
+.pax-actw[hidden], .pax-act-panel[hidden], .pax-act-back[hidden], .pax-act-peek[hidden], .pax-ask-view[hidden] { display: none !important; }
+.pax-act-btn { position: relative; width: 56px; height: 56px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; background: #0e7490; color: #fff;
+    box-shadow: 0 5px 14px rgba(0, 0, 0, .28); display: flex; align-items: center; justify-content: center; font-size: 24px; touch-action: none; transition: opacity .15s, transform .15s; }
+.pax-act-btn:hover { transform: scale(1.04); }
+.pax-act-btn:focus-visible { outline: 3px solid #f59e0b; outline-offset: 3px; }
+.pax-actw.pax-act-drag .pax-act-btn { opacity: .85; cursor: grabbing; transform: none; }
+.pax-actw.pax-act-hot .pax-act-btn { background: #d92d20; }
+.pax-actw.pax-act-hot::before { content: ''; position: absolute; width: 56px; height: 56px; border-radius: 50%; background: #d92d20; opacity: .35; animation: paxActPulse 1.4s ease-out infinite; pointer-events: none; }
+@keyframes paxActPulse { from { transform: scale(1); opacity: .45; } to { transform: scale(1.45); opacity: 0; } }
+.pax-act-badge { position: absolute; top: -4px; right: -4px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; border: 2px solid #fff;
+    background: #3f3f46; color: #fff; font-size: 11.5px; font-weight: 800; line-height: 18px; text-align: center; font-family: inherit; }
+.pax-act-badge.hot { background: #b42318; }
+.pax-act-badge[hidden] { display: none; }
+.pax-act-peek { position: absolute; top: 50%; right: 72px; transform: translateY(-50%); width: max-content; max-width: min(300px, calc(100vw - 96px)); background: #1c1c1e; color: #fff;
+    border-radius: 14px; padding: 9px 12px; box-shadow: 0 10px 24px rgba(0, 0, 0, .28); cursor: pointer; font-size: 13px; line-height: 1.35; animation: paxActIn .25s ease-out; }
+.pax-act-peek b { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: #fda29b; }
+.pax-act-left .pax-act-peek { right: auto; left: 72px; }
+@keyframes paxActIn { from { opacity: 0; transform: translateY(-50%) scale(.95); } to { opacity: 1; transform: translateY(-50%) scale(1); } }
+
+.pax-act-back { position: fixed; inset: 0; z-index: 1044; background: rgba(15, 23, 42, .45); }
+.pax-act-panel { position: fixed; z-index: 1045; width: 380px; max-width: calc(100vw - 24px); max-height: min(76vh, 640px); display: flex; flex-direction: column;
+    background: #fff; color: #0f172a; border-radius: 18px; box-shadow: 0 18px 50px rgba(15, 23, 42, .3); font-size: 14px; line-height: 1.4; overflow: hidden; text-align: left; }
+.pax-act-grab { display: none; width: 42px; height: 4px; border-radius: 4px; background: rgba(100, 116, 139, .35); margin: 10px auto 2px; }
+.pax-act-head { display: flex; align-items: center; gap: 8px; padding: 14px 12px 4px 18px; }
+.pax-act-head h3 { flex: 1; margin: 0; font-size: 17px; font-weight: 800; color: #0f172a; }
+.pax-act-mute { border: 1px solid #cbd5e1; background: #fff; color: #334155; border-radius: 999px; min-height: 32px; padding: 3px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
+.pax-act-x { width: 36px; height: 36px; border: 0; border-radius: 10px; background: #f1f5f9; color: #334155; font-size: 20px; line-height: 1; cursor: pointer; }
+.pax-act-list { overflow-y: auto; padding: 4px 12px 10px; -webkit-overflow-scrolling: touch; }
+.pax-act-g { margin: 10px 6px 6px; font-size: 10.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #64748b; }
+.pax-act-g.pax-g-now { color: #b42318; }
+.pax-act-row { display: flex; align-items: center; gap: 10px; padding: 10px; margin-bottom: 8px; border-radius: 14px; background: #f8fafc; }
+.pax-act-row.pax-g-now { background: #fef3f2; }
+.pax-act-row.pax-g-remind { align-items: flex-start; }
+.pax-act-ic { width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex: none; font-size: 16px; }
+.pax-act-tx { flex: 1; min-width: 0; }
+.pax-act-tx b { display: -webkit-box; font-size: 14px; font-weight: 700; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; color: #0f172a; }
+.pax-act-tx small { display: block; color: #64748b; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pax-act-row.pax-g-remind .pax-act-tx small { white-space: normal; }
+.pax-act-go { flex: none; display: inline-flex; align-items: center; justify-content: center; min-height: 36px; padding: 6px 12px; border-radius: 999px; border: 1px solid #cbd5e1;
+    background: #fff; color: #0f172a !important; font-size: 13px; font-weight: 700; cursor: pointer; text-decoration: none !important; white-space: nowrap; }
+.pax-act-go:hover { border-color: #0e7490; }
+.pax-act-row.pax-g-now .pax-act-go { background: #d92d20; border-color: #d92d20; color: #fff !important; }
+.pax-act-acts { display: flex; flex-direction: column; gap: 4px; align-items: stretch; flex: none; }
+.pax-act-later { border: 0; background: transparent; color: #64748b; font-size: 11.5px; font-weight: 600; cursor: pointer; padding: 2px 4px; text-decoration: underline; }
+.pax-act-empty { text-align: center; color: #64748b; padding: 22px 10px 26px; }
+.pax-act-empty i { display: block; font-size: 26px; color: #12b76a; margin-bottom: 8px; }
+.pax-act-foot { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px 12px; border-top: 1px solid #e2e8f0; background: #f8fafc; flex: none; }
+.pax-act-foot a { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 4px 10px; border-radius: 10px; border: 1px solid #e2e8f0; background: #fff;
+    color: #334155 !important; font-size: 12.5px; font-weight: 600; text-decoration: none !important; }
+
+/* Ask */
+.pax-ask-open { display: flex; align-items: center; gap: 8px; margin: 6px 12px 2px; padding: 9px 12px; border-radius: 12px; border: 1px solid #a5dbe8;
+    background: #ecfeff; color: #155e75; font-weight: 800; font-size: 13.5px; cursor: pointer; text-align: left; flex: none; }
+.pax-ask-caret { margin-left: auto; font-size: 11px; }
+.pax-ask-view { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.pax-act-panel.pax-ask-on .pax-act-list, .pax-act-panel.pax-ask-on .pax-act-foot, .pax-act-panel.pax-ask-on .pax-ask-open { display: none !important; }
+.pax-act-panel.pax-ask-on { height: min(76vh, 640px); }
+.pax-ask-bar { display: flex; justify-content: space-between; padding: 4px 12px; flex: none; }
+.pax-ask-back, .pax-ask-new { border: 0; background: transparent; color: #155e75; font-weight: 700; font-size: 12.5px; cursor: pointer; padding: 4px 2px; }
+.pax-ask-new { color: #64748b; }
+.pax-ask-msgs { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 12px 8px; -webkit-overflow-scrolling: touch; }
+.pax-ask-intro { font-size: 12.5px; color: #475467; background: #f8fafc; border-radius: 12px; padding: 9px 11px; margin-bottom: 8px; }
+.pax-ask-intro[hidden], .pax-ask-sugg[hidden] { display: none !important; }
+.pax-ask-sugg { display: flex; flex-wrap: wrap; gap: 6px; }
+.pax-ask-chip { border: 1px solid #a5dbe8; background: #fff; color: #155e75; border-radius: 999px; padding: 5px 10px; font-size: 12.5px; font-weight: 600; cursor: pointer; text-align: left; }
+.pax-ask-m { margin: 8px 0; max-width: 92%; padding: 9px 11px; border-radius: 14px; font-size: 13.5px; line-height: 1.45; overflow-wrap: anywhere; }
+.pax-ask-m.me { margin-left: auto; background: #0e7490; color: #fff; border-bottom-right-radius: 4px; }
+.pax-ask-m.ai { background: #f2f4f7; color: #101828; border-bottom-left-radius: 4px; }
+.pax-ask-m.ai p { margin: 0 0 6px; } .pax-ask-m.ai p:last-child { margin: 0; }
+.pax-ask-m.ai ul { margin: 4px 0 6px; padding-left: 18px; list-style: disc outside; } .pax-ask-m.ai li { display: list-item; margin-bottom: 2px; }
+.pax-ask-m.err { background: #fef3f2; color: #912018; }
+.pax-ask-links { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; }
+.pax-ask-links a { font-size: 12px; font-weight: 700; border: 1px solid #d0d5dd; background: #fff; border-radius: 999px; padding: 2px 9px; color: #155e75 !important; text-decoration: none !important; }
+.pax-ask-dots { display: inline-flex; gap: 4px; } .pax-ask-dots i { width: 6px; height: 6px; border-radius: 50%; background: #98a2b3; animation: paxAskDot 1s infinite; }
+.pax-ask-dots i:nth-child(2) { animation-delay: .15s; } .pax-ask-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes paxAskDot { 0%, 80%, 100% { opacity: .3; } 40% { opacity: 1; } }
+.pax-ask-form { display: flex; gap: 6px; padding: 8px 12px; border-top: 1px solid #e2e8f0; flex: none; margin: 0; }
+.pax-ask-form textarea { flex: 1; resize: none; min-height: 40px; height: 40px; margin: 0; border: 1px solid #d0d5dd; border-radius: 12px; padding: 8px 10px; font-size: 14px; max-height: 96px; color: #0f172a; background: #fff; }
+.pax-ask-form button { width: 40px; border: 0; border-radius: 12px; background: #0e7490; color: #fff; }
+.pax-ask-form button:disabled { opacity: .5; }
+.pax-ask-foot { font-size: 11px; color: #667085; padding: 0 12px 10px; flex: none; }
+
+@media (max-width: 767px) {
+    .pax-act-panel { left: 0 !important; right: 0 !important; top: auto !important; bottom: var(--pax-act-below, 0px) !important; width: 100%; max-width: 100%;
+        max-height: calc(88vh - var(--pax-act-below, 0px));
+        border-radius: 22px 22px 0 0; padding-bottom: env(safe-area-inset-bottom); }
+    .pax-act-panel.pax-ask-on { height: calc(88vh - var(--pax-act-below, 0px)); }
+    .pax-act-grab { display: block; }
+    .pax-act-go { min-height: 40px; padding: 8px 14px; }
+    .pax-act-head { padding-top: 6px; }
+}
+body.modal-open .pax-actw, body.swal2-shown .pax-actw, body.modal-open .pax-act-panel { display: none !important; }
+@media (prefers-reduced-motion: reduce) { .pax-actw.pax-act-hot::before, .pax-act-peek, .pax-ask-dots i { animation: none; } }
+@media print { .pax-actw, .pax-act-panel, .pax-act-back { display: none !important; } }

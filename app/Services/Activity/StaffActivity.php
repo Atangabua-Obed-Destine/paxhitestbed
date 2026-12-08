@@ -1,0 +1,370 @@
+<?php
+
+namespace App\Services\Activity;
+
+use App\Models\Application;
+use App\Models\BookRequest;
+use App\Models\ClassRoutine;
+use App\Models\ClassSession;
+use App\Models\Equipment\Loan;
+use App\Models\ExamPublishingState;
+use App\Models\IssueReturn;
+use App\Models\JournalEntry;
+use App\Models\Leave;
+use App\Models\MigrationBatch;
+use App\Models\PaymentPlanAgreement;
+use App\Models\Payroll;
+use App\Models\PlatformFeePayment;
+use App\Models\ResitRequest;
+use App\Models\Session;
+use App\Models\StaffAttendance;
+use App\Models\StudentLeave;
+use App\Models\SupplierBill;
+use App\Services\Mailbox\Mailbox;
+use App\Support\PendingVerifications;
+use App\User;
+use Carbon\Carbon;
+
+/**
+ * What a member of staff has waiting, for the activity bubble: the queues their
+ * role lets them act on (each gated by the permission that screen's action
+ * needs, so nobody is shown work they cannot do), their classes and their own
+ * unfinished things. Every source is one cheap count; a failing one is skipped
+ * rather than losing the whole list.
+ */
+class StaffActivity
+{
+    public function items(User $user): array
+    {
+        $items = [];
+
+        foreach ([
+            'mail', 'applications', 'results', 'migration', 'resits', 'receipts', 'platformFees',
+            'paymentPlans', 'leave', 'payroll', 'journal', 'supplierBills', 'equipment', 'library',
+            'teaching', 'clockIn',
+        ] as $source) {
+            try {
+                $items = array_merge($items, $this->{$source}($user));
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Activity: staff source failed', ['source' => $source, 'error' => $e->getMessage()]);
+            }
+        }
+
+        return $items;
+    }
+
+    /** Shortcuts in the bubble's footer: the person's own screens. */
+    public function links(User $user): array
+    {
+        return [
+            [route('admin.dashboard.index'), 'fa-home', __('Dashboard')],
+            [route('admin.mailbox.index'), 'fa-envelope', __('Mailbox')],
+            [route('admin.staff-daily-attendance.my-attendance'), 'fa-clock', __('My attendance')],
+        ];
+    }
+
+    protected function mail(User $user): array
+    {
+        $n = app(Mailbox::class)->unreadCount(['staff', (int) $user->id]);
+
+        return $n ? [Activity::item('mail', 'now', 'fa-envelope', '#2563eb',
+            trans_choice('{1} 1 unread message|[2,*] :count unread messages', $n, ['count' => $n]),
+            __('In your mailbox'), __('Read'), route('admin.mailbox.index'), $n,
+            __('New message'))] : [];
+    }
+
+    /** Applications waiting at an approval step this person signs. */
+    protected function applications(User $user): array
+    {
+        $steps = array_filter(Application::approvalStepMap(), fn ($s) => $user->can($s['permission']));
+        if (!$steps) {
+            return [];
+        }
+
+        $waiting = [];
+        Application::where('status', '1')->where('stage', '!=', 'draft')
+            ->with('approvals')->select('id', 'status', 'stage')
+            ->chunk(200, function ($apps) use (&$waiting, $steps) {
+                foreach ($apps as $app) {
+                    $step = $app->currentApprovalStep();
+                    if ($step && isset($steps[$step])) {
+                        $waiting[$step] = ($waiting[$step] ?? 0) + 1;
+                    }
+                }
+            });
+
+        $items = [];
+        foreach ($waiting as $step => $n) {
+            $items[] = Activity::item('app_' . $step, 'now', 'fa-user-graduate', '#7c3aed',
+                trans_choice('{1} 1 application waiting for you|[2,*] :count applications waiting for you', $n, ['count' => $n]),
+                __('Step: :step', ['step' => Application::approvalStepTitle($step)]),
+                __('Review'), route('admin.application.index', ['status' => 1]), $n, __('Application to review'));
+        }
+
+        return $items;
+    }
+
+    /** Course results waiting at the publishing step this person may take. */
+    protected function results(User $user): array
+    {
+        $next = [
+            ExamPublishingState::STATE_SUBMITTED => ['exam-publishing-check', __('submitted, waiting to be checked')],
+            ExamPublishingState::STATE_CHECKED => ['exam-publishing-approve', __('checked, waiting to be approved')],
+            ExamPublishingState::STATE_APPROVED => ['exam-publishing-publish', __('approved, waiting to be published')],
+        ];
+        $mine = array_filter($next, fn ($n) => $user->can($n[0]));
+        if (!$mine) {
+            return [];
+        }
+
+        $counts = ExamPublishingState::whereIn('workflow_state', array_keys($mine))
+            // approved with a publish date still ahead is scheduled, not waiting
+            ->where(fn ($q) => $q->where('workflow_state', '!=', ExamPublishingState::STATE_APPROVED)
+                ->orWhereNull('publish_date')->orWhere('publish_date', '<=', today()))
+            ->selectRaw('workflow_state, count(*) as n')->groupBy('workflow_state')->pluck('n', 'workflow_state');
+
+        $items = [];
+        foreach ($counts as $state => $n) {
+            $items[] = Activity::item('results_' . $state, 'now', 'fa-file-signature', '#0e7490',
+                trans_choice('{1} 1 course result|[2,*] :count course results', $n, ['count' => $n]) . ' ' . $mine[$state][1],
+                __('Results publishing'), __('Open'), route('admin.exam-publishing.index'), (int) $n, __('Results to sign'));
+        }
+
+        return $items;
+    }
+
+    /** Old results uploaded by someone else, waiting for a second person to verify them. */
+    protected function migration(User $user): array
+    {
+        if (!$user->can('data-migration-verify') || !\Illuminate\Support\Facades\Schema::hasTable('migration_batches')) {
+            return [];
+        }
+        $n = MigrationBatch::where('status', 'imported')->where('created_by', '!=', $user->id)->count();
+
+        return $n ? [Activity::item('migration', 'now', 'fa-file-import', '#7c3aed',
+            trans_choice('{1} 1 migrated sheet to verify|[2,*] :count migrated sheets to verify', $n, ['count' => $n]),
+            __('Uploaded by a colleague; a second person must check them'), __('Verify'),
+            route('admin.data-migration.index'), $n)] : [];
+    }
+
+    protected function resits(User $user): array
+    {
+        $states = [];
+        if ($user->can('resit-request-approve') || $user->can('resit-request-finance')) {
+            $states[] = ResitRequest::STATE_REQUESTED;
+        }
+        if ($user->can('resit-request-approve')) {
+            $states[] = ResitRequest::STATE_AWAITING_PAYMENT;
+        }
+        if ($user->can('resit-request-finance')) {
+            $states[] = ResitRequest::STATE_FINANCE_REVIEW;
+        }
+        if (!$states) {
+            return [];
+        }
+        $n = ResitRequest::whereIn('workflow_state', $states)->count();
+
+        return $n ? [Activity::item('resits', 'now', 'fa-redo', '#b54708',
+            trans_choice('{1} 1 resit request|[2,*] :count resit requests', $n, ['count' => $n]),
+            __('Waiting for a decision'), __('Review'), route('admin.resit-requests.index'), $n, __('Resit request'))] : [];
+    }
+
+    protected function receipts(User $user): array
+    {
+        if (!$user->can('payment-receipt-verify')) {
+            return [];
+        }
+        $n = PendingVerifications::count();
+        if (!$n) {
+            return [];
+        }
+        $days = PendingVerifications::oldestWaitingDays();
+
+        return [Activity::item('receipts', 'now', 'fa-receipt', '#15803d',
+            trans_choice('{1} 1 payment to verify|[2,*] :count payments to verify', $n, ['count' => $n]),
+            $days ? trans_choice('{1} Oldest waiting 1 day|[2,*] Oldest waiting :count days', $days, ['count' => $days]) : __('Receipts sent by students'),
+            __('Verify'), route('admin.payment-verification.index'), $n, __('Payment to verify'))];
+    }
+
+    protected function platformFees(User $user): array
+    {
+        if (!$user->can('platform-fee-action')) {
+            return [];
+        }
+        $n = PlatformFeePayment::where('status', 'pending')->count();
+
+        return $n ? [Activity::item('platform', 'now', 'fa-id-card', '#15803d',
+            trans_choice('{1} 1 portal fee payment to verify|[2,*] :count portal fee payments to verify', $n, ['count' => $n]),
+            __('Students wait for this to use the portal'), __('Verify'), route('admin.platform-fee.verifications'), $n,
+            __('Portal fee to verify'))] : [];
+    }
+
+    protected function paymentPlans(User $user): array
+    {
+        if (!$user->can('payment-plan.approve')) {
+            return [];
+        }
+        $pending = PaymentPlanAgreement::where('status', 'pending')->orderBy('id')->limit(2)->pluck('id');
+        $n = $pending->count() < 2 ? $pending->count() : PaymentPlanAgreement::where('status', 'pending')->count();
+        if (!$n) {
+            return [];
+        }
+        // one waiting: straight to it; several: the payment plans list
+        $url = $n === 1 ? route('admin.payment-plan.agreement.show', $pending->first()) : route('admin.payment-plan.index');
+
+        return [Activity::item('plans', 'now', 'fa-handshake', '#15803d',
+            trans_choice('{1} 1 payment plan to approve|[2,*] :count payment plans to approve', $n, ['count' => $n]),
+            __('Instalment agreements asked for by students'), __('Review'), $url, $n)];
+    }
+
+    protected function leave(User $user): array
+    {
+        $items = [];
+        if ($user->can('staff-leave-manage-edit')) {
+            $n = Leave::where('status', 0)->count();
+            if ($n) {
+                $items[] = Activity::item('leave_staff', 'now', 'fa-plane-departure', '#b54708',
+                    trans_choice('{1} 1 staff leave request|[2,*] :count staff leave requests', $n, ['count' => $n]),
+                    __('Waiting for a decision'), __('Review'), route('admin.leave-manage.index'), $n);
+            }
+        }
+        if ($user->can('student-leave-manage-edit')) {
+            $n = StudentLeave::where('status', 0)->count();
+            if ($n) {
+                $items[] = Activity::item('leave_student', 'now', 'fa-user-clock', '#b54708',
+                    trans_choice('{1} 1 student leave request|[2,*] :count student leave requests', $n, ['count' => $n]),
+                    __('Waiting for a decision'), __('Review'), route('admin.student-leave-manage.index'), $n);
+            }
+        }
+
+        return $items;
+    }
+
+    protected function payroll(User $user): array
+    {
+        if (!$user->can('payroll-approve')) {
+            return [];
+        }
+        $n = Payroll::where('status', '0')->whereNull('approved_at')->count();
+
+        return $n ? [Activity::item('payroll', 'now', 'fa-money-check-alt', '#15803d',
+            trans_choice('{1} 1 payslip to approve|[2,*] :count payslips to approve', $n, ['count' => $n]),
+            __('Payroll'), __('Open'), route('admin.payroll.index'), $n)] : [];
+    }
+
+    protected function journal(User $user): array
+    {
+        if (!$user->can('journal-entry-post')) {
+            return [];
+        }
+        $n = JournalEntry::where('is_posted', false)->count();
+
+        return $n ? [Activity::item('journal', 'unfinished', 'fa-book', '#475467',
+            trans_choice('{1} 1 journal entry not posted|[2,*] :count journal entries not posted', $n, ['count' => $n]),
+            __('Not in the books until posted'), __('Open'), route('admin.journal-entries.index'), $n)] : [];
+    }
+
+    protected function supplierBills(User $user): array
+    {
+        if (!$user->can('supplier-bill-approve')) {
+            return [];
+        }
+        $n = SupplierBill::where('status', 'draft')->count();
+
+        return $n ? [Activity::item('bills', 'now', 'fa-file-invoice', '#15803d',
+            trans_choice('{1} 1 supplier bill to approve|[2,*] :count supplier bills to approve', $n, ['count' => $n]),
+            __('Supplier bills'), __('Review'), route('admin.supplier-bill.index'), $n)] : [];
+    }
+
+    protected function equipment(User $user): array
+    {
+        if (!$user->can('equipment-desk') || !\Illuminate\Support\Facades\Schema::hasTable('equipment_loans')) {
+            return [];
+        }
+        $n = Loan::overdue()->count();
+
+        return $n ? [Activity::item('equipment', 'now', 'fa-laptop', '#d92d20',
+            trans_choice('{1} 1 item lent is overdue|[2,*] :count items lent are overdue', $n, ['count' => $n]),
+            __('Not back by the time agreed'), __('See'), route('admin.equipment.board'), $n)] : [];
+    }
+
+    protected function library(User $user): array
+    {
+        $items = [];
+        if ($user->can('book-request-edit')) {
+            $n = BookRequest::where('status', 1)->count();
+            if ($n) {
+                $items[] = Activity::item('book_requests', 'now', 'fa-book-reader', '#0e7490',
+                    trans_choice('{1} 1 book request|[2,*] :count book requests', $n, ['count' => $n]),
+                    __('Library'), __('Review'), route('admin.book-request.index'), $n);
+            }
+        }
+        if ($user->can('book-issue-action')) {
+            $n = IssueReturn::where('status', 1)->whereNotNull('due_date')->where('due_date', '<', today())->count();
+            if ($n) {
+                $items[] = Activity::item('books_overdue', 'remind', 'fa-book', '#b54708',
+                    trans_choice('{1} 1 library book overdue|[2,*] :count library books overdue', $n, ['count' => $n]),
+                    __('Borrowed and not returned in time'), __('See'), route('admin.issue-return.index'), $n, null, true);
+            }
+        }
+
+        return $items;
+    }
+
+    /** A lecturer's day: a class left open, the class running now, the next one. */
+    protected function teaching(User $user): array
+    {
+        $items = [];
+
+        $open = ClassSession::where('teacher_id', $user->id)->where('status', 'in_progress')
+            ->with('subject:id,code,title')->orderBy('date')->limit(3)->get();
+        foreach ($open as $s) {
+            $code = optional($s->subject)->code ?: optional($s->subject)->title;
+            $today = Carbon::parse($s->date)->isToday();
+            $items[] = Activity::item('session_' . $s->id, $today ? 'progress' : 'unfinished', 'fa-chalkboard-teacher', $today ? '#0e7490' : '#d92d20',
+                $today ? __('Class in progress: :course', ['course' => $code]) : __('Close your class of :date: :course', ['date' => Carbon::parse($s->date)->format('d/m'), 'course' => $code]),
+                $today ? __('Started :time', ['time' => substr((string) $s->actual_start_time, 0, 5)]) : __('Still open: its attendance and logbook are not final'),
+                __('Open'), route('admin.class-session.index'));
+        }
+
+        $session = Session::where('status', '1')->where('current', '1')->first();
+        if (!$session) {
+            return $items;
+        }
+        // the timetable numbers days 1 = Saturday … 7 = Friday
+        $day = [1 => 3, 2 => 4, 3 => 5, 4 => 6, 5 => 7, 6 => 1, 7 => 2][(int) date('N')];
+        $classes = ClassRoutine::where('teacher_id', $user->id)->where('session_id', $session->id)
+            ->where('day', $day)->where('status', '1')->with(['subject:id,code,title', 'room:id,title'])
+            ->orderBy('start_time')->get();
+        if ($classes->isEmpty()) {
+            return $items;
+        }
+        $now = date('H:i:s');
+        $next = $classes->first(fn ($c) => (string) $c->start_time > $now);
+        $items[] = Activity::item('today', 'progress', 'fa-calendar-day', '#0e7490',
+            trans_choice('{1} 1 class today|[2,*] :count classes today', $classes->count(), ['count' => $classes->count()]),
+            $next ? __('Next: :course at :time:room', [
+                'course' => optional($next->subject)->code ?: optional($next->subject)->title,
+                'time' => substr((string) $next->start_time, 0, 5),
+                'room' => $next->room ? ' · ' . $next->room->title : '',
+            ]) : __('No more classes today'),
+            __('Open'), route('admin.class-session.index'));
+
+        return $items;
+    }
+
+    /** Not clocked in yet on a working day: a reminder that can be put off. */
+    protected function clockIn(User $user): array
+    {
+        if ((int) date('N') > 5 || (int) date('G') < 6) {
+            return [];
+        }
+        $today = StaffAttendance::where('user_id', $user->id)->where('date', date('Y-m-d'))->first();
+        if ($today && $today->start_time) {
+            return [];
+        }
+
+        return [Activity::item('clockin', 'remind', 'fa-clock', '#b54708', __('You have not clocked in today'),
+            __('Clock in when you arrive'), __('Clock in'), route('admin.staff-daily-attendance.my-attendance'), null, null, true)];
+    }
+}

@@ -8,7 +8,8 @@
 
     <link rel="stylesheet" href="{{ asset('dashboard/css/style.css') }}?v={{ @filemtime(public_path('dashboard/css/style.css')) }}">
     <link rel="stylesheet" href="{{ asset('dashboard/css/pages/wizard.css') }}?v={{ @filemtime(public_path('dashboard/css/pages/wizard.css')) }}">
-    <link rel="stylesheet" href="{{ asset('dashboard/plugins/fontawesome/css/all.min.css') }}?v={{ @filemtime(public_path('dashboard/plugins/fontawesome/css/all.min.css')) }}">
+    {{-- The same icons as the application form (apply.blade.php): the local file this pointed at was never shipped. --}}
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <style>
         body.application-portal {
             background: #f5f7fb;
@@ -186,6 +187,6 @@
     <script src="{{ asset('dashboard/plugins/bootstrap/js/bootstrap.min.js') }}"></script>
     @stack('scripts')
 
-    @include('components.chat-widget')
+    @include('components.activity-bubble', ['portal' => 'applicant'])
 </body>
 </html>

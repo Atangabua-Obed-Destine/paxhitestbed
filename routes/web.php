@@ -103,6 +103,10 @@ Route::middleware(['XSS'])->namespace('Web')->group(function () {
         Route::post('application', 'ApplicationController@store')->name('application.store');
         Route::post('application/logout', 'ApplicationController@logout')->name('application.logout');
 
+        // The activity bubble (App\Services\Activity); before application/{application}
+        Route::get('application/activity', [\App\Http\Controllers\ActivityController::class, 'applicant'])->name('application.activity');
+        Route::post('application/activity/ask', [\App\Http\Controllers\ActivityController::class, 'applicantAsk'])->middleware('throttle:20,1')->name('application.activity.ask');
+
         // Per-application (owned)
         Route::get('application/{application}/edit', 'ApplicationController@edit')->name('application.edit');
         Route::post('application/{application}', 'ApplicationController@update')->name('application.update');
@@ -1399,19 +1403,11 @@ Route::middleware(['auth:web', 'XSS', 'license'])->name('admin.')->namespace('Ad
     // Application Setting
     Route::resource('setting/application-setting', 'ApplicationSettingController');
 
-    // Context-aware chat assistant
-    Route::get('chat/setting', 'ChatSettingController@index')->name('chat-setting.index');
-    Route::post('chat/setting', 'ChatSettingController@update')->name('chat-setting.update');
-
-    Route::get('chat/conversation', 'ChatConversationController@index')->name('chat-conversation.index');
-    Route::get('chat/conversation/{chatConversation}', 'ChatConversationController@show')->name('chat-conversation.show');
-    Route::delete('chat/conversation/{chatConversation}', 'ChatConversationController@destroy')->name('chat-conversation.destroy');
-
-    Route::get('chat/knowledge', 'ChatKnowledgeController@index')->name('chat-knowledge.index');
-    Route::post('chat/knowledge', 'ChatKnowledgeController@store')->name('chat-knowledge.store');
-    Route::get('chat/knowledge/{chatKnowledge}/edit', 'ChatKnowledgeController@edit')->name('chat-knowledge.edit');
-    Route::put('chat/knowledge/{chatKnowledge}', 'ChatKnowledgeController@update')->name('chat-knowledge.update');
-    Route::delete('chat/knowledge/{chatKnowledge}', 'ChatKnowledgeController@destroy')->name('chat-knowledge.destroy');
+    // The activity bubble (App\Services\Activity): its list, "Ask", and its settings
+    Route::get('activity', [\App\Http\Controllers\ActivityController::class, 'staff'])->name('activity');
+    Route::post('activity/ask', [\App\Http\Controllers\ActivityController::class, 'staffAsk'])->middleware('throttle:20,1')->name('activity.ask');
+    Route::get('setting/activity', 'ActivitySettingController@index')->name('activity-setting.index');
+    Route::post('setting/activity', 'ActivitySettingController@update')->name('activity-setting.update');
 
     // Religion Routes
     Route::resource('setting/religion', 'ReligionController');
@@ -1611,6 +1607,11 @@ Route::middleware(['auth:student', 'XSS', 'own.password'])->prefix('student')->n
     Route::post('mailbox/{thread}/reply', 'MailboxController@reply')->whereNumber('thread')->name('mailbox.reply');
     Route::post('mailbox/{thread}/archive', 'MailboxController@archive')->whereNumber('thread')->name('mailbox.archive');
     Route::delete('mailbox/{thread}', 'MailboxController@destroy')->whereNumber('thread')->name('mailbox.destroy');
+
+    // The activity bubble (App\Services\Activity): outside the fee middlewares, so a student
+    // the portal holds back is still told what to do about it
+    Route::get('activity', [\App\Http\Controllers\ActivityController::class, 'student'])->name('activity');
+    Route::post('activity/ask', [\App\Http\Controllers\ActivityController::class, 'studentAsk'])->middleware('throttle:20,1')->name('activity.ask');
 
     // Leave Impersonation Route (EXCLUDED from middlewares so admins can always exit)
     Route::get('leave-impersonation', 'DashboardController@leaveImpersonation')->name('leave-impersonation');
@@ -1830,17 +1831,3 @@ Route::middleware(['auth:web', 'XSS', 'license'])->name('admin.')->namespace('Ad
     });
 
 }); // End of admin route group
-
-/*
-|--------------------------------------------------------------------------
-| Context-aware chat assistant
-|--------------------------------------------------------------------------
-| One endpoint set for all four surfaces. Identity is resolved server-side by
-| ChatContext from the auth guards, so there is no per-portal route to keep in
-| sync and no way for a request to declare who it is.
-*/
-Route::middleware(['web'])->group(function () {
-    Route::post('chat/message', 'ChatController@message')->name('chat.message');
-    Route::get('chat/history', 'ChatController@history')->name('chat.history');
-    Route::post('chat/reset', 'ChatController@reset')->name('chat.reset');
-});

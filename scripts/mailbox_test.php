@@ -50,7 +50,7 @@ try {
     // ---- fixtures: a lecturer teaching a course this session, a student registered for it
     $session = Directory::currentSession();
     $enrol = App\Models\StudentEnroll::where('status', '1')->where('session_id', $session->id)
-        ->whereHas('student', fn ($q) => $q->where('status', '1'))->orderByDesc('id')->first();
+        ->whereHas('student', fn ($q) => $q->where('status', '1')->where('login', 1)->where(fn ($q) => $q->whereNull('must_change_password')->orWhere('must_change_password', 0)))->orderByDesc('id')->first();
     $student = App\Models\Student::find($enrol->student_id);
     $student->email = 'student.mailbox.test@example.com'; $student->save();
     $other = App\Models\Student::where('status', '1')->where('id', '<>', $student->id)->first();

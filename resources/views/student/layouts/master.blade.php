@@ -1785,22 +1785,11 @@
     {{-- Dynamic Popup Component for Student Portal --}}
     @include('components.dynamic-popup', ['area' => 'student_portal'])
     
-    {{-- Support chatbot, loaded only when one is configured. The host this
-         pointed at unconditionally no longer resolves, so every page load
-         spent a failed DNS lookup on it. This portal's own chatbot id is
-         kept as the default; set CHATBOT_SCRIPT_URL to switch it back on. --}}
-    @if(config('services.chatbot.script_url'))
-        <script defer src="{{ config('services.chatbot.script_url') }}"
-                data-chatbot-uuid="{{ config('services.chatbot.uuid', '1e603773-8c6f-4275-ac48-f63bf9a9844d') }}"
-                data-iframe-width="420" data-iframe-height="745" data-language="{{ app()->getLocale() }}"></script>
-    @endif
-
-
     {{-- Offered here as well, not only on the login page: a student who
          stays signed in never sees that page again. --}}
     @include('common.inc.pwa_install', ['variant' => 'floating'])
 
-    @include('components.chat-widget')
+    @include('components.activity-bubble', ['portal' => 'student'])
     {{-- Says a click landed, and stops the same form being sent twice. --}}
     @include('partials.loading-screen')
 

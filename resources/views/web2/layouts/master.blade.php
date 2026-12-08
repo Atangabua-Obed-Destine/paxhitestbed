@@ -149,6 +149,5 @@
     {{-- Page-specific scripts --}}
     @yield('scripts')
 
-    @include('components.chat-widget')
 </body>
 </html>

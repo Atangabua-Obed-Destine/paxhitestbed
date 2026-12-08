@@ -654,6 +654,7 @@
             'forward' => __('Forward'),
             'refresh' => __('Refresh'),
             'print' => __('Print'),
+            'activity' => __('Your activity'),
             'goto' => __('Go to…'),
             'goto_hint' => __('Go to any screen'),
             'goto_placeholder' => __('Go to a screen…'),

@@ -547,9 +547,5 @@
     {{-- Dynamic Popup Component for Front Web --}}
     @include('components.dynamic-popup', ['area' => 'front_web'])
     
-    {{-- Chatbot temporarily disabled - uncomment to enable
-    <script defer src="https://chatbot.innovakickstarter.com/vendor/chatbot/js/external-chatbot.js" data-chatbot-uuid="03afc70e-b94f-450b-8f31-55a7802a37a4" data-iframe-width="420" data-iframe-height="745" data-language="en" ></script>
-    --}}
-
  </body>
 </html>
