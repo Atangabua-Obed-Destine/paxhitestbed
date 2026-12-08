@@ -16,7 +16,7 @@
     $actData = null;
     if ($actPerson) {
         try {
-            $actData = \App\Services\Activity\Activity::build($portal, $actPerson);
+            $actData = \App\Services\Activity\Activity::forPage($portal, $actPerson);
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::warning('Activity bubble failed', ['portal' => $portal, 'error' => $e->getMessage()]);
             $actData = ['items' => [], 'needs' => 0, 'total' => 0, 'poll' => 60];

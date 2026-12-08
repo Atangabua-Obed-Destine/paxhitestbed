@@ -23,7 +23,7 @@ class Activity
     public const POLL = ['staff' => 30, 'student' => 30, 'applicant' => 60];
 
     /** One answer is reused this long, so several open tabs cost one count. */
-    public const CACHE_SECONDS = 15;
+    public const CACHE_SECONDS = 25;
 
     /** One line of the list. `n` lets the bubble chime when a count grows; `snooze` offers "Later". */
     public static function item(string $key, string $group, string $icon, string $color, string $title, string $sub,
@@ -52,6 +52,17 @@ class Activity
         }
 
         return Cache::remember($key, static::CACHE_SECONDS, $make);
+    }
+
+    /**
+     * What a page draws the bubble with: the list if it is in the cache, else
+     * an empty one marked `pending`, which the bubble fetches as soon as the
+     * page is up. Working the list out can take a second; a page never waits.
+     */
+    public static function forPage(string $portal, $person): array
+    {
+        return Cache::get('activity:' . $portal . ':' . $person->getKey())
+            ?? ['items' => [], 'needs' => 0, 'total' => 0, 'poll' => static::POLL[$portal], 'pending' => true];
     }
 
     /** Footer shortcuts for the person. */

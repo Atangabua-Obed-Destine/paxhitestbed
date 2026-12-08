@@ -204,6 +204,7 @@
 
     function render(d) {
         if (!d || d.on === false) { return; }
+        if (d.pending) { root.hidden = false; return; }   // the list is on its way: nothing to say yet, and nothing counts as seen
         lastData = d;
         var later = snoozed(), t = today();
         items = (d.items || []).filter(function (it) { return !(it.snooze && later[it.key] === t); });
@@ -277,6 +278,7 @@
 
     place();
     render(C.data);
+    if (C.data && C.data.pending) { setTimeout(function () { poll(true); }, 50); }   // not in the cache: fetch it now
     setInterval(poll, 1000);   // checks every second; asks only when gap() has passed
     document.addEventListener('visibilitychange', function () { if (!document.hidden) { poll(true); } });
 

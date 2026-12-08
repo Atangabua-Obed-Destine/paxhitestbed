@@ -92,6 +92,9 @@ try {
     $page = (string) $send('GET', '/admin')->getContent();
     step('B', 'the staff dashboard carries the bubble', str_contains($page, 'id="pax_act"') && str_contains($page, '"portal":"staff"') && !str_contains($page, 'pax-chat'));
     step('B', 'and its script and styles', str_contains($page, 'activity-bubble.js') && str_contains($page, 'activity-bubble.css'));
+    Illuminate\Support\Facades\Cache::forget('activity:staff:' . $admin->id);
+    $cold = (string) $send('GET', '/admin')->getContent();
+    step('B', 'a page never waits for the list: not in the cache, the bubble fetches it after', str_contains($cold, '"pending":true'));
 
     $type = DB::table('leave_types')->value('id') ?? 1;
     $leaveCount = App\Models\Leave::where('status', 0)->count();
