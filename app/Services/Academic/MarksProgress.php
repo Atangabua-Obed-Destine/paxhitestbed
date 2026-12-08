@@ -33,7 +33,8 @@ class MarksProgress
      * One row per course and lecturer (lecturer 0: none on the timetable).
      *
      * @return Collection<int, array{key:string, subject_id:int, subject_ids:int[], codes:string, title:string, teacher_id:int,
-     *     total:int, in:int, draft:int, left:int, state:string, configured:bool, url:?string}>
+     *     total:int, in:int, draft:int, left:int, state:string, configured:bool, url:?string,
+     *     classes:array<int, array{semester_id:int, section_id:int, programs:int[], students:int}>}>  classes: only without a lecturer
      */
     public function courses(int $sessionId, int $semesterType, ExamType $type, ?int $teacherId = null): Collection
     {
@@ -102,6 +103,7 @@ class MarksProgress
                     'teacher_id' => $teacher,
                     'total' => $total, 'in' => $in, 'draft' => $draft, 'left' => $total - $in,
                     'state' => $in >= $total ? self::DONE : ($in > 0 ? self::PART : ($draft > 0 ? self::DRAFT : self::NONE)),
+                    'classes' => $teacher ? [] : $this->classes($own),
                     'configured' => $ids->every(fn ($id) => $weights[$id]['configured'] ?? false),
                     // the whole course on one sheet: every year and, when several programmes take it, all of them
                     'url' => $class ? route('admin.exam-marking.index', array_filter([
@@ -123,6 +125,7 @@ class MarksProgress
         return [
             'courses' => $byCourse->count(),
             'done' => $byCourse->filter(fn ($rows) => $rows->every(fn ($r) => $r['state'] === self::DONE))->count(),
+            'unassigned' => $courses->where('teacher_id', 0)->where('state', '!=', self::DONE)->count(),
             'lecturers' => $courses->where('teacher_id', '>', 0)->pluck('teacher_id')->unique()->count(),
             'waiting' => $courses->where('teacher_id', '>', 0)->where('state', '!=', self::DONE)->pluck('teacher_id')->unique()->count(),
         ];
@@ -183,6 +186,16 @@ class MarksProgress
     protected function members(Collection $routines): array
     {
         return $routines->pluck('subject_id')->unique()->flatMap(fn ($id) => CourseGroups::memberIds((int) $id))->unique()->values()->all();
+    }
+
+    /** The classes the students of a course sit in, the largest first: what the timetable needs to add it. */
+    protected function classes(Collection $students): array
+    {
+        return $students->groupBy(fn ($s) => $s->semester_id . ':' . $s->section_id)->map(fn ($rows) => [
+            'semester_id' => (int) $rows->first()->semester_id, 'section_id' => (int) $rows->first()->section_id,
+            'programs' => $rows->pluck('program_id')->map(fn ($id) => (int) $id)->unique()->values()->all(),
+            'students' => $rows->count(),
+        ])->sortByDesc('students')->values()->all();
     }
 
     /** The students of a shared course that this lecturer marks. */

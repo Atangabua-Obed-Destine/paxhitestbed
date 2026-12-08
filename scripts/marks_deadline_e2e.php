@@ -302,6 +302,35 @@ try {
     $items = collect((new StaffActivity())->items(User::find($lecturer->id)));
     step('F', 'the lecturer is told it closed', $items->contains(fn ($i) => str_starts_with($i['key'], 'marks_closed_')), $items->first(fn ($i) => str_starts_with($i['key'], 'marks_closed_'))['title'] ?? 'none');
 
+    // ---- G. a course with no lecturer ------------------------------------
+    $gone = DB::table('class_routines')->where('session_id', $sessionId)->whereIn('subject_id', $two['subject_ids']);
+    $slot = (clone $gone)->first();
+    $gone->delete();
+    MarksDeadline::where('id', $deadline->id)->update(['closes_at' => now()->addDays(20)]);
+    $row = $course($two);
+    step('G', 'with its classes taken off the timetable it has no lecturer', $row['teacher_id'] === 0 && $row['classes'] !== [] && array_sum(array_column($row['classes'], 'students')) === $row['total']);
+    $html = $page($send('GET', '/admin/exam/marks-deadline'));
+    step('G', 'the screen says so above the lecturers', str_contains($html, '1 course has no lecturer') && strpos($html, 'id="no-lecturer"') < strpos($html, 'class="mdl-who" data-left=') && str_contains($html, '1 with no lecturer'));
+    $items = collect((new StaffActivity())->items(User::find($office->id)));
+    step('G', 'and the bubble, though the date is weeks away', $items->contains(fn ($i) => $i['key'] === 'marks_no_lecturer'));
+    preg_match('~href="[^"]*?(/admin/routine/class-routine-joint\?[^"]+)"~', $html, $link);
+    $session->forget('_old_input');
+    $res = $send('GET', $link[1] ?? '/none');
+    $html = $page($res);
+    $class = $row['classes'][0];
+    step('G', 'its link opens the timetable form with the course and classes filled in', $res->getStatusCode() === 200
+        && preg_match('~value="' . $row['subject_id'] . '" selected~', $html) && preg_match('~value="' . $class['semester_id'] . '" selected~', $html)
+        && str_contains($html, '"selectedSemester":"' . $class['semester_id'] . '"') && !str_contains($html, '"selectedYear":""')
+        && str_contains($html, 'var oldPrograms = ' . json_encode(array_map('strval', $class['programs']))));
+    foreach ($row['classes'] as $class) {
+        $send('POST', '/admin/routine/class-routine-joint', ['subject' => $row['subject_id'], 'session' => $sessionId, 'semester' => $class['semester_id'], 'section' => $class['section_id'],
+            'programs' => $class['programs'], 'teacher' => $lecturer->id, 'room' => $slot->room_id, 'day' => 2, 'start_time' => '05:00', 'end_time' => '06:00']);
+    }
+    step('G', 'once a lecturer is added the course is theirs', $course($two)['teacher_id'] === (int) $lecturer->id && !str_contains($page($send('GET', '/admin/exam/marks-deadline')), 'id="no-lecturer"'));
+    $as($lecturer);
+    step('G', 'and they can open its sheet', $send('GET', $path($course($two))['url'])->getStatusCode() === 200);
+    $as($office);
+
     $send('POST', '/admin/exam/marks-deadline', $set(['remove' => 1]));
     step('F', 'removing the date opens the marks again', !MarksDeadline::where('session_id', $sessionId)->exists() && $rules()->closedExams($rows2->pluck('id'), $lecturer) === []);
     step('F', 'the office screen works with no date set', $send('GET', '/admin/exam/marks-deadline')->getStatusCode() === 200);

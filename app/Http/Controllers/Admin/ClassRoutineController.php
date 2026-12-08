@@ -879,6 +879,12 @@ class ClassRoutineController extends Controller
     public function jointCreate(Request $request)
     {
         $data['title'] = __('Joint Class Schedule');
+
+        // A link can bring the course and its classes filled in (Marks deadlines:
+        // courses with no lecturer). What was typed before an error wins.
+        if ($request->filled('subject') && !$request->session()->hasOldInput()) {
+            $request->session()->now('_old_input', $request->only(['programs', 'session', 'semester', 'section', 'subject']));
+        }
         $data['route'] = $this->route;
         $data['view'] = $this->view;
         $data['access'] = $this->access;

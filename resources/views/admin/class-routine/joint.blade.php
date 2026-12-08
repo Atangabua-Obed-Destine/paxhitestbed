@@ -119,7 +119,7 @@
                                                     @enderror
                                                 </div>
 
-                                                @include('common.inc.semester_year_field', ['year_target' => '.sy-semester'])
+                                                @include('common.inc.semester_year_field', ['year_target' => '.sy-semester', 'selected_semester' => old('semester'), 'selected_semester_year' => optional($semesters->firstWhere('id', old('semester')))->year])
                                                 <div class="form-group col-md-4">
                                                     <label for="semester">{{ __('field_semester') }} <span class="text-danger">*</span></label>
                                                     <select class="form-control sy-semester @error('semester') is-invalid @enderror" name="semester" id="semester" required>

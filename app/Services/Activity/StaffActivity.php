@@ -128,6 +128,17 @@ class StaffActivity
         }
         $items = [];
         $progress = app(MarksProgress::class);
+
+        // courses nobody can enter marks for, told as soon as a date is set
+        $next = MarksDeadline::with('examType')->whereHas('session', fn ($q) => $q->where('current', '1'))->where('closes_at', '>', now())->orderBy('closes_at')->first();
+        $none = $next && $next->examType ? $progress->summary($progress->courses((int) $next->session_id, (int) $next->semester_type, $next->examType))['unassigned'] : 0;
+        if ($none) {
+            $items[] = Activity::item('marks_no_lecturer', 'progress', 'fa-user-plus', '#b45309',
+                trans_choice('{1} 1 course has no lecturer|[2,*] :count courses have no lecturer', $none, ['count' => $none]),
+                __('Nobody can enter their :title marks, due :when', ['title' => $next->title(), 'when' => $next->closesAtLabel()]),
+                __('Add lecturers'), route('admin.marks-deadline.index', ['session' => $next->session_id, 'semester_type' => $next->semester_type, 'type' => $next->exam_type_id]) . '#no-lecturer');
+        }
+
         $near = MarksDeadline::with('examType')->whereHas('session', fn ($q) => $q->where('current', '1'))
             ->whereBetween('closes_at', [now()->subDays(14), now()->addDays(MarksDeadline::SOON_DAYS)])->orderBy('closes_at')->get();
         foreach ($near as $deadline) {

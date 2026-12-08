@@ -26,6 +26,11 @@
     .mdl-part{background:#fdf8ec;color:#7a5406;border-color:#e8d9a8}
     .mdl-draft{background:#eef4fc;color:#1d4f91;border-color:#c6d8f0}
     .mdl-none{background:#fdf0ee;color:#8f2b22;border-color:#f0cdc9}
+    .mdl-alert{border-color:#e0b95a;scroll-margin-top:80px}
+    .mdl-alert .mdl-head{background:#fdf8ec;border-radius:8px 8px 0 0}
+    .mdl-alert tr.more td{border-top:0;padding-top:0}
+    .mdl-alert td strong{font-weight:600;color:#15233b;margin-right:.35rem}
+    .mdl-alert .mdl-head i,.mdl-warn{color:#8a5a00}
     .mdl-ext{font-size:.8rem;color:#56637a;padding:.45rem 1rem;border-top:1px solid #eef1f5;display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}
     @media (max-width:575px){.mdl-head .mdl-act{margin-left:0;width:100%}
         .mdl-who table,.mdl-who tbody{display:block}
@@ -77,6 +82,9 @@
                                 @if($sum['courses'])
                                 <div class="mdl-bar"><span style="width:{{ round($sum['done'] / $sum['courses'] * 100, 1) }}%"></span></div>
                                 <div class="mdl-sub">{{ __(':done of :total courses in', ['done' => $sum['done'], 'total' => $sum['courses']]) }}</div>
+                                @if($sum['unassigned'])
+                                <a class="mdl-sub mdl-warn" href="{{ route('admin.marks-deadline.index', ['session' => $session->id, 'semester_type' => $card['semester_type'], 'type' => $card['type']->id]) }}#no-lecturer"><i class="fas fa-exclamation-triangle"></i> {{ __(':n with no lecturer', ['n' => $sum['unassigned']]) }}</a>
+                                @endif
                                 @else
                                 <div class="mdl-sub">{{ __('No student has registered a course yet.') }}</div>
                                 @endif
@@ -104,6 +112,35 @@
                 @unless($deadline)
                 <p class="text-muted small">{{ __('No deadline is set, so marks stay open. Set a date above to send reminders or give extra time.') }}</p>
                 @endunless
+
+                @if($noLecturer->isNotEmpty())
+                @php $canTimetable = auth()->user()->can('class-routine-create'); @endphp
+                <div class="mdl-who mdl-alert" id="no-lecturer">
+                    <div class="mdl-head">
+                        <b><i class="fas fa-exclamation-triangle"></i> {{ trans_choice('{1} 1 course has no lecturer|[2,*] :count courses have no lecturer', $noLecturer->count(), ['count' => $noLecturer->count()]) }}</b>
+                        <span class="mdl-sub">{{ __('Students are registered, but no lecturer is on the timetable for them. Until there is one, nobody can enter these marks on a marks sheet or be reminded.') }}
+                            @unless($canTimetable){{ __('Ask someone who manages the timetable to add a lecturer.') }}@endunless</span>
+                    </div>
+                    <table>
+                        @foreach($noLecturer as $c)
+                        @foreach($c['classes'] as $class)
+                        <tr @class(['more' => !$loop->first])>
+                            <td class="t">
+                                @if($loop->first)<strong>{{ $c['codes'] }}</strong> {{ $c['title'] }}@endif
+                                <div class="mdl-sub">{{ $semesters[$class['semester_id']] ?? '' }}: {{ collect($class['programs'])->map(fn ($id) => $programs[$id] ?? null)->filter()->implode(', ') }}</div>
+                            </td>
+                            <td class="n">{{ trans_choice('{1} 1 student|[2,*] :count students', $class['students'], ['count' => $class['students']]) }}</td>
+                            @if($canTimetable)
+                            <td class="n w">
+                                <a class="btn btn-outline-primary btn-sm" href="{{ route('admin.class-routine.joint', ['subject' => $c['subject_id'], 'session' => $session->id, 'semester' => $class['semester_id'], 'section' => $class['section_id'], 'programs' => $class['programs']]) }}"><i class="fas fa-user-plus"></i> {{ __('Add a lecturer') }}</a>
+                            </td>
+                            @endif
+                        </tr>
+                        @endforeach
+                        @endforeach
+                    </table>
+                </div>
+                @endif
 
                 @forelse($lecturers as $lecturer)
                 <div class="mdl-who" data-left="{{ $lecturer['left'] }}">
@@ -150,25 +187,6 @@
                 @empty
                 <div class="mdl-who"><div class="mdl-head mdl-sub">{{ __('No lecturer has a course with registered students on this timetable yet.') }}</div></div>
                 @endforelse
-
-                @if($noLecturer->isNotEmpty())
-                <div class="mdl-who" data-left="1">
-                    <div class="mdl-head">
-                        <b>{{ __('No lecturer on the timetable') }}</b>
-                        <span class="mdl-sub">{{ __('Students are registered for these courses, but nobody is down to teach them, so nobody can be reminded.') }}</span>
-                    </div>
-                    <table>
-                        @foreach($noLecturer as $c)
-                        <tr>
-                            <td class="c">{{ $c['codes'] }}</td>
-                            <td class="t">{{ $c['title'] }}</td>
-                            <td class="n w">{{ __(':in of :total', ['in' => $c['in'], 'total' => $c['total']]) }}</td>
-                            <td class="n"><span class="mdl-tag mdl-{{ $c['state'] }}">{{ $stateText[$c['state']] }}</span></td>
-                        </tr>
-                        @endforeach
-                    </table>
-                </div>
-                @endif
             </div>
             @endif
         </div>

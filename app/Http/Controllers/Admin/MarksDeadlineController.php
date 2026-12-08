@@ -85,7 +85,9 @@ class MarksDeadlineController extends Controller
             'title' => __('Marks deadlines'),
             'sessions' => $sessions, 'session' => $session, 'cards' => $cards, 'chosen' => $chosen,
             'lecturers' => $lecturers, 'extensions' => $extensions,
-            'noLecturer' => $chosen['courses']->where('teacher_id', 0)->values(),
+            'noLecturer' => $noLecturer = $chosen['courses']->where('teacher_id', 0)->where('state', '!=', MarksProgress::DONE)->values(),
+            'semesters' => $noLecturer->isEmpty() ? collect() : DB::table('semesters')->pluck('title', 'id'),
+            'programs' => $noLecturer->isEmpty() ? collect() : DB::table('programs')->pluck('title', 'id'),
             'reminder' => $deadline ? $this->reminderText($deadline) : null,
         ]);
     }
