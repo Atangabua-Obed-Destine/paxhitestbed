@@ -313,6 +313,15 @@ try {
     step('G', 'the screen says so above the lecturers', str_contains($html, '1 course has no lecturer') && strpos($html, 'id="no-lecturer"') < strpos($html, 'class="mdl-who" data-left=') && str_contains($html, '1 with no lecturer'));
     $items = collect((new StaffActivity())->items(User::find($office->id)));
     step('G', 'and the bubble, though the date is weeks away', $items->contains(fn ($i) => $i['key'] === 'marks_no_lecturer'));
+    $saved = DB::table('marks_deadlines')->where('session_id', $sessionId)->get();
+    DB::table('marks_deadlines')->where('session_id', $sessionId)->delete();
+    $items = collect((new StaffActivity())->items(User::find($office->id)));
+    $line = $items->first(fn ($i) => $i['key'] === 'marks_no_lecturer_' . $deadline->semester_type);
+    step('G', 'and with no date set at all', $line && str_contains($line['url'], 'semester_type=' . $deadline->semester_type) && str_ends_with($line['url'], '#no-lecturer'), ($line['title'] ?? 'none') . ' · ' . ($line['sub'] ?? ''));
+    step('G', 'with the same count as the screen', $line && (int) $line['title'] === $progress->summary($progress->courses($sessionId, (int) $deadline->semester_type, $deadline->examType))['unassigned']);
+    $lecturerItems = collect((new StaffActivity())->items(User::find($lecturer->id)));
+    step('G', 'a lecturer is not told', !$lecturerItems->contains(fn ($i) => str_starts_with($i['key'], 'marks_no_lecturer')));
+    foreach ($saved as $d) { DB::table('marks_deadlines')->insert((array) $d); }
     preg_match('~href="[^"]*?(/admin/routine/class-routine-joint\?[^"]+)"~', $html, $link);
     $session->forget('_old_input');
     $res = $send('GET', $link[1] ?? '/none');

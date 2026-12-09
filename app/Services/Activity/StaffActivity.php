@@ -7,6 +7,7 @@ use App\Models\BookRequest;
 use App\Models\ClassRoutine;
 use App\Models\ClassSession;
 use App\Models\Equipment\Loan;
+use App\Models\ExamType;
 use App\Models\IssueReturn;
 use App\Models\JournalEntry;
 use App\Models\Leave;
@@ -130,14 +131,27 @@ class StaffActivity
         $items = [];
         $progress = app(MarksProgress::class);
 
-        // courses nobody can enter marks for, told as soon as a date is set
+        // Courses with students and nobody to enter their marks. Told before any
+        // date is set: the lecturer has to be found first, and by the date it is late.
         $next = MarksDeadline::with('examType')->whereHas('session', fn ($q) => $q->where('current', '1'))->where('closes_at', '>', now())->orderBy('closes_at')->first();
-        $none = $next && $next->examType ? $progress->summary($progress->courses((int) $next->session_id, (int) $next->semester_type, $next->examType))['unassigned'] : 0;
-        if ($none) {
-            $items[] = Activity::item('marks_no_lecturer', 'progress', 'fa-user-plus', '#b45309',
-                trans_choice('{1} 1 course has no lecturer|[2,*] :count courses have no lecturer', $none, ['count' => $none]),
-                __('Nobody can enter their :title marks, due :when', ['title' => $next->title(), 'when' => $next->closesAtLabel()]),
-                __('Add lecturers'), route('admin.marks-deadline.index', ['session' => $next->session_id, 'semester_type' => $next->semester_type, 'type' => $next->exam_type_id]) . '#no-lecturer');
+        if ($next && $next->examType) {
+            $none = $progress->summary($progress->courses((int) $next->session_id, (int) $next->semester_type, $next->examType))['unassigned'];
+            if ($none) {
+                $items[] = Activity::item('marks_no_lecturer', 'progress', 'fa-user-plus', '#b45309',
+                    trans_choice('{1} 1 course has no lecturer|[2,*] :count courses have no lecturer', $none, ['count' => $none]),
+                    __('Nobody can enter their :title marks, due :when', ['title' => $next->title(), 'when' => $next->closesAtLabel()]),
+                    __('Add lecturers'), route('admin.marks-deadline.index', ['session' => $next->session_id, 'semester_type' => $next->semester_type, 'type' => $next->exam_type_id]) . '#no-lecturer');
+            }
+        } elseif (($session = Session::where('current', '1')->first()) && ($type = ExamType::where('status', '1')->orderBy('is_final')->orderBy('title')->first())) {
+            foreach ([1, 2] as $semesterType) {
+                $none = $progress->summary($progress->courses((int) $session->id, $semesterType, $type))['unassigned'];
+                if ($none) {
+                    $items[] = Activity::item('marks_no_lecturer_' . $semesterType, 'progress', 'fa-user-plus', '#b45309',
+                        trans_choice('{1} 1 course has no lecturer|[2,*] :count courses have no lecturer', $none, ['count' => $none]),
+                        __(':semester: students are registered, but nobody can enter their marks', ['semester' => \App\Models\CourseRegistrationDeadline::typeLabel($semesterType)]),
+                        __('Add lecturers'), route('admin.marks-deadline.index', ['session' => $session->id, 'semester_type' => $semesterType, 'type' => $type->id]) . '#no-lecturer');
+                }
+            }
         }
 
         $near = MarksDeadline::with('examType')->whereHas('session', fn ($q) => $q->where('current', '1'))
