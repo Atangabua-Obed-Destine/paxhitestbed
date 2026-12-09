@@ -173,6 +173,11 @@ class MarksDeadlineController extends Controller
         }
 
         $remove = $request->boolean('remove');
+        if (!$remove && !$course['no_hour']) {
+            Flasher::addError(__(':code is taught in class hours: add it to the timetable. If it really has none, such as an internship, mark it so on the course first.', ['code' => $course['codes']]), __('msg_error'));
+
+            return redirect()->back();
+        }
         $seats = collect($course['classes'])->flatMap(fn ($c) => collect($c['seats'])->map(fn ($s) => $s + ['semester_id' => $c['semester_id'], 'section_id' => $c['section_id']]));
         $chosen = collect($data['lecturers'] ?? [])->map(fn ($id) => (int) $id);
         $allowed = $this->lecturers()->whereIn('id', $chosen->filter()->unique())->pluck('id')->map(fn ($id) => (int) $id);

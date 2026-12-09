@@ -357,6 +357,21 @@ try {
     $assign = fn (array $c, array $who, array $more = []) => $send('POST', '/admin/exam/marks-deadline/lecturer', $more + ['session_id' => $sessionId, 'semester_type' => 1, 'exam_type_id' => $ca->id, 'subject_id' => $c['subject_id'], 'lecturers' => $who]);
     $free = fn () => $R::withAssigned()->whereNull('day');
     $timetable = $R::count();
+
+    // only a course marked as taught without a class hour can be given a lecturer here
+    App\Models\Subject::whereIn('id', $many['subject_ids'])->update(['no_class_hour' => 0]);
+    $html = $page($send('GET', '/admin/exam/marks-deadline'));
+    $box = substr($html, (int) strpos($html, 'id="no-lecturer"'), 20000);
+    step('H', 'a course taught in class hours is sent to the timetable, with no Assign button', str_contains($box, $row['codes']) && !str_contains($box, 'data-assign="' . $row['key'] . '"') && str_contains($box, 'Add to timetable'));
+    $assign($row, $seats->mapWithKeys(fn ($x) => [$x['key'] => $lecturer->id])->all());
+    step('H', 'and assigning it anyway is refused', $free()->count() === 0 && $course($many)['teacher_id'] === 0);
+    $subject = App\Models\Subject::find($row['subject_id']);
+    step('H', 'the course form offers the mark', str_contains($page($send('GET', '/admin/academic/subject/' . $subject->id . '/edit')), 'name="no_class_hour"'));
+    $send('PUT', '/admin/academic/subject/' . $subject->id, ['title' => $subject->title, 'code' => $subject->code, 'credit_hour' => $subject->credit_hour, 'subject_type' => $subject->subject_type,
+        'class_type' => $subject->class_type, 'total_marks' => $subject->total_marks, 'passing_marks' => $subject->passing_marks, 'description' => $subject->description, 'status' => $subject->status,
+        'programs' => $subject->programs()->pluck('programs.id')->all(), 'no_class_hour' => 1]);
+    step('H', 'marked on the course, it can be', $subject->fresh()->no_class_hour === true && $course($many)['no_hour'] === true
+        && str_contains($page($send('GET', '/admin/exam/marks-deadline')), 'data-assign="' . $row['key'] . '"'));
     $assign($row, [$seats[0]['key'] => $lecturer->id]);
     step('H', 'a class left without a lecturer is refused', $free()->count() === 0);
     $student = User::whereDoesntHave('roles', fn ($q) => $q->where('slug', 'teacher'))->where('status', 1)->first();
@@ -417,6 +432,7 @@ try {
     $group = App\Models\CourseGroup::create(['title' => 'Internship test']);
     App\Services\Academic\CourseGroups::setMembers($group, [$a1['subject_id'], $a2['subject_id']]);
     $R::where('session_id', $sessionId)->whereIn('subject_id', [$a1['subject_id'], $a2['subject_id']])->delete();
+    App\Models\Subject::where('id', $a1['subject_id'])->update(['no_class_hour' => 1]); // one code marked is enough for the course
     $joint = $course(['key' => 'g' . $group->id]);
     $assign($joint, collect($joint['classes'])->flatMap(fn ($c) => $c['seats'])->mapWithKeys(fn ($x) => [$x['key'] => $lecturer->id])->all());
     $done = $course(['key' => 'g' . $group->id]);

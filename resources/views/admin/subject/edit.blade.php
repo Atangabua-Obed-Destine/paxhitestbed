@@ -88,6 +88,14 @@
                             </select>
                         </div>
 
+                        <div class="form-group col-md-4">
+                            <div class="form-check mt-4">
+                                <input class="form-check-input" type="checkbox" name="no_class_hour" value="1" id="no_class_hour" @checked(old('no_class_hour', $row->no_class_hour))>
+                                <label class="form-check-label" for="no_class_hour">{{ __('Taught without a class hour') }}</label>
+                            </div>
+                            <small class="form-text text-muted">{{ __('An internship or clinical placement. Its lecturer is named on the Marks deadlines screen, not on the timetable.') }}</small>
+                        </div>
+
                         @foreach($faculties as $index => $faculty)
                         <div class="form-group col-md-6 col-lg-4 p-15">
                             <span class="badge badge-primary">{{ $faculty->title }}</span><br/>

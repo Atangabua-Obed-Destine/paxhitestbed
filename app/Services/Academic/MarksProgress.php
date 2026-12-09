@@ -62,7 +62,7 @@ class MarksProgress
         $byCourse = $registrations->groupBy(fn ($r) => CourseGroups::key((int) $r->subject_id));
 
         $subjectIds = $registrations->pluck('subject_id')->merge($routines->pluck('subject_id'))->unique()->values()->all();
-        $subjects = DB::table('subjects')->whereIn('id', $subjectIds)->get(['id', 'code', 'title'])->keyBy('id');
+        $subjects = DB::table('subjects')->whereIn('id', $subjectIds)->get(['id', 'code', 'title', 'no_class_hour'])->keyBy('id');
         $weights = $this->weights($subjectIds, (int) $type->id);
         $programs = DB::table('programs')->pluck('faculty_id', 'id');
         $sharing = DB::table('program_subject')->whereIn('subject_id', $subjectIds)->get(['subject_id', 'program_id'])->groupBy('subject_id');
@@ -109,6 +109,8 @@ class MarksProgress
                     'total' => $total, 'in' => $in, 'draft' => $draft, 'left' => $total - $in,
                     'state' => $in >= $total ? self::DONE : ($in > 0 ? self::PART : ($draft > 0 ? self::DRAFT : self::NONE)),
                     'assigned' => $assigned, 'classes' => $seats,
+                    // marked on the course: an internship or placement, named here rather than on the timetable
+                    'no_hour' => $named->contains(fn ($s) => (bool) $s->no_class_hour),
                     'configured' => $ids->every(fn ($id) => $weights[$id]['configured'] ?? false),
                     // the whole course on one sheet: every year and, when several programmes take it, all of them
                     'url' => $class ? route('admin.exam-marking.index', array_filter([

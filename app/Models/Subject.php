@@ -17,6 +17,8 @@ class Subject extends Model
         'title', 'code', 'credit_hour', 'subject_type', 'class_type', 'total_marks', 'passing_marks', 'description', 'status',
     ];
 
+    protected $casts = ['no_class_hour' => 'boolean'];
+
     /**
      * The course group this course belongs to, if any: the same course taught
      * to other programmes under their own codes. Set from the course group

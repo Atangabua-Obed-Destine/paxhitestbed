@@ -171,6 +171,7 @@ class SubjectController extends Controller
         $subject->credit_hour = $request->credit_hour;
         $subject->subject_type = $request->subject_type;
         $subject->class_type = $request->class_type;
+        $subject->no_class_hour = $request->boolean('no_class_hour');
         $subject->total_marks = $request->total_marks;
         $subject->passing_marks = $request->passing_marks;
         $subject->description = $request->description;
@@ -250,6 +251,7 @@ class SubjectController extends Controller
         $subject->credit_hour = $request->credit_hour;
         $subject->subject_type = $request->subject_type;
         $subject->class_type = $request->class_type;
+        $subject->no_class_hour = $request->boolean('no_class_hour');
         $subject->total_marks = $request->total_marks;
         $subject->passing_marks = $request->passing_marks;
         $subject->description = $request->description;

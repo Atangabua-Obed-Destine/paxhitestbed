@@ -118,11 +118,11 @@
                 @endunless
 
                 @if($noLecturer->isNotEmpty())
-                @php $canTimetable = auth()->user()->can('class-routine-create'); @endphp
+                @php $canTimetable = auth()->user()->can('class-routine-create'); $canCourse = auth()->user()->can('subject-edit'); @endphp
                 <div class="mdl-who mdl-alert" id="no-lecturer">
                     <div class="mdl-head">
                         <b><i class="fas fa-exclamation-triangle"></i> {{ trans_choice('{1} 1 course has no lecturer|[2,*] :count courses have no lecturer', $noLecturer->count(), ['count' => $noLecturer->count()]) }}</b>
-                        <span class="mdl-sub">{{ __('Students are registered, but nobody can enter these marks or be reminded until a lecturer is named. Assign one if the course has no class hour, such as an internship. Otherwise add it to the timetable.') }}</span>
+                        <span class="mdl-sub">{{ __('Students are registered, but nobody can enter these marks or be reminded until a lecturer is named. Add the course to the timetable. Only a course marked as taught without a class hour, such as an internship, can be given a lecturer here.') }}</span>
                     </div>
                     <table>
                         @foreach($noLecturer as $c)
@@ -137,8 +137,10 @@
                                 @if($canTimetable)
                                 <a class="btn btn-link btn-sm" href="{{ route('admin.class-routine.joint', ['subject' => $c['subject_id'], 'session' => $session->id, 'semester' => $class['semester_id'], 'section' => $class['section_id'], 'programs' => $class['programs']]) }}">{{ __('Add to timetable') }}</a>
                                 @endif
-                                @if($loop->first)
+                                @if($loop->first && $c['no_hour'])
                                 <button type="button" class="btn btn-outline-primary btn-sm" data-assign="{{ $c['key'] }}"><i class="fas fa-user-plus"></i> {{ __('Assign a lecturer') }}</button>
+                                @elseif($loop->first && $canCourse)
+                                <a class="btn btn-link btn-sm text-muted" href="{{ route('admin.subject.edit', $c['subject_id']) }}" title="{{ __('Mark it on the course as taught without a class hour, then assign its lecturer here.') }}">{{ __('No class hour?') }}</a>
                                 @else
                                 <span class="mdl-gap"></span>
                                 @endif
@@ -206,7 +208,7 @@
 
 @if($cards->isNotEmpty())
 @php
-    $toAssign = $chosen['courses']->filter(fn ($c) => $c['classes'])->unique('key')->map(fn ($c) => [
+    $toAssign = $chosen['courses']->filter(fn ($c) => $c['classes'] && ($c['no_hour'] || $c['assigned']))->unique('key')->map(fn ($c) => [
         'key' => $c['key'], 'id' => $c['subject_id'], 'name' => $c['codes'] . ' ' . $c['title'], 'assigned' => $c['assigned'],
         'seats' => collect($c['classes'])->flatMap(fn ($class) => collect($class['seats'])->map(fn ($s) => [
             'key' => $s['key'], 'now' => $s['teacher_id'], 'students' => $s['students'],
