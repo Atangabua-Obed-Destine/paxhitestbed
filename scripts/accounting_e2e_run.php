@@ -436,12 +436,14 @@ if (DB::table('journal_entries')->where('reference_number', 'E2E-CAP')->whereNul
 } else $step('1. Capital paid into the bank (manual journal entry, 2,000,000)', function () use ($call, $acct, $today, $fiscalYear, $errors) {
     $call('POST', '/admin/journal-entries', [
         'entry_date' => $today, 'fiscal_year_id' => $fiscalYear->id, 'journal_type' => 'opening',
-        'description' => 'E2E capital contribution', 'reference_number' => 'E2E-CAP', 'post_immediately' => 1,
+        'description' => 'E2E capital contribution', 'reference_number' => 'E2E-CAP', 'then' => 'review',
         'lines' => [
             ['account_id' => $acct['521'], 'description' => 'E2E capital into bank', 'debit' => 2000000, 'credit' => 0],
             ['account_id' => $acct['101'], 'description' => 'E2E capital', 'debit' => 0, 'credit' => 2000000],
         ],
     ]);
+    // saved as a draft, then posted through the review, as on the screen
+    if ($je = \App\Models\JournalEntry::where('description', 'E2E capital contribution')->where('is_posted', 0)->latest('id')->first()) { $call('POST', "/admin/journal-entries/{$je->id}/post", ['reviewed' => 1]); }
     if ($e = $errors()) { echo "        refused: $e\n"; }
 }, ['ledger' => ['521' => 2000000, '101' => -2000000], 'iso_rev' => 0, 'iso_exp' => 0, 'cf' => ['financing' => 2000000]]);
 

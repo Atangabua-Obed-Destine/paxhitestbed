@@ -84,6 +84,12 @@ class ReviewController extends Controller
         $session = $request->session();
         $sessionBefore = $session->all();
         $lastEntry = (int) JournalEntry::withTrashed()->max('id');
+        $startedAt = now()->subSecond();
+        // messages already waiting to be shown are not this action's
+        $waiting = array_map('serialize', $this->flashed());
+        // un-posting changes an entry that exists; asked for before, as it is gone from the ledger after
+        $unposting = $route->getName() === 'admin.journal-entries.unpost'
+            ? JournalEntry::with('lines')->where('is_posted', true)->find($route->parameter('id')) : null;
 
         Mail::fake();
         Notification::fake();
@@ -124,7 +130,13 @@ class ReviewController extends Controller
                 }
             }
 
-            foreach ($this->flashed() as [$type, $message]) {
+            $said = [];
+            foreach ($this->flashed() as $f) {
+                // one waiting copy cancels one; the same refusal said again by the action still counts
+                $i = array_search(serialize($f), $waiting, true);
+                if ($i === false) { $said[] = $f; } else { unset($waiting[$i]); }
+            }
+            foreach ($said as [$type, $message]) {
                 if ($type === 'error') {
                     $p['problems'][] = $message;
                 } elseif ($type === 'warning') {
@@ -137,6 +149,16 @@ class ReviewController extends Controller
             $entries = JournalEntry::with('lines')->where('id', '>', $lastEntry)->orderBy('id')->get();
             foreach ($entries as $entry) {
                 $p['entries'][] = $this->describe($entry);
+            }
+            // An entry that already existed and is posted by the action (a draft
+            // journal entry): it writes no new entry, but it is what goes in.
+            $posted = JournalEntry::with('lines')->where('id', '<=', $lastEntry)->where('is_posted', true)
+                ->where('posted_at', '>=', $startedAt)->orderBy('id')->get();
+            foreach ($posted as $entry) {
+                $p['entries'][] = $this->describe($entry);
+            }
+            if ($unposting && !$unposting->fresh()->is_posted) {
+                $p['entries'][] = ['title' => __('Ledger entry to be taken out of the books')] + $this->describe($unposting);
             }
         } catch (\Throwable $e) {
             $p['problems'][] = $e->getMessage();

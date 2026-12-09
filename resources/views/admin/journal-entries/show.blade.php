@@ -25,6 +25,19 @@
                     </div>
                     <!-- /.card-header -->
                     <div class="card-body">
+                        @if(request('review') === 'post' && !$entry->is_posted)
+                        @can('journal-entry-post')
+                        <div class="alert alert-info d-flex flex-wrap align-items-center justify-content-between" id="post-review-note" style="gap: .5rem 1rem;">
+                            <div>
+                                <strong>{{ __(':number is saved as a draft.', ['number' => $entry->entry_number]) }}</strong>
+                                {{ __('It is not in the books until it is posted. Check the accounts and amounts in the review, tick the box and confirm. If you close the review, it stays a draft.') }}
+                            </div>
+                            <button type="button" class="btn btn-success btn-sm m-0" onclick="document.getElementById('post-entry-form').requestSubmit()">
+                                <i class="fas fa-check"></i> {{ __('Review and post') }}
+                            </button>
+                        </div>
+                        @endcan
+                        @endif
                         <div class="row">
                             <!-- Entry Information -->
                             <div class="col-md-6">
@@ -205,7 +218,7 @@
                                     
                                     @can('journal-entry-post')
                                     @if(!$entry->is_posted)
-                                    <form data-review="{{ __('I have checked the accounts and amounts of this entry and confirm posting it.') }}" data-review-label="{{ __('Post the entry') }}" action="{{ route('admin.journal-entries.post', $entry->id) }}" method="POST" style="display: inline-block;">
+                                    <form id="post-entry-form" data-review="{{ __('I have checked the accounts and amounts of this entry and confirm posting it.') }}" data-review-label="{{ __('Post the entry') }}" action="{{ route('admin.journal-entries.post', $entry->id) }}" method="POST" style="display: inline-block;">
                                         @csrf
                                         <button type="submit" class="btn btn-success" onclick="return confirm('{{ __('confirm_post_entry') }}')">
                                             <i class="fas fa-check"></i> {{ __('post_entry') }}
@@ -536,5 +549,13 @@
     window.onafterprint = function() {
         document.body.classList.remove('printing');
     };
+
+    // Arrived from "Save and post": the posting review opens by itself.
+    $(function () {
+        var form = document.getElementById('post-entry-form');
+        if (document.getElementById('post-review-note') && form) {
+            setTimeout(function () { form.requestSubmit(); }, 300);
+        }
+    });
 </script>
 @endpush

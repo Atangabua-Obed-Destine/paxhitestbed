@@ -236,13 +236,16 @@ class JournalEntryController extends Controller
                 $lineNumber++;
             }
 
-            // Auto-post if requested
-            if ($request->has('post_immediately')) {
-                $entry->post(Auth::id());
+            DB::commit();
+
+            // "Save and post": never posted from here. The entry opens with the
+            // posting review on screen and is posted only when that is confirmed.
+            if ($request->input('then') === 'review' && Auth::user()->can('journal-entry-post')) {
+                Toastr::success(__('Saved as a draft. Check it in the review and confirm to post it.'), __('msg_success'));
+
+                return redirect()->route('admin.journal-entries.show', [$entry->id, 'review' => 'post']);
             }
 
-            DB::commit();
-            
             Toastr::success(__('journal_entry_created_successfully'), __('msg_success'));
             return redirect()->route('admin.journal-entries.show', $entry->id);
 

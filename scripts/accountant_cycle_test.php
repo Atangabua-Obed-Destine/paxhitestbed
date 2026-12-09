@@ -537,11 +537,13 @@ if ($worker) {
 
 $step('8. Accrual: electricity used this month, invoice not yet received (Dr 6051 / Cr 408, 30,000)', function () use ($call, $today, $fiscalYear, $id, $errors) {
     $call('POST', '/admin/journal-entries', ['entry_date' => $today, 'fiscal_year_id' => $fiscalYear->id, 'journal_type' => 'adjustment',
-        'description' => 'E2E accrued electricity', 'reference_number' => 'E2E-ACR', 'post_immediately' => 1,
+        'description' => 'E2E accrued electricity', 'reference_number' => 'E2E-ACR', 'then' => 'review',
         'lines' => [
             ['account_id' => $id('6051'), 'description' => 'Electricity used, not yet invoiced', 'debit' => 30000, 'credit' => 0],
             ['account_id' => $id('408'), 'description' => 'Invoice not yet received', 'debit' => 0, 'credit' => 30000],
         ]]);
+    // saved as a draft, then posted through the review, as on the screen
+    if ($je = \App\Models\JournalEntry::where('description', 'E2E accrued electricity')->where('is_posted', 0)->latest('id')->first()) { $call('POST', "/admin/journal-entries/{$je->id}/post", ['reviewed' => 1]); }
     if ($e = $errors()) { echo "        refused: $e\n"; }
 }, ['ledger' => ['6051' => 30000, '408' => -30000]]);
 $accrual = JournalEntry::where('reference_number', 'E2E-ACR')->latest('id')->first();
@@ -698,8 +700,10 @@ $call('POST', "/admin/accounting-periods/{$month->id}/close", ['reviewed' => 1])
 check($month->name . ' is closed', (bool) $month->fresh()->is_closed);
 
 $call('POST', '/admin/journal-entries', ['entry_date' => $today, 'fiscal_year_id' => $fiscalYear->id, 'journal_type' => 'general',
-    'description' => 'E2E into a closed month', 'post_immediately' => 1,
+    'description' => 'E2E into a closed month', 'then' => 'review',
     'lines' => [['account_id' => $id('571'), 'debit' => 1000, 'credit' => 0], ['account_id' => $id('758'), 'debit' => 0, 'credit' => 1000]]]);
+// saved as a draft, then posted through the review, as on the screen
+if ($je = \App\Models\JournalEntry::where('description', 'E2E into a closed month')->where('is_posted', 0)->latest('id')->first()) { $call('POST', "/admin/journal-entries/{$je->id}/post", ['reviewed' => 1]); }
 check('a manual entry into the closed month is not posted', !JournalEntry::where('description', 'E2E into a closed month')->where('is_posted', 1)->exists());
 $call('POST', '/admin/account/income', ['category' => 2, 'title' => 'E2E into a closed month', 'amount' => 1000, 'date' => $today, 'payment_method' => 1]);
 $intoClosed = DB::table('journal_entries')->where('reference_type', 'income')

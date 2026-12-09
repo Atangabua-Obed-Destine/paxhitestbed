@@ -143,7 +143,7 @@
                                                   id="description" name="description" rows="2" required>{{ old('description') }}</textarea>
                                         @error('description')
                                         <span class="invalid-feedback">{{ $message }}</span>
-                                        @enderror>
+                                        @enderror
                                     </div>
                                 </div>
                             </div>
@@ -200,10 +200,12 @@
                             <button type="submit" class="btn btn-primary" id="save-btn">
                                 <i class="fas fa-save"></i> {{ __('save_draft') }}
                             </button>
-                            {{-- Saves a draft, posted from its own page: posting from here would skip the review and the journal-entry-post permission. --}}
-                            <button type="submit" class="btn btn-success" id="save-post-btn" name="post_immediately" value="1" data-value-not-sent>
+                            {{-- Saves the draft, then opens it with the posting review on screen; it is posted only once that is confirmed. --}}
+                            @can('journal-entry-post')
+                            <button type="submit" class="btn btn-success" id="save-post-btn" name="then" value="review">
                                 <i class="fas fa-check"></i> {{ __('save_and_post') }}
                             </button>
+                            @endcan
                             <a href="{{ route('admin.journal-entries.index') }}" class="btn btn-secondary">
                                 <i class="fas fa-times"></i> {{ __('cancel') }}
                             </a>
@@ -494,6 +496,13 @@
             console.log('Form validation passed, submitting...');
             console.log('Total lines:', $('.entry-line').length);
             
+            // The button pressed is sent as a field: a disabled button sends nothing.
+            var pressed = e.originalEvent && e.originalEvent.submitter;
+            $(this).find('input[type=hidden][data-pressed]').remove();
+            if (pressed && pressed.name) {
+                $('<input type="hidden" data-pressed>').attr('name', pressed.name).val(pressed.value).appendTo(this);
+            }
+
             // Disable submit buttons to prevent double submission
             $(this).find('button[type="submit"]').prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Saving...');
             
