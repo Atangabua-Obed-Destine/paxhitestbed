@@ -119,6 +119,21 @@ try {
     step('C', '33.33 + 33.33 + 33.34 is accepted', (float) ResultContribution::where('subject_id', $one)->value('attendances') === 33.34);
     $html = $page($send('GET', '/admin/exam/result-contribution?' . http_build_query(['faculty' => 0, 'program' => 0, 'subject' => $one])));
     step('C', 'the form shows a running total and says what Assignment and Activities do', str_contains($html, 'data-total') && str_contains($html, 'Not calculated by the system'));
+
+    echo "\nD. The CA sheet warns when attendance counts but none is recorded\n";
+    $enrol = App\Models\StudentEnroll::find($enrolId);
+    App\Models\StudentAttendance::where('student_enroll_id', $enrolId)->where('subject_id', $two)->delete();
+    $sheet = '/admin/exam/exam-marking?' . http_build_query(['faculty' => DB::table('programs')->where('id', $enrol->program_id)->value('faculty_id'), 'program' => $enrol->program_id,
+        'session' => $year->id, 'semester' => 0, 'section' => 0, 'subject' => $two, 'type' => $ca->id]);
+    // the sheet opens for a course somebody teaches this year
+    App\Models\ClassRoutine::create(['teacher_id' => $admin->id, 'subject_id' => $two, 'session_id' => $year->id, 'program_id' => $enrol->program_id,
+        'semester_id' => $enrol->semester_id, 'section_id' => $enrol->section_id, 'status' => 1]);
+    $html = $page($send('GET', $sheet));
+    step('D', 'the warning is shown, with the weight', str_contains($html, 'id="attendance-unrecorded"') && str_contains($html, 'without it they get 0 of the 10'));
+    App\Models\StudentAttendance::create(['student_enroll_id' => $enrolId, 'subject_id' => $two, 'date' => now()->toDateString(), 'attendance' => 1, 'created_by' => $admin->id]);
+    DB::table('student_enroll_subject as r')->join('student_enrolls as e', 'e.id', '=', 'r.student_enroll_id')->where('e.session_id', $year->id)->where('r.subject_id', $two)->where('e.id', '!=', $enrolId)
+        ->pluck('e.id')->each(fn ($id) => App\Models\StudentAttendance::create(['student_enroll_id' => $id, 'subject_id' => $two, 'date' => now()->toDateString(), 'attendance' => 2, 'created_by' => $admin->id]));
+    step('D', 'and goes once attendance is recorded', !str_contains($page($send('GET', $sheet)), 'id="attendance-unrecorded"'));
 } catch (Throwable $e) {
     step('run', get_class($e) . ': ' . $e->getMessage(), false, basename($e->getFile()) . ':' . $e->getLine());
 } finally {

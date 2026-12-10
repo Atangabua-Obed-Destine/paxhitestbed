@@ -165,7 +165,7 @@
                 <td class="n">
                     <input type="number" min="0" class="exm-mark att-absence"
                            name="absences[{{ $row->student_enroll_id }}]" form="marksForm"
-                           data-enroll="{{ $row->student_enroll_id }}" placeholder="0"
+                           data-enroll="{{ $row->student_enroll_id }}" placeholder="–" title="{{ __('Blank: nothing recorded. Type 0 if never absent.') }}"
                            aria-label="{{ __('Absences') }}"
                            value="{{ $mig_absences[$row->student_enroll_id] ?? '' }}"
                            @if($is_closed) disabled @endif>

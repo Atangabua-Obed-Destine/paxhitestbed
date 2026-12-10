@@ -607,6 +607,14 @@
                         <small class="text-muted ml-2">{{ __('Bulk-record class attendance for CA: set the date range and total classes held, then enter each student\'s absences in the table below.') }}</small>
                     </div>
                     <div class="card-block p-3">
+                        @php $unrecorded = count($attendance_unrecorded ?? []); @endphp
+                        @if($unrecorded)
+                        <div class="alert alert-warning py-2 mb-3" id="attendance-unrecorded" role="alert">
+                            <i class="fas fa-exclamation-triangle"></i>
+                            <strong>{{ trans_choice('{1} No attendance is recorded for 1 student on this sheet.|[2,*] No attendance is recorded for :count students on this sheet.', $unrecorded, ['count' => $unrecorded]) }}</strong>
+                            {{ __('Attendance counts for :w% of this course: without it they get 0 of the :w. Set the dates and total classes below and type each student\'s absences (0 if never absent), or take attendance in the register.', ['w' => rtrim(rtrim(number_format((float) $attendance_weight, 2), '0'), '.')]) }}
+                        </div>
+                        @endif
                         {{-- These inputs belong to the marks form (#marksForm) so the single
                              Update/Save button saves marks AND attendance together. --}}
                         <div class="row align-items-end">
@@ -629,7 +637,7 @@
                         </div>
                         <small class="text-muted d-block">
                             <i class="fas fa-info-circle"></i>
-                            {{ __('Optional: to also record attendance, set the dates + total classes and enter each student\'s absences below, then click Submit marks: it saves marks and attendance together. Save draft keeps them here without recording them. Presents = Total Classes − Absences; records are placed on real class days from the timetable when available. Saving REPLACES the student\'s entire attendance for this subject; students left blank are untouched.') }}
+                            {{ (float) ($attendance_weight ?? 0) > 0 ? '' : __('Optional:') }} {{ __('To also record attendance, set the dates + total classes and enter each student\'s absences below, then click Submit marks: it saves marks and attendance together. Save draft keeps them here without recording them. Presents = Total Classes − Absences; records are placed on real class days from the timetable when available. Saving REPLACES the student\'s entire attendance for this subject; students left blank are untouched.') }}
                         </small>
                     </div>
                 </div>
@@ -837,6 +845,7 @@
             var span = document.querySelector('.att-score[data-enroll="' + enroll + '"]');
             if(!span){ return; }
             if(isNaN(T) || T <= 0){ span.textContent = '0'; return; }
+            if(inp.value === ''){ span.textContent = '–'; return; } // blank records nothing
             var A = parseFloat(inp.value);
             if(isNaN(A) || A < 0){ A = 0; }
             if(A > T){ A = T; }

@@ -377,6 +377,7 @@ class ExamMarkingController extends Controller
         $data['mig_total_classes'] = $request->total_classes;
         $data['mig_absences']      = [];
         $data['mig_actual_marks']  = []; // true attendance mark across ALL dates for the subject
+        $data['attendance_unrecorded'] = []; // students with no attendance at all on a course that weighs it
         $migRows = $data['rows'] ?? [];
         if (!empty($migRows)) {
             $enrollIds = collect($migRows)->map(fn($r) => $r->student_enroll_id)->filter()->unique()->all();
@@ -414,6 +415,10 @@ class ExamMarkingController extends Controller
                 $absent  = $recs->where('attendance', 2)->count();
                 $total   = $present + $absent;
                 $data['mig_actual_marks'][$eid] = $total > 0 ? round($weight * $present / $total, 2) : 0;
+                // attendance counts for this course, yet nothing was ever recorded: the student gets 0 of it
+                if ($weight > 0 && $total === 0) {
+                    $data['attendance_unrecorded'][] = $eid;
+                }
             }
         }
 
