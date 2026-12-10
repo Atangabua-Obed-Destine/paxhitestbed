@@ -228,7 +228,9 @@ try {
     $html = (string) $call('GET', '/admin/exam/exam-publishing', ['multi' => 1, 'session' => 2, 'semester' => 1, 'type' => $ca])->getContent();
     check('publishing ticks a grouped course\'s other codes with it', str_contains($html, 'data-group-key="g' . $g->id . '"'));
 
-    $w = fn ($sid) => DB::table('exam_type_contributions')->where('subject_id', $sid)->whereIn('exam_type_id', [$final, $ca])->orderBy('exam_type_id')->pluck('contribution')->map(fn ($v) => (float) $v)->all();
+    // The distribution in force this year (saving starts a new one from this year; earlier years keep theirs).
+    $rule = function ($sid) { \App\Services\ResultContributionService::flush(); return \App\Services\ResultContributionService::getSubjectContributions($sid, null, \App\Services\ResultContributionService::currentSessionId()); };
+    $w = function ($sid) use ($rule, $final, $ca) { $c = $rule($sid)['exam_types']; $ids = [$final, $ca]; sort($ids); return array_map(fn ($t) => (float) ($c[$t]->contribution ?? -1), $ids); };
     $post = fn (array $weights, bool $toGroup) => $call('POST', '/admin/exam/result-contribution', ['subject' => $age->id,
         'id' => DB::table('result_contributions')->where('subject_id', $age->id)->value('id') ?? -1,
         'attendances' => 100 - array_sum($weights), 'assignments' => 0, 'activities' => 0, 'exams' => [$final, $ca], 'contributions' => $weights]
@@ -243,7 +245,7 @@ try {
     $html = (string) $call('GET', '/admin/exam/result-contribution', ['subject' => $age->id])->getContent();
     check('the form offers to copy it to the same course in the other programmes', str_contains($html, 'name="apply_to_group"') && str_contains($html, 'MGT1101H'));
     $post([60, 30], true);
-    check('it is copied only when that is ticked', $w($age->id) === $w($mgt->id) && $w($mgt->id) !== $mgtBefore && (float) DB::table('result_contributions')->where('subject_id', $mgt->id)->value('attendances') === 10.0,
+    check('it is copied only when that is ticked', $w($age->id) === $w($mgt->id) && $w($mgt->id) !== $mgtBefore && (float) $rule($mgt->id)['attendance'] === 10.0,
         json_encode([$w($age->id), $w($mgt->id)]) . ' ' . $errors());
 
     echo "\n== Removing the group ==\n";

@@ -117,7 +117,8 @@ class SubjectMarkingController extends Controller
         
         // Get course-specific result contributions if subject is selected
         if (!empty($request->subject) && $request->subject != '0') {
-            $contributionsData = \App\Services\ResultContributionService::getSubjectContributions($subject);
+            // the chosen programme's rule for the chosen year
+            $contributionsData = \App\Services\ResultContributionService::getSubjectContributions($subject, (int) $request->program ?: null, (int) $request->session ?: null);
             if ($contributionsData['configured']) {
                 $data['resultContributions'] = (object)[
                     'attendances' => $contributionsData['attendance'],
@@ -430,19 +431,20 @@ class SubjectMarkingController extends Controller
         $studentIds = collect($request->students ?? [])->map(fn ($id) => (int) $id)->filter()->all();
         $subjectIds = collect($request->subjects ?? [])->map(fn ($id) => (int) $id)->filter()->unique()->all();
 
-        // Validate configuration for all subjects
-        foreach ($subjectIds as $subId) {
-            $contributionsData = \App\Services\ResultContributionService::getSubjectContributions($subId);
-            if (!$contributionsData['configured']) {
+        $enrollments = StudentEnroll::whereIn('id', $request->students ?? [])
+            ->select(['id', 'program_id', 'semester_id', 'session_id'])
+            ->get()
+            ->keyBy('id');
+
+        // Validate configuration: each student against their own programme's rule for the year
+        foreach ($request->students ?? [] as $key => $sid) {
+            $subId = (int) ($request->subjects[$key] ?? 0);
+            $e = $enrollments->get((int) $sid);
+            if ($subId && !\App\Services\ResultContributionService::isConfigured($subId, $e->program_id ?? null, $e->session_id ?? null)) {
                 Flasher::addError(__('msg_mark_distribution_not_configured'), __('Error'));
                 return redirect()->back();
             }
         }
-
-        $enrollments = StudentEnroll::whereIn('id', $request->students ?? [])
-            ->select(['id', 'program_id', 'semester_id'])
-            ->get()
-            ->keyBy('id');
 
         $studentIds = collect($request->students ?? [])->map(fn ($id) => (int) $id)->filter()->all();
         $subjectIds = collect($request->subjects ?? [])->map(fn ($id) => (int) $id)->filter()->unique()->all();
@@ -717,16 +719,16 @@ class SubjectMarkingController extends Controller
             $studentId = (int) $request->student_id;
             $subjectId = (int) $request->subject_id;
 
-            // Validate configuration
-            $contributionsData = \App\Services\ResultContributionService::getSubjectContributions($subjectId);
+            $enroll = StudentEnroll::where('id', $studentId)->firstOrFail();
+
+            // Validate configuration: the student's own programme's rule for the year
+            $contributionsData = \App\Services\ResultContributionService::forEnrollment($enroll, $subjectId);
             if (!$contributionsData['configured']) {
                 return response()->json([
                     'status' => 'error',
                     'message' => __('msg_mark_distribution_not_configured')
                 ], 422);
             }
-
-            $enroll = StudentEnroll::where('id', $studentId)->firstOrFail();
 
             // Resolve weights
             $weights = $this->weightService->resolve(
@@ -923,7 +925,8 @@ class SubjectMarkingController extends Controller
         
         // Get course-specific result contributions if subject is selected
         if (!empty($request->subject) && $request->subject != '0') {
-            $contributionsData = \App\Services\ResultContributionService::getSubjectContributions($subject);
+            // the chosen programme's rule for the chosen year
+            $contributionsData = \App\Services\ResultContributionService::getSubjectContributions($subject, (int) $request->program ?: null, (int) $request->session ?: null);
             if ($contributionsData['configured']) {
                 $data['resultContributions'] = (object)[
                     'attendances' => $contributionsData['attendance'],

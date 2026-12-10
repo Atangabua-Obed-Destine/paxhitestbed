@@ -297,7 +297,7 @@ class ExamResultController extends Controller
 
                     // Calculate attendance mark from StudentAttendance records
                     // (matches admin ExamPublishingController draft preview logic)
-                    $subjectContributions = ResultContributionService::getSubjectContributions($row->subject_id);
+                    $subjectContributions = ResultContributionService::forEnrollment($row->student_enroll_id, $row->subject_id);
                     $attendanceContribution = $subjectContributions['attendance'] ?? 0;
 
                     $studentAttendance = StudentAttendance::where('student_enroll_id', $row->student_enroll_id)
@@ -583,7 +583,7 @@ class ExamResultController extends Controller
                 ? $rawFinalMarks : $finalExamMarks;
 
             // Calculate attendance mark from StudentAttendance records
-            $subjectContributions = ResultContributionService::getSubjectContributions($row->subject_id);
+            $subjectContributions = ResultContributionService::forEnrollment($row->student_enroll_id, $row->subject_id);
             $attendanceContribution = $subjectContributions['attendance'] ?? 0;
 
             $studentAttendance = StudentAttendance::where('student_enroll_id', $row->student_enroll_id)

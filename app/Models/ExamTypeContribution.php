@@ -16,6 +16,8 @@ class ExamTypeContribution extends Model
      */
     protected $fillable = [
         'subject_id',
+        'program_id',
+        'from_session_id',
         'exam_type_id',
         'contribution',
     ];

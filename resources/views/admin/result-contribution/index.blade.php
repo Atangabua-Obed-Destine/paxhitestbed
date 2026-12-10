@@ -75,9 +75,15 @@
                 <form method="post" action="{{ route($route.'.bulk') }}" class="card rc-missing" data-total-form
                       onsubmit="return confirm(@json(__('Set this mark distribution for the ticked courses?')));">
                     @csrf
+                    <input type="hidden" name="faculty" value="{{ $selected_faculty }}">
+                    <input type="hidden" name="program" value="{{ $selected_program }}">
                     <div class="card-header">
                         <h5 class="text-danger"><i class="fas fa-exclamation-triangle"></i> {{ trans_choice('{1} 1 course has no mark distribution|[2,*] :count courses have no mark distribution', $missing->count(), ['count' => $missing->count()]) }}</h5>
-                        <span>{{ __('Students are registered for them in :year, but their lecturers cannot submit marks until a distribution is set. Set one for all the ticked courses at once, or open a course to set it alone.', ['year' => $session_title]) }}</span>
+                        <span>
+                            @if($scope_label)<strong>{{ $scope_label }}:</strong>@endif
+                            {{ __('Students are registered for them in :year, but their lecturers cannot submit marks until a distribution is set. Set one for all the ticked courses at once, or open a course to set it alone.', ['year' => $session_title]) }}
+                            @unless($scope_label){{ __('To give one faculty or programme its own distribution, choose it above first.') }}@endunless
+                        </span>
                     </div>
                     <div class="card-block">
                         <div class="row gx-2 align-items-end">
@@ -102,7 +108,8 @@
                             </div>
                         </div>
                         <p class="small mb-2"><span data-total class="fw-bold"></span>
-                            @if($suggested)<span class="text-muted"> &middot; {{ __('Filled in with the distribution most of your courses already use.') }}</span>@endif
+                            @if($suggested)<span class="text-muted"> &middot; {{ $scope_label ? __('Filled in with the distribution most of these courses already use.') : __('Filled in with the distribution most of your courses already use.') }}</span>@endif
+                            @if($scope_label)<span class="text-muted"> &middot; {{ __('A course these programmes share with others gets it for these programmes only.') }}</span>@endif
                         </p>
                         <div class="table-responsive">
                             <table class="table table-sm table-hover mb-0">
@@ -122,11 +129,11 @@
                                         <td><input type="checkbox" name="courses[]" value="{{ $c->subject_id }}" data-course checked aria-label="{{ $c->code }}"></td>
                                         <td><strong>{{ $c->code }}</strong></td>
                                         <td>{{ $c->title }}</td>
-                                        <td class="small text-muted">{{ implode(', ', $c->program_names) }}</td>
+                                        <td class="small text-muted">{{ implode(', ', $c->program_names) }}@if($c->shared) <span class="badge bg-light text-dark border" title="{{ __('Other programmes take this course too: it is set for the programmes listed only.') }}">{{ __('shared') }}</span>@endif</td>
                                         <td class="text-end">{{ $c->students }}</td>
                                         <td class="text-end">
                                             @if($c->first_program)
-                                            <a href="{{ route($route.'.index', ['faculty' => $c->first_program->faculty_id, 'program' => $c->first_program->id, 'subject' => $c->subject_id]) }}">{{ __('Set alone') }}</a>
+                                            <a href="{{ route($route.'.index', ['faculty' => $c->first_program->faculty_id, 'program' => $c->first_program->id, 'subject' => $c->subject_id] + ($c->shared ? ['scope' => $c->first_program->id] : ['scope' => 0])) }}#course-rule">{{ __('Set alone') }}</a>
                                             @endif
                                         </td>
                                     </tr>
@@ -205,67 +212,83 @@
             </div>
             @endif
 
-            @if(isset($row) || $selected_subject != '0')
-            <div class="col-md-12 col-lg-12">
-                <form class="needs-validation" novalidate action="{{ route($route.'.store') }}" method="post" enctype="multipart/form-data" data-total-form>
+            @if($selected_subject != '0' && isset($form))
+            @php
+                $v = fn ($x) => $x === null ? '' : rtrim(rtrim(number_format((float) $x, 2, '.', ''), '0'), '.');
+                $scopeName = $scope ? optional($course_programs->firstWhere('id', $scope))->title : null;
+            @endphp
+            <div class="col-md-12 col-lg-12" id="course-rule">
+                <form class="needs-validation" novalidate action="{{ route($route.'.store') }}" method="post" data-total-form>
                 @csrf
                 <div class="card">
                     <div class="card-header">
-                        <h5>Mark Distribution Configuration</h5>
-                        <span>Total contribution of final result must be equal to 100%</span>
+                        <h5>{{ optional($subject_model)->code }} {{ optional($subject_model)->title }}</h5>
+                        <span>{{ __('Saving applies from :year on. Earlier years keep the distribution they were marked under.', ['year' => $session_title]) }}</span>
                     </div>
                     <div class="card-block row">
-                        
-                        <!-- Form Start -->
-                        <input name="id" type="hidden" value="{{ (isset($row)) ? $row->id : '-1' }}">
                         <input name="subject" type="hidden" value="{{ $selected_subject }}">
 
-                        @foreach($exams as $key => $exam)
-                        <input type="text" name="exams[]" value="{{ $exam->id }}" hidden>
+                        @if($course_programs->count() > 1)
+                        <div class="form-group col-md-12">
+                            <label for="scope">{{ __('For') }}</label>
+                            <select class="form-control" name="scope" id="scope" style="max-width:520px"
+                                    data-base="{{ route($route.'.index', ['faculty' => $selected_faculty, 'program' => $selected_program, 'subject' => $selected_subject]) }}"
+                                    onchange="location.href = this.dataset.base + '&scope=' + this.value + '#course-rule'">
+                                <option value="0" @selected(!$scope)>{{ __('All the programmes that take it') }} ({{ $course_programs->count() }})</option>
+                                @foreach($course_programs as $p)
+                                <option value="{{ $p->id }}" @selected($scope == $p->id)>{{ __('Only :programme', ['programme' => $p->title]) }}</option>
+                                @endforeach
+                            </select>
+                            <small class="form-text text-muted">
+                                @if($scope)
+                                    {{ $form_inherited ? __(':programme has no distribution of its own for this course yet: below is the one it uses now. Saving gives it its own.', ['programme' => $scopeName]) : __('The distribution :programme uses for this course.', ['programme' => $scopeName]) }}
+                                @else
+                                    {{ __('Used by every programme that has no distribution of its own for this course.') }}
+                                @endif
+                            </small>
+                        </div>
+                        @elseif($scope)
+                        <input name="scope" type="hidden" value="{{ $scope }}">
+                        @endif
 
+                        @if(!$configured_now)
+                        <div class="col-md-12"><div class="alert alert-warning py-2">{{ __('This course has no mark distribution yet: its lecturers cannot submit marks.') }}</div></div>
+                        @endif
+
+                        @foreach($exams as $key => $exam)
+                        <input type="hidden" name="exams[]" value="{{ $exam->id }}">
                         <div class="form-group col-md-4">
                             <label for="exam-{{ $key }}">{{ $exam->title }} (%) <span>*</span></label>
-                            <input type="number" step="0.01" min="0" max="100" data-part class="form-control" name="contributions[]" id="exam-{{ $key }}" value="{{ isset($exam_contributions[$exam->id]) ? round($exam_contributions[$exam->id]->contribution, 2) : '0' }}" required>
-
-                            <div class="invalid-feedback">
-                              {{ __('required_field') }} {{ $exam->title }}
-                            </div>
+                            <input type="number" step="0.01" min="0" max="100" data-part class="form-control" name="contributions[]" id="exam-{{ $key }}"
+                                   value="{{ old('contributions.' . $key, $v($form['exams'][$exam->id] ?? 0)) }}" required>
+                            <div class="invalid-feedback">{{ __('required_field') }} {{ $exam->title }}</div>
                         </div>
                         @endforeach
 
                         <div class="form-group col-md-4">
                             <label for="attendances">{{ __('field_attendance') }} (%) <span>*</span></label>
-                            <input type="number" step="0.01" min="0" max="100" data-part class="form-control" name="attendances" id="attendances" value="{{ isset($row->attendances)?round($row->attendances, 2):'' }}" required>
-
-                            <div class="invalid-feedback">
-                              {{ __('required_field') }} {{ __('field_attendance') }}
-                            </div>
+                            <input type="number" step="0.01" min="0" max="100" data-part class="form-control" name="attendances" id="attendances" value="{{ old('attendances', $v($form['attendances'] ?? 0)) }}" required>
+                            <div class="invalid-feedback">{{ __('required_field') }} {{ __('field_attendance') }}</div>
                             <small class="form-text text-muted">{{ __('Earned from attendance: a student present at every class gets all of it. Taken from the attendance register, or the absences typed on the CA sheet.') }}</small>
                         </div>
 
                         <div class="form-group col-md-4">
                             <label for="assignments">{{ __('field_assignment') }} (%) <span>*</span></label>
-                            <input type="number" step="0.01" min="0" max="100" data-part class="form-control" name="assignments" id="assignments" value="{{ isset($row->assignments)?round($row->assignments, 2):'' }}" required>
-
-                            <div class="invalid-feedback">
-                              {{ __('required_field') }} {{ __('field_assignment') }}
-                            </div>
+                            <input type="number" step="0.01" min="0" max="100" data-part class="form-control" name="assignments" id="assignments" value="{{ old('assignments', $v($form['assignments'] ?? 0)) }}" required>
+                            <div class="invalid-feedback">{{ __('required_field') }} {{ __('field_assignment') }}</div>
                             <small class="form-text text-muted">{{ __('Not calculated by the system: it counts only when entered by hand in Subject Marking. Leave it at 0 otherwise.') }}</small>
                         </div>
 
                         <div class="form-group col-md-4">
                             <label for="activities">{{ __('field_activities') }} (%) <span>*</span></label>
-                            <input type="number" step="0.01" min="0" max="100" data-part class="form-control" name="activities" id="activities" value="{{ isset($row->activities)?round($row->activities, 2):'' }}" required>
-
-                            <div class="invalid-feedback">
-                              {{ __('required_field') }} {{ __('field_activities') }}
-                            </div>
+                            <input type="number" step="0.01" min="0" max="100" data-part class="form-control" name="activities" id="activities" value="{{ old('activities', $v($form['activities'] ?? 0)) }}" required>
+                            <div class="invalid-feedback">{{ __('required_field') }} {{ __('field_activities') }}</div>
                             <small class="form-text text-muted">{{ __('Not calculated by the system: it counts only when entered by hand in Subject Marking. Leave it at 0 otherwise.') }}</small>
                         </div>
                     </div>
                     <div class="card-footer">
                         <p class="small mb-2"><span data-total class="fw-bold"></span></p>
-                        @if(isset($group_siblings) && $group_siblings->isNotEmpty())
+                        @if(!$scope && isset($group_siblings) && $group_siblings->isNotEmpty())
                         <div class="mb-2 small">
                             <label style="cursor:pointer">
                                 <input type="checkbox" name="apply_to_group" value="1">
@@ -275,11 +298,41 @@
                             <div class="text-muted">{{ __('Leave unticked when those programmes weigh their marks differently. Each keeps its own distribution.') }}</div>
                         </div>
                         @endif
-                        <button type="submit" class="btn btn-success" data-save>@isset($row) <i class="fas fa-check"></i> {{ __('btn_update') }} @else <i class="fas fa-check"></i> {{ __('btn_save') }} @endif</button>
+                        <button type="submit" class="btn btn-success" data-save><i class="fas fa-check"></i> {{ $scope ? __('Save for :programme', ['programme' => $scopeName]) : __('btn_save') }}</button>
                     </div>
-
                 </div>
                 </form>
+
+                @if($rules->isNotEmpty())
+                <div class="card" id="course-rules">
+                    <div class="card-header"><h5>{{ __('Distributions of this course') }}</h5>
+                        <span>{{ __('A programme with its own distribution uses it; every other programme uses the one for all. Each year uses the distribution in force that year.') }}</span>
+                    </div>
+                    <div class="card-block p-0">
+                        <table class="table table-sm mb-0">
+                            <tbody>
+                                @foreach($rules as $r)
+                                <tr>
+                                    <td class="ps-3"><strong>{{ $r['who'] }}</strong></td>
+                                    <td class="text-muted">{{ $r['from'] }}</td>
+                                    <td>{{ $r['parts'] }}</td>
+                                    <td class="text-end pe-3">
+                                        @if($r['removable'])
+                                        <form method="post" action="{{ route($route.'.remove') }}" class="d-inline" onsubmit="return confirm(@json(__('Remove this distribution? This year goes back to the one before it.')));">
+                                            @csrf
+                                            <input type="hidden" name="subject" value="{{ $selected_subject }}">
+                                            <input type="hidden" name="program_id" value="{{ $r['program_id'] }}">
+                                            <button type="submit" class="btn btn-link btn-sm text-danger p-0">{{ __('Remove') }}</button>
+                                        </form>
+                                        @endif
+                                    </td>
+                                </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                @endif
             </div>
             @endif
         </div>

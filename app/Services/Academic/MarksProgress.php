@@ -2,6 +2,8 @@
 
 namespace App\Services\Academic;
 
+use App\Services\ResultContributionService;
+
 use App\Models\ExamType;
 use App\Models\MarksDeadline;
 use App\Models\SubjectMarking;
@@ -63,7 +65,7 @@ class MarksProgress
 
         $subjectIds = $registrations->pluck('subject_id')->merge($routines->pluck('subject_id'))->unique()->values()->all();
         $subjects = DB::table('subjects')->whereIn('id', $subjectIds)->get(['id', 'code', 'title', 'no_class_hour'])->keyBy('id');
-        $weights = $this->weights($subjectIds, (int) $type->id);
+        $weights = $this->weights($subjectIds, (int) $type->id, $sessionId, $registrations);
         $programs = DB::table('programs')->pluck('faculty_id', 'id');
         $sharing = DB::table('program_subject')->whereIn('subject_id', $subjectIds)->get(['subject_id', 'program_id'])->groupBy('subject_id');
 
@@ -73,7 +75,7 @@ class MarksProgress
             $teachers = $classes->pluck('teacher_id')->map(fn ($id) => (int) $id)->filter()->unique()->values();
 
             // A course this exam type carries no marks for owes nothing.
-            $students = $students->filter(fn ($s) => $weights[(int) $s->subject_id]['counts'])->values();
+            $students = $students->filter(fn ($s) => $weights[(int) $s->subject_id . ':' . (int) $s->program_id]['counts'])->values();
             if ($students->isEmpty()) {
                 continue;
             }
@@ -111,7 +113,8 @@ class MarksProgress
                     'assigned' => $assigned, 'classes' => $seats,
                     // marked on the course: an internship or placement, named here rather than on the timetable
                     'no_hour' => $named->contains(fn ($s) => (bool) $s->no_class_hour),
-                    'configured' => $ids->every(fn ($id) => $weights[$id]['configured'] ?? false),
+                    // each student under their own programme's rule for the year
+                    'configured' => $own->every(fn ($s) => $weights[(int) $s->subject_id . ':' . (int) $s->program_id]['configured'] ?? false),
                     // the whole course on one sheet: every year and, when several programmes take it, all of them
                     'url' => $class ? route('admin.exam-marking.index', array_filter([
                         'faculty' => $programs[$programId] ?? 0, 'program' => $programId, 'session' => $sessionId, 'semester' => 0,
@@ -245,17 +248,20 @@ class MarksProgress
      *
      * @return array<int, array{configured: bool, counts: bool}>
      */
-    protected function weights(array $subjectIds, int $examTypeId): array
+    /**
+     * Per course and programme ("subject:program"), under the rule for that
+     * programme in this year: whether a distribution is set, and whether this
+     * exam type carries marks (a course without one owes them all).
+     */
+    protected function weights(array $subjectIds, int $examTypeId, int $sessionId, Collection $registrations): array
     {
-        $exam = DB::table('exam_type_contributions')->whereIn('subject_id', $subjectIds)->get(['subject_id', 'exam_type_id', 'contribution'])->groupBy('subject_id');
-        $other = DB::table('result_contributions')->whereIn('subject_id', $subjectIds)->where('status', 1)->pluck('subject_id')->flip();
-
+        $rules = ResultContributionService::versionsMany($subjectIds);
         $out = [];
-        foreach ($subjectIds as $id) {
-            $rows = $exam->get($id, collect());
-            $out[(int) $id] = [
-                'configured' => $rows->isNotEmpty() || isset($other[$id]),
-                'counts' => $rows->isEmpty() || (float) optional($rows->firstWhere('exam_type_id', $examTypeId))->contribution > 0,
+        foreach ($registrations->map(fn ($r) => [(int) $r->subject_id, (int) $r->program_id])->unique(fn ($p) => $p[0] . ':' . $p[1]) as [$id, $program]) {
+            $rule = ResultContributionService::resolve($id, $program ?: null, $sessionId, $rules[$id] ?? collect());
+            $out[$id . ':' . $program] = [
+                'configured' => $rule !== null,
+                'counts' => !$rule || $rule['exams']->isEmpty() || (float) optional($rule['exams']->get($examTypeId))->contribution > 0,
             ];
         }
 

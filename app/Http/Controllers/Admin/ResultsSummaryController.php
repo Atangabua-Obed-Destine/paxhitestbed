@@ -978,8 +978,9 @@ class ResultsSummaryController extends Controller
         // Get exam types with contributions for this subject
         $examTypes = ExamType::where('status', '1')->orderBy('is_final', 'asc')->orderBy('contribution', 'desc')->get();
         
-        // Get result contribution settings for this subject (same as Subject Marking page)
-        $subjectContributions = \App\Services\ResultContributionService::getSubjectContributions($subjectId);
+        // Get result contribution settings for this subject (same as Subject Marking page):
+        // the chosen programme's rule for the chosen year
+        $subjectContributions = \App\Services\ResultContributionService::getSubjectContributions($subjectId, (int) $program ?: null, (int) $session ?: null);
         $attendanceContribution = $subjectContributions['attendance'] ?? 0;
         $assignmentContribution = $subjectContributions['assignment'] ?? 0;
         $activityContribution = $subjectContributions['activity'] ?? 0;
@@ -1152,9 +1153,11 @@ class ResultsSummaryController extends Controller
             $totalPresent = $present + $leave;
             $totalAttendanceCount = $totalPresent + $absent;
             
+            // each student under their own programme's rule (several programmes can share the sheet)
+            $ownAttendance = (float) (\App\Services\ResultContributionService::forEnrollment($enroll, $subjectId)['attendance'] ?? 0);
             $attendanceMarksCalculated = 0;
-            if (!empty($totalAttendanceCount) && $attendanceContribution > 0) {
-                $attendanceMarksCalculated = ($attendanceContribution / $totalAttendanceCount) * $totalPresent;
+            if (!empty($totalAttendanceCount) && $ownAttendance > 0) {
+                $attendanceMarksCalculated = ($ownAttendance / $totalAttendanceCount) * $totalPresent;
             }
 
             // Use calculated values or stored values
@@ -1207,7 +1210,9 @@ class ResultsSummaryController extends Controller
 
                 // CA Breakdown
                 $statistics['ca_examined']++;
-                $caWeight = $subjectMark ? ($subjectMark->resolved_ca_weight ?? 30) : 30;
+                // judged against the student's own rule (their programme, that year)
+                $split = \App\Services\ResultContributionService::caAndExam(\App\Services\ResultContributionService::forEnrollment($enroll, $subjectId));
+                $caWeight = $split['ca'] ?? ($subjectMark ? ($subjectMark->resolved_ca_weight ?? 30) : 30);
                 if ($totalCA >= ($caWeight / 2)) {
                     $statistics['ca_passed']++;
                 }
@@ -1215,7 +1220,7 @@ class ResultsSummaryController extends Controller
                 // Exam Breakdown
                 if ($finalExam) {
                     $statistics['exam_examined']++;
-                    $examWeight = $subjectMark ? ($subjectMark->resolved_exam_weight ?? 70) : 70;
+                    $examWeight = $split['exam'] ?? ($subjectMark ? ($subjectMark->resolved_exam_weight ?? 70) : 70);
                     if ($examMarks >= ($examWeight / 2)) {
                         $statistics['exam_passed']++;
                     }
@@ -1754,8 +1759,8 @@ class ResultsSummaryController extends Controller
                 $courseStats[$subjectId]['registered']++;
                 $studentData['summary']['total_credits_registered'] += (float)$subject->credit_hour;
 
-                // Get contribution settings for this subject
-                $subjectContributions = \App\Services\ResultContributionService::getSubjectContributions($subjectId);
+                // Get contribution settings for this subject: the student's programme, that year
+                $subjectContributions = \App\Services\ResultContributionService::forEnrollment($enroll, $subjectId);
                 $attendanceContribution = $subjectContributions['attendance'] ?? 0;
 
                 // Get attendance marks
@@ -1865,14 +1870,15 @@ class ResultsSummaryController extends Controller
                     
                     // CA and Exam Breakdowns
                     $courseStats[$subjectId]['ca_examined']++;
-                    $caWeight = $subjectMark ? ($subjectMark->resolved_ca_weight ?? 30) : 30;
+                    $split = \App\Services\ResultContributionService::caAndExam($subjectContributions);
+                    $caWeight = $split['ca'] ?? ($subjectMark ? ($subjectMark->resolved_ca_weight ?? 30) : 30);
                     if ($totalCA >= ($caWeight / 2)) {
                         $courseStats[$subjectId]['ca_passed']++;
                     }
 
                     if ($wasExamined) {
                         $courseStats[$subjectId]['exam_examined']++;
-                        $examWeight = $subjectMark ? ($subjectMark->resolved_exam_weight ?? 70) : 70;
+                        $examWeight = $split['exam'] ?? ($subjectMark ? ($subjectMark->resolved_exam_weight ?? 70) : 70);
                         if ($examMarks >= ($examWeight / 2)) {
                             $courseStats[$subjectId]['exam_passed']++;
                         }

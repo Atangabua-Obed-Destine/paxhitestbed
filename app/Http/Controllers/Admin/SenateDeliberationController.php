@@ -659,7 +659,7 @@ class SenateDeliberationController extends Controller
             if (!$subjectMark) continue;
 
             // Get contribution settings
-            $subjectContributions = \App\Services\ResultContributionService::getSubjectContributions($subject->id);
+            $subjectContributions = \App\Services\ResultContributionService::forEnrollment($enroll, $subject->id);
             $attendanceContribution = $subjectContributions['attendance'] ?? 0;
 
             // Attendance marks
@@ -1292,7 +1292,7 @@ class SenateDeliberationController extends Controller
                 }
 
                 // Compute marks using same logic as computeEnrollmentGpa
-                $subjectContributions = ResultContributionService::getSubjectContributions($subject->id);
+                $subjectContributions = ResultContributionService::forEnrollment($enroll, $subject->id);
                 $attendanceContribution = $subjectContributions['attendance'] ?? 0;
 
                 $studentAttendance = StudentAttendance::where('student_enroll_id', $enroll->id)
@@ -1437,8 +1437,9 @@ class SenateDeliberationController extends Controller
                     'ca_marks'    => $caDisplay,
                     'exam_marks'  => $examDisplay,
                     'total_ca'    => $totalCA,
-                    'ca_weight'   => $subjectMark->resolved_ca_weight ?? 0,
-                    'exam_weight' => $subjectMark->resolved_exam_weight ?? 0,
+                    // the student's own rule (their programme, that year)
+                    'ca_weight'   => ResultContributionService::caAndExam($subjectContributions)['ca'] ?? ($subjectMark->resolved_ca_weight ?? 0),
+                    'exam_weight' => ResultContributionService::caAndExam($subjectContributions)['exam'] ?? ($subjectMark->resolved_exam_weight ?? 0),
                     'total_marks' => $totalMarks,
                     'grade'       => $gradeTitle,
                     'status'      => $status,
@@ -2006,7 +2007,7 @@ class SenateDeliberationController extends Controller
                         }
 
                         // Compute marks
-                        $subjectContributions = ResultContributionService::getSubjectContributions($subject->id);
+                        $subjectContributions = ResultContributionService::forEnrollment($enroll, $subject->id);
                         $attendanceContribution = $subjectContributions['attendance'] ?? 0;
                         $hasZeroContribution = !$subjectContributions['configured'];
 
@@ -2533,8 +2534,10 @@ class SenateDeliberationController extends Controller
                     $ca_passed = 0;
                     $exam_passed = 0;
                     foreach ($markings as $m) {
-                        $caWeight = $m->resolved_ca_weight > 0 ? $m->resolved_ca_weight : 30;
-                        $examWeight = $m->resolved_exam_weight > 0 ? $m->resolved_exam_weight : 70;
+                        // judged against the student's own rule (their programme, that year)
+                        $split = $m->studentEnroll ? ResultContributionService::caAndExam(ResultContributionService::forEnrollment($m->studentEnroll, $m->subject_id)) : null;
+                        $caWeight = $split['ca'] ?? ($m->resolved_ca_weight > 0 ? $m->resolved_ca_weight : 30);
+                        $examWeight = $split['exam'] ?? ($m->resolved_exam_weight > 0 ? $m->resolved_exam_weight : 70);
                         
                         $caExamMarks = 0;
                         $finalExamMarks = 0;

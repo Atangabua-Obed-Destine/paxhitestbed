@@ -326,7 +326,13 @@ class StudentAttendanceController extends Controller
         ]);
 
         // Block submission if mark distribution is not configured for this course
-        if (!\App\Services\ResultContributionService::isConfigured($request->subject)) {
+        // each student against their own programme's rule for the year
+        $enrols = \App\Models\StudentEnroll::whereIn('id', array_map('intval', (array) $request->students))->get(['id', 'program_id', 'session_id']);
+        $missing = $enrols->isEmpty()
+            ? !\App\Services\ResultContributionService::isConfigured($request->subject)
+            : $enrols->unique(fn ($e) => $e->program_id . ':' . $e->session_id)
+                ->contains(fn ($e) => !\App\Services\ResultContributionService::isConfigured($request->subject, $e->program_id, $e->session_id));
+        if ($missing) {
             Flasher::addError('Mark distribution has not been configured for this course. Please configure it before recording student attendance.', 'Error');
             return redirect()->back();
         }

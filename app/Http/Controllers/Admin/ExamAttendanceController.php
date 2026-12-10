@@ -479,7 +479,12 @@ class ExamAttendanceController extends Controller
         $sheetCourses = array_values(array_unique(array_merge([(int) $request->subject], array_values($ownCourse))));
 
         // Block submission if mark distribution is not configured for a course on the sheet
-        $unconfigured = array_values(array_filter($sheetCourses, fn ($id) => !\App\Services\ResultContributionService::isConfigured($id)));
+        // each student against their own programme's distribution for the year
+        $enrolOf = \App\Models\StudentEnroll::whereIn('id', array_map('intval', (array) $request->students))->get(['id', 'program_id', 'session_id'])->keyBy('id');
+        $unconfigured = array_values(array_unique($enrolOf->isEmpty()
+            ? array_filter($sheetCourses, fn ($id) => !\App\Services\ResultContributionService::isConfigured($id))
+            : $enrolOf->map(fn ($e) => (int) ($ownCourse[(int) $e->id] ?? $request->subject))
+                ->filter(fn ($cid, $eid) => !\App\Services\ResultContributionService::isConfigured($cid, $enrolOf[$eid]->program_id, $enrolOf[$eid]->session_id))->values()->all()));
         if ($unconfigured) {
             Flasher::addError(__('Mark distribution has not been configured for :codes. Please configure it before taking exam attendance.', ['codes' => Subject::whereIn('id', $unconfigured)->pluck('code')->implode(', ')]), 'Error');
             return redirect()->back();
@@ -497,10 +502,14 @@ class ExamAttendanceController extends Controller
         $signins  = $isFinal && $request->filled('signins')  ? explode(",", $request->signins)  : [];
         $signouts = $isFinal && $request->filled('signouts') ? explode(",", $request->signouts) : [];
 
+        // weight per course, programme and year (one lookup each, not one per student)
         $contributionOf = [];
-        foreach ($sheetCourses as $courseId) {
-            $contributionOf[$courseId] = \App\Services\ResultContributionService::getExamTypeContribution($courseId, $request->type);
-        }
+        $weightFor = function (int $courseId, $studentId) use (&$contributionOf, $enrolOf, $request) {
+            $e = $enrolOf[(int) $studentId] ?? null;
+            $k = $courseId . ':' . ($e->program_id ?? '') . ':' . ($e->session_id ?? '');
+
+            return $contributionOf[$k] ??= \App\Services\ResultContributionService::getExamTypeContribution($courseId, $request->type, $e->program_id ?? null, $e->session_id ?? null);
+        };
 
         $currentUserId = Auth::guard('web')->id();
 
@@ -528,7 +537,7 @@ class ExamAttendanceController extends Controller
                 // Bypass only takes effect when the user is permitted to bypass.
                 $bypass_enabled = $canBypass && in_array($student_id, $bypasses);
                 $courseId = $ownCourse[(int) $student_id] ?? (int) $request->subject;
-                $contribution = $contributionOf[$courseId] ?? null;
+                $contribution = $weightFor($courseId, $student_id);
 
                 // Check lock status using pre-loaded records
                 $existingExam = $existingExams->get($student_id);
@@ -753,10 +762,13 @@ class ExamAttendanceController extends Controller
         static $contribCache = [];
 
         if ($attendanceContribution === null) {
-            if (!array_key_exists($subjectId, $contribCache)) {
-                $contribCache[$subjectId] = (float) (\App\Services\ResultContributionService::getSubjectContributions($subjectId)['attendance'] ?? 0);
+            // the student's own programme and year
+            $enroll = \App\Models\StudentEnroll::find($studentEnrollId, ['id', 'program_id', 'session_id']);
+            $k = $subjectId . ':' . ($enroll->program_id ?? '') . ':' . ($enroll->session_id ?? '');
+            if (!array_key_exists($k, $contribCache)) {
+                $contribCache[$k] = (float) (\App\Services\ResultContributionService::forEnrollment($enroll ?? $studentEnrollId, $subjectId)['attendance'] ?? 0);
             }
-            $attendanceContribution = $contribCache[$subjectId];
+            $attendanceContribution = $contribCache[$k];
         }
 
         $rows = StudentAttendance::where('student_enroll_id', $studentEnrollId)

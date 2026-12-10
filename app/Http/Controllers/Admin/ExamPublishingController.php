@@ -715,7 +715,7 @@ class ExamPublishingController extends Controller
             
             // Get contribution percentage for this subject/exam type
             // First try from ExamTypeContribution table
-            $contribution = ResultContributionService::getExamTypeContribution($subject->id, $examTypeId);
+            $contribution = ResultContributionService::getExamTypeContribution($subject->id, $examTypeId, $programId, $sessionId);
             
             // If no contribution configured, try to get it from the exam records themselves
             if (!$contribution || $contribution == 0) {
@@ -2772,7 +2772,7 @@ class ExamPublishingController extends Controller
                 $studentData['summary']['total_credits_registered'] += (float)$subject->credit_hour;
 
                 // Get contribution settings for this subject
-                $subjectContributions = ResultContributionService::getSubjectContributions($subjectId);
+                $subjectContributions = ResultContributionService::forEnrollment($enroll, $subjectId);
                 $attendanceContribution = $subjectContributions['attendance'] ?? 0;
 
                 // Get attendance marks

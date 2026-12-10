@@ -37,8 +37,9 @@ class ExamMarksSyncService
             return SubjectMarking::where('student_enroll_id', $studentEnrollId)->where('subject_id', $subjectId)->first();
         }
 
-        // Get mark distribution configuration
-        $contributions = ResultContributionService::getSubjectContributions($subjectId);
+        // The mark distribution of the student's programme, in the year they sat it:
+        // a rule changed later never rewrites an earlier year's result.
+        $contributions = ResultContributionService::forEnrollment($studentEnrollId, $subjectId);
         if (!$contributions['configured']) {
             return null;
         }
@@ -121,17 +122,23 @@ class ExamMarksSyncService
      *
      * @param int $subjectId
      * @param int|null $sessionId  If null, syncs all sessions
+     * @param int[]|null $programIds  only students of these programmes
      * @return int Number of records synced
      */
-    public static function syncAllForSubject(int $subjectId, ?int $sessionId = null): int
+    public static function syncAllForSubject(int $subjectId, ?int $sessionId = null, ?array $programIds = null): int
     {
         $query = Exam::where('subject_id', $subjectId)
             ->select('student_enroll_id')
             ->distinct();
 
-        if ($sessionId) {
-            $query->whereHas('studentEnroll', function ($q) use ($sessionId) {
-                $q->where('session_id', $sessionId);
+        if ($sessionId || $programIds !== null) {
+            $query->whereHas('studentEnroll', function ($q) use ($sessionId, $programIds) {
+                if ($sessionId) {
+                    $q->where('session_id', $sessionId);
+                }
+                if ($programIds !== null) {
+                    $q->whereIn('program_id', $programIds);
+                }
             });
         }
 

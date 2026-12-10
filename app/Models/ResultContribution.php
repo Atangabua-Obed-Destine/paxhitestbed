@@ -12,7 +12,7 @@ class ResultContribution extends Model
      * @var array
      */
     protected $fillable = [
-        'subject_id', 'attendances', 'assignments', 'activities', 'status',
+        'subject_id', 'program_id', 'from_session_id', 'attendances', 'assignments', 'activities', 'status',
     ];
     
     /**

@@ -367,7 +367,7 @@ class ExamMarkingController extends Controller
         // Attendance weight (from result-contribution) for the inline attendance-migration panel.
         $data['attendance_weight'] = 0;
         if (!empty($request->subject) && $request->subject != '0') {
-            $contrib = \App\Services\ResultContributionService::getSubjectContributions($request->subject);
+            $contrib = \App\Services\ResultContributionService::getSubjectContributions($request->subject, $request->program ?: null, $request->session ?: null);
             $data['attendance_weight'] = (float) ($contrib['attendance'] ?? 0);
         }
 
@@ -400,16 +400,21 @@ class ExamMarkingController extends Controller
             // course, weighted by that course's own distribution.
             $weight = (float) $data['attendance_weight'];
             $courseOf = collect($migRows)->mapWithKeys(fn ($r) => [$r->student_enroll_id => (int) $r->subject_id])->all();
+            // each student's own course, programme and year
+            $enrolOf = \App\Models\StudentEnroll::whereIn('id', $enrollIds)->get(['id', 'program_id', 'session_id'])->keyBy('id');
             $weightOf = [];
-            foreach (array_unique(array_values($courseOf)) as $cid) {
-                $weightOf[$cid] = (float) (\App\Services\ResultContributionService::getSubjectContributions($cid)['attendance'] ?? 0);
+            $byRule = [];
+            foreach ($enrollIds as $eid) {
+                $e = $enrolOf[$eid] ?? null;
+                $cid = $courseOf[$eid] ?? (int) $request->subject;
+                $weightOf[$eid] = $byRule[$cid . ':' . ($e->program_id ?? '') . ':' . ($e->session_id ?? '')] ??= (float) (\App\Services\ResultContributionService::forEnrollment($e ?? $eid, $cid)['attendance'] ?? 0);
             }
             $grouped = StudentAttendance::whereIn('subject_id', $data['group_member_ids'] ?? [(int) $request->subject])
                 ->whereIn('student_enroll_id', $enrollIds)
                 ->get()
                 ->groupBy('student_enroll_id');
             foreach ($enrollIds as $eid) {
-                $weight  = $weightOf[$courseOf[$eid] ?? 0] ?? (float) $data['attendance_weight'];
+                $weight  = $weightOf[$eid] ?? (float) $data['attendance_weight'];
                 $recs    = $grouped->get($eid)?->where('subject_id', $courseOf[$eid] ?? (int) $request->subject) ?? collect();
                 $present = $recs->whereIn('attendance', [1, 3])->count(); // present + leave
                 $absent  = $recs->where('attendance', 2)->count();
@@ -502,10 +507,14 @@ class ExamMarkingController extends Controller
         // Block submission if mark distribution is not configured for a course
         // on the sheet. A course-group sheet carries several courses (each
         // student's own code), and every one of them needs its distribution.
-        $checkSubjectIds = $examIds->isNotEmpty()
-            ? Exam::whereIn('id', $examIds)->distinct()->pluck('subject_id')->map(fn ($id) => (int) $id)->all()
-            : array_filter([$migSubjectId]);
-        $unconfigured = array_values(array_filter($checkSubjectIds, fn ($id) => !\App\Services\ResultContributionService::isConfigured($id)));
+        // Each student is checked against their own programme's distribution for the year.
+        $checkPairs = $examIds->isNotEmpty()
+            ? Exam::whereIn('exams.id', $examIds)->join('student_enrolls as se', 'se.id', '=', 'exams.student_enroll_id')
+                ->distinct()->get(['exams.subject_id', 'se.program_id', 'se.session_id'])
+                ->map(fn ($r) => [(int) $r->subject_id, (int) $r->program_id, (int) $r->session_id])->all()
+            : array_map(fn ($id) => [$id, (int) $request->program ?: null, (int) $request->session ?: null], array_filter([$migSubjectId]));
+        $unconfigured = array_values(array_unique(array_map(fn ($p) => $p[0], array_filter($checkPairs,
+            fn ($p) => !\App\Services\ResultContributionService::isConfigured($p[0], $p[1], $p[2])))));
         if ($unconfigured) {
             $codes = Subject::whereIn('id', $unconfigured)->pluck('code')->implode(', ');
             Flasher::addError(__('Mark distribution has not been configured for :codes. Please configure it before submitting.', ['codes' => $codes]), 'Error');
@@ -698,7 +707,9 @@ class ExamMarkingController extends Controller
                 if (empty($exam->contribution) || $exam->contribution == 0) {
                     $contribution = \App\Services\ResultContributionService::getExamTypeContribution(
                         $exam->subject_id,
-                        $exam->exam_type_id
+                        $exam->exam_type_id,
+                        optional($exam->studentEnroll)->program_id,
+                        optional($exam->studentEnroll)->session_id
                     );
                     if ($contribution > 0) {
                         $exam->contribution = $contribution;
@@ -1239,7 +1250,7 @@ class ExamMarkingController extends Controller
      */
     private function isCourseFullyPublished($programId, $sessionId, array $subjectData): bool
     {
-        $examTypeIds = array_keys(\App\Services\ResultContributionService::getSubjectContributions($subjectData['subject_id'])['exam_types']);
+        $examTypeIds = array_keys(\App\Services\ResultContributionService::getSubjectContributions($subjectData['subject_id'], $programId, $sessionId)['exam_types']);
         if (empty($examTypeIds)) {
             return false; // not configured -> keep visible
         }
@@ -1447,7 +1458,7 @@ class ExamMarkingController extends Controller
         }
 
         // Require mark distribution configured (consistent with marking/attendance guards)
-        if (!\App\Services\ResultContributionService::isConfigured($subjectId)) {
+        if (!\App\Services\ResultContributionService::isConfigured($subjectId, (int) $request->program ?: null, (int) $request->session ?: null)) {
             Flasher::addError('Mark distribution has not been configured for this course. Please configure it before migrating attendance.', 'Error');
             return redirect()->back();
         }
@@ -1532,7 +1543,6 @@ class ExamMarkingController extends Controller
     {
         try {
             $maxMarks     = (float) ($examType->marks ?? 0);
-            $contribution = \App\Services\ResultContributionService::getExamTypeContribution($subjectId, $type);
 
             // Live enrolments, which here means active AND completed - the same
             // [1, 2] the marking roll itself admits. A resit sitting is filed as
@@ -1555,7 +1565,12 @@ class ExamMarkingController extends Controller
                 if (!empty($scope['section'])  && $scope['section']  != '0') { $enrolls->where('section_id', $scope['section']); }
             }
 
-            foreach ($enrolls->pluck('id') as $eid) {
+            $weights = [];
+            foreach ($enrolls->get(['id', 'program_id', 'session_id']) as $enroll) {
+                $eid = $enroll->id;
+                // the weight of the student's own programme, for this year
+                $weightKey = $enroll->program_id . ':' . $enroll->session_id;
+                $contribution = $weights[$weightKey] ??= \App\Services\ResultContributionService::getExamTypeContribution($subjectId, $type, $enroll->program_id, $enroll->session_id);
                 $exam = Exam::firstOrCreate(
                     ['student_enroll_id' => $eid, 'subject_id' => $subjectId, 'exam_type_id' => $type],
                     ['marks' => $maxMarks, 'contribution' => $contribution, 'attendance' => 1, 'status' => 1, 'created_by' => $teacherId]

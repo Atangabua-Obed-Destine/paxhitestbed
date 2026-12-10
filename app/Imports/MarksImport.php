@@ -66,9 +66,12 @@ class MarksImport implements ToCollection, WithHeadingRow
             $examType = ExamType::where('id', $this->data['type'])->first();
             
             // Get course-specific contribution
+            // the student's own programme's weight for that year
             $contribution = \App\Services\ResultContributionService::getExamTypeContribution(
                 $this->data['subject'],
-                $this->data['type']
+                $this->data['type'],
+                optional($student)->program_id,
+                optional($student)->session_id
             );
 
             if(isset($student) && isset($examType)){
