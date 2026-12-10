@@ -14,6 +14,7 @@ use App\Models\Subject;
 use App\Models\Faculty;
 use App\Models\Program;
 use App\Services\StaffAssignmentService;
+use Illuminate\Support\Facades\DB;
 
 class ResultContributionController extends Controller
 {
@@ -87,6 +88,23 @@ class ResultContributionController extends Controller
             $data['configured_count'] = collect($configStatus)->where('configured', true)->count();
         }
 
+        // Courses with students this year and no distribution: their lecturers cannot submit marks
+        $current = Session::where('current', 1)->first();
+        $data['missing'] = collect();
+        if ($current) {
+            $visible = StaffAssignmentService::filterPrograms(Program::query())->pluck('title', 'id');
+            $data['missing'] = \App\Services\ResultContributionService::missing((int) $current->id, $visible->keys()->all())
+                ->map(function ($c) use ($visible) {
+                    $c->program_names = collect($c->programs)->map(fn ($id) => $visible[$id] ?? null)->filter()->values()->all();
+                    $c->first_program = Program::find($c->programs[0]);
+
+                    return $c;
+                });
+            $data['session_title'] = $current->title;
+            $data['active_exams'] = ExamType::where('status', '1')->orderBy('id', 'asc')->get();
+            $data['suggested'] = \App\Services\ResultContributionService::mostUsed();
+        }
+
         // Get data if subject is selected
         if($subject !== '0'){
             $data['row'] = ResultContribution::where('subject_id', $subject)->where('status', '1')->first();
@@ -135,65 +153,26 @@ class ResultContributionController extends Controller
                 $exam_contributions = $exam_contributions + $contribution;
             }
         }
-        if( ($exam_contributions + $request->attendances + $request->assignments + $request->activities) != 100 ) {
+        $total = $exam_contributions + (float) $request->attendances + (float) $request->assignments + (float) $request->activities;
+        if (abs($total - 100) > 0.01) {
 
-            Flasher::addError(__('msg_your_contribution_is_not_correct'), __('msg_error'));
+            Flasher::addError(__('The parts add up to :total%. They must make 100%.', ['total' => round($total, 2)]), __('msg_error'));
 
             return redirect()->back()->withInput();
         }
 
 
 
-        $id = $request->id;
         // Programmes set their own mark distribution, even for a course they
         // share through a course group. It is copied to the group's other
         // codes only when the user ticks "apply to the other programmes".
         $courseIds = $request->boolean('apply_to_group')
             ? \App\Services\Academic\CourseGroups::memberIds((int) $request->subject)
             : [(int) $request->subject];
-        $currentSession = Session::where('current', 1)->where('status', 1)->first();
+        $weights = collect($request->exams)->mapWithKeys(fn ($exam, $key) => [(int) $exam => (float) $request->contributions[$key]])->all();
 
         foreach ($courseIds as $subject_id) {
-            $contribution = ((int) $subject_id === (int) $request->subject && $id != -1)
-                ? ResultContribution::find($id)
-                : null;
-            $contribution = $contribution ?: (ResultContribution::where('subject_id', $subject_id)->first() ?: new ResultContribution);
-            $contribution->subject_id = $subject_id;
-            $contribution->attendances = $request->attendances;
-            $contribution->assignments = $request->assignments;
-            $contribution->activities = $request->activities;
-            $contribution->save();
-
-            // Update/Create Exam Type Contributions for this subject
-            foreach($request->exams as $key => $exam){
-                ExamTypeContribution::updateOrCreate(
-                    [
-                        'subject_id' => $subject_id,
-                        'exam_type_id' => $exam
-                    ],
-                    [
-                        'contribution' => $request->contributions[$key]
-                    ]
-                );
-            }
-
-            // Backfill contribution weights on existing exam records for the current session.
-            // The exams table stores a denormalized copy of the contribution value. When mark
-            // distribution is (re)configured, existing exam records must be updated so the new
-            // weights are reflected everywhere in the system (results preview, publishing, etc.)
-            if ($currentSession) {
-                foreach ($request->exams as $key => $examTypeId) {
-                    Exam::where('subject_id', $subject_id)
-                        ->where('exam_type_id', $examTypeId)
-                        ->whereHas('studentEnroll', function ($q) use ($currentSession) {
-                            $q->where('session_id', $currentSession->id);
-                        })
-                        ->update(['contribution' => (float) $request->contributions[$key]]);
-                }
-
-                // Re-sync subject_markings with updated contribution weights
-                \App\Services\ExamMarksSyncService::syncAllForSubject((int)$subject_id, $currentSession->id);
-            }
+            $this->saveDistribution((int) $subject_id, (float) $request->attendances, (float) $request->assignments, (float) $request->activities, $weights);
         }
 
         if (count($courseIds) > 1) {
@@ -204,5 +183,86 @@ class ResultContributionController extends Controller
         Flasher::addSuccess(__('msg_updated_successfully'), __('msg_success'));
 
         return redirect()->back();
+    }
+
+    /**
+     * One distribution for several courses at once: the courses with students
+     * this year that have none yet, as ticked on the list.
+     */
+    public function bulk(Request $request)
+    {
+        $request->validate([
+            'courses' => 'required|array|min:1',
+            'courses.*' => 'integer|exists:subjects,id',
+            'weights' => 'required|array',
+            'weights.*' => 'required|numeric|min:0|max:100',
+            'attendances' => 'required|numeric|min:0|max:100',
+            'assignments' => 'required|numeric|min:0|max:100',
+            'activities' => 'required|numeric|min:0|max:100',
+        ], ['courses.required' => __('Tick at least one course.')]);
+
+        $types = ExamType::where('status', '1')->pluck('id')->map(fn ($id) => (int) $id);
+        $weights = collect($request->weights)->mapWithKeys(fn ($v, $id) => [(int) $id => (float) $v])->only($types->all())->all();
+        $total = array_sum($weights) + (float) $request->attendances + (float) $request->assignments + (float) $request->activities;
+        if (abs($total - 100) > 0.01) {
+            Flasher::addError(__('The parts add up to :total%. They must make 100%.', ['total' => round($total, 2)]), __('msg_error'));
+
+            return redirect()->back()->withInput();
+        }
+
+        // only courses that still have none and that this person may set up: a stale or forged list changes nothing else
+        $current = Session::where('current', 1)->first();
+        $allowed = $current
+            ? \App\Services\ResultContributionService::missing((int) $current->id, StaffAssignmentService::filterPrograms(Program::query())->pluck('id')->all())->pluck('subject_id')
+            : collect();
+        $courses = collect($request->courses)->map(fn ($id) => (int) $id)->intersect($allowed)->unique()->values();
+        if ($courses->isEmpty()) {
+            Flasher::addError(__('These courses already have a mark distribution. Nothing was changed.'), __('msg_error'));
+
+            return redirect()->back();
+        }
+
+        DB::transaction(function () use ($courses, $weights, $request) {
+            foreach ($courses as $id) {
+                $this->saveDistribution($id, (float) $request->attendances, (float) $request->assignments, (float) $request->activities, $weights);
+            }
+        });
+
+        $codes = Subject::whereIn('id', $courses)->orderBy('code')->pluck('code');
+        Flasher::addSuccess(trans_choice('{1} Mark distribution set for :codes. Its lecturer can now submit marks.|[2,*] Mark distribution set for :count courses. Their lecturers can now submit marks.', $codes->count(), ['count' => $codes->count(), 'codes' => $codes->implode(', ')]), __('msg_success'));
+
+        return redirect()->route($this->route.'.index');
+    }
+
+    /**
+     * Save one course's distribution and bring this year's marks in line with it.
+     *
+     * @param  array<int, float>  $examWeights  exam_type_id => %
+     */
+    protected function saveDistribution(int $subjectId, float $attendances, float $assignments, float $activities, array $examWeights): void
+    {
+        $contribution = ResultContribution::where('subject_id', $subjectId)->first() ?: new ResultContribution;
+        $contribution->subject_id = $subjectId;
+        $contribution->attendances = $attendances;
+        $contribution->assignments = $assignments;
+        $contribution->activities = $activities;
+        $contribution->status = 1;
+        $contribution->save();
+
+        foreach ($examWeights as $examTypeId => $weight) {
+            ExamTypeContribution::updateOrCreate(['subject_id' => $subjectId, 'exam_type_id' => $examTypeId], ['contribution' => $weight]);
+        }
+
+        // The exams table keeps a copy of each weight: bring this year's in line,
+        // so results, previews and publishing use the new one.
+        $currentSession = Session::where('current', 1)->where('status', 1)->first();
+        if ($currentSession) {
+            foreach ($examWeights as $examTypeId => $weight) {
+                Exam::where('subject_id', $subjectId)->where('exam_type_id', $examTypeId)
+                    ->whereHas('studentEnroll', fn ($q) => $q->where('session_id', $currentSession->id))
+                    ->update(['contribution' => $weight]);
+            }
+            \App\Services\ExamMarksSyncService::syncAllForSubject($subjectId, $currentSession->id);
+        }
     }
 }

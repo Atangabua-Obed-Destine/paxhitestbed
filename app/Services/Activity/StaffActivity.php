@@ -44,7 +44,7 @@ class StaffActivity
         $items = [];
 
         foreach ([
-            'mail', 'marksDue', 'marksDeadlines', 'applications', 'results', 'migration', 'resits', 'receipts', 'platformFees',
+            'mail', 'marksDue', 'marksDeadlines', 'markDistribution', 'applications', 'results', 'migration', 'resits', 'receipts', 'platformFees',
             'paymentPlans', 'leave', 'payroll', 'journal', 'supplierBills', 'equipment', 'library',
             'teaching', 'clockIn',
         ] as $source) {
@@ -168,6 +168,26 @@ class StaffActivity
         }
 
         return $items;
+    }
+
+    /** Courses with students this year and no mark distribution: their lecturers cannot submit marks. */
+    protected function markDistribution(User $user): array
+    {
+        $session = Session::where('current', '1')->first();
+        if (!$session || !$user->can('result-contribution-view')) {
+            return [];
+        }
+        $programs = \App\Services\StaffAssignmentService::filterPrograms(\App\Models\Program::query(), $user->id)->pluck('id')->all();
+        $missing = \App\Services\ResultContributionService::missing((int) $session->id, $programs);
+        $n = $missing->count();
+        if (!$n) {
+            return [];
+        }
+
+        return [Activity::item('mark_distribution', 'progress', 'fa-percentage', '#b45309',
+            trans_choice('{1} 1 course has no mark distribution|[2,*] :count courses have no mark distribution', $n, ['count' => $n]),
+            __('Lecturers cannot submit their marks until it is set') . ' · ' . $missing->pluck('code')->take(3)->implode(', ') . ($n > 3 ? '…' : ''),
+            __('Set it up'), route('admin.result-contribution.index') . '#missing', $n)];
     }
 
     /** Applications waiting at an approval step this person signs. */

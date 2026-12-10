@@ -11,7 +11,7 @@
                 <div class="card">
                     <div class="card-header">
                         <h5>{{ $title }}</h5>
-                        <span>Configure mark distribution per course - Total contribution must equal 100%</span>
+                        <span>{{ __('How each course\'s final mark is made up. The parts must make 100%.') }}</span>
                     </div>
                     <div class="card-block">
                         <form class="needs-validation" novalidate method="get" action="{{ route($route.'.index') }}">
@@ -67,6 +67,81 @@
                 </div>
             </div>
 
+            @if(isset($missing) && $missing->isNotEmpty() && $selected_subject == '0')
+            @php
+                $start = old('weights') !== null ? ['exams' => old('weights'), 'attendances' => old('attendances'), 'assignments' => old('assignments'), 'activities' => old('activities')] : ($suggested ?? null);
+            @endphp
+            <div class="col-md-12" id="missing">
+                <form method="post" action="{{ route($route.'.bulk') }}" class="card rc-missing" data-total-form
+                      onsubmit="return confirm(@json(__('Set this mark distribution for the ticked courses?')));">
+                    @csrf
+                    <div class="card-header">
+                        <h5 class="text-danger"><i class="fas fa-exclamation-triangle"></i> {{ trans_choice('{1} 1 course has no mark distribution|[2,*] :count courses have no mark distribution', $missing->count(), ['count' => $missing->count()]) }}</h5>
+                        <span>{{ __('Students are registered for them in :year, but their lecturers cannot submit marks until a distribution is set. Set one for all the ticked courses at once, or open a course to set it alone.', ['year' => $session_title]) }}</span>
+                    </div>
+                    <div class="card-block">
+                        <div class="row gx-2 align-items-end">
+                            @foreach($active_exams as $exam)
+                            <div class="form-group col-6 col-md-2">
+                                <label for="w-{{ $exam->id }}">{{ $exam->title }} (%)</label>
+                                <input type="number" step="0.01" min="0" max="100" class="form-control" name="weights[{{ $exam->id }}]" id="w-{{ $exam->id }}" data-part
+                                       value="{{ $start['exams'][$exam->id] ?? 0 }}" required>
+                            </div>
+                            @endforeach
+                            <div class="form-group col-6 col-md-2">
+                                <label for="b-att">{{ __('field_attendance') }} (%)</label>
+                                <input type="number" step="0.01" min="0" max="100" class="form-control" name="attendances" id="b-att" data-part value="{{ $start['attendances'] ?? 0 }}" required>
+                            </div>
+                            <div class="form-group col-6 col-md-2">
+                                <label for="b-asg">{{ __('field_assignment') }} (%)</label>
+                                <input type="number" step="0.01" min="0" max="100" class="form-control" name="assignments" id="b-asg" data-part value="{{ $start['assignments'] ?? 0 }}" required>
+                            </div>
+                            <div class="form-group col-6 col-md-2">
+                                <label for="b-act">{{ __('field_activities') }} (%)</label>
+                                <input type="number" step="0.01" min="0" max="100" class="form-control" name="activities" id="b-act" data-part value="{{ $start['activities'] ?? 0 }}" required>
+                            </div>
+                        </div>
+                        <p class="small mb-2"><span data-total class="fw-bold"></span>
+                            @if($suggested)<span class="text-muted"> &middot; {{ __('Filled in with the distribution most of your courses already use.') }}</span>@endif
+                        </p>
+                        <div class="table-responsive">
+                            <table class="table table-sm table-hover mb-0">
+                                <thead class="thead-light">
+                                    <tr>
+                                        <th style="width:3%"><input type="checkbox" data-all checked aria-label="{{ __('Tick all') }}"></th>
+                                        <th style="width:10%">{{ __('Code') }}</th>
+                                        <th>{{ __('Course') }}</th>
+                                        <th>{{ __('Programmes') }}</th>
+                                        <th class="text-end" style="width:9%">{{ __('Students') }}</th>
+                                        <th style="width:10%"></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach($missing as $c)
+                                    <tr>
+                                        <td><input type="checkbox" name="courses[]" value="{{ $c->subject_id }}" data-course checked aria-label="{{ $c->code }}"></td>
+                                        <td><strong>{{ $c->code }}</strong></td>
+                                        <td>{{ $c->title }}</td>
+                                        <td class="small text-muted">{{ implode(', ', $c->program_names) }}</td>
+                                        <td class="text-end">{{ $c->students }}</td>
+                                        <td class="text-end">
+                                            @if($c->first_program)
+                                            <a href="{{ route($route.'.index', ['faculty' => $c->first_program->faculty_id, 'program' => $c->first_program->id, 'subject' => $c->subject_id]) }}">{{ __('Set alone') }}</a>
+                                            @endif
+                                        </td>
+                                    </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="card-footer">
+                        <button type="submit" class="btn btn-success" data-save><i class="fas fa-check"></i> <span data-save-label>{{ __('Set for the ticked courses') }}</span></button>
+                    </div>
+                </form>
+            </div>
+            @endif
+
             @if(isset($subject_config_status) && count($subject_config_status) > 0)
             <div class="col-md-12">
                 <div class="card">
@@ -84,9 +159,9 @@
                             </span>
                         </div>
                         @if($unconfigured_count > 0)
-                        <span class="text-danger font-weight-bold"><i class="fas fa-exclamation-triangle"></i> {{ $unconfigured_count }} course(s) need mark distribution setup</span>
+                        <span class="text-danger fw-bold"><i class="fas fa-exclamation-triangle"></i> {{ $unconfigured_count }} course(s) need mark distribution setup</span>
                         @else
-                        <span class="text-success font-weight-bold"><i class="fas fa-check-circle"></i> All courses configured</span>
+                        <span class="text-success fw-bold"><i class="fas fa-check-circle"></i> All courses configured</span>
                         @endif
                     </div>
                     <div class="card-block">
@@ -132,7 +207,7 @@
 
             @if(isset($row) || $selected_subject != '0')
             <div class="col-md-12 col-lg-12">
-                <form class="needs-validation" novalidate action="{{ route($route.'.store') }}" method="post" enctype="multipart/form-data">
+                <form class="needs-validation" novalidate action="{{ route($route.'.store') }}" method="post" enctype="multipart/form-data" data-total-form>
                 @csrf
                 <div class="card">
                     <div class="card-header">
@@ -150,7 +225,7 @@
 
                         <div class="form-group col-md-4">
                             <label for="exam-{{ $key }}">{{ $exam->title }} (%) <span>*</span></label>
-                            <input type="text" class="form-control" name="contributions[]" id="exam-{{ $key }}" value="{{ isset($exam_contributions[$exam->id]) ? round($exam_contributions[$exam->id]->contribution, 2) : '0' }}" required>
+                            <input type="number" step="0.01" min="0" max="100" data-part class="form-control" name="contributions[]" id="exam-{{ $key }}" value="{{ isset($exam_contributions[$exam->id]) ? round($exam_contributions[$exam->id]->contribution, 2) : '0' }}" required>
 
                             <div class="invalid-feedback">
                               {{ __('required_field') }} {{ $exam->title }}
@@ -160,32 +235,36 @@
 
                         <div class="form-group col-md-4">
                             <label for="attendances">{{ __('field_attendance') }} (%) <span>*</span></label>
-                            <input type="text" class="form-control" name="attendances" id="attendances" value="{{ isset($row->attendances)?round($row->attendances, 2):'' }}" required>
+                            <input type="number" step="0.01" min="0" max="100" data-part class="form-control" name="attendances" id="attendances" value="{{ isset($row->attendances)?round($row->attendances, 2):'' }}" required>
 
                             <div class="invalid-feedback">
                               {{ __('required_field') }} {{ __('field_attendance') }}
                             </div>
+                            <small class="form-text text-muted">{{ __('Earned from attendance: a student present at every class gets all of it. Taken from the attendance register, or the absences typed on the CA sheet.') }}</small>
                         </div>
 
                         <div class="form-group col-md-4">
                             <label for="assignments">{{ __('field_assignment') }} (%) <span>*</span></label>
-                            <input type="text" class="form-control" name="assignments" id="assignments" value="{{ isset($row->assignments)?round($row->assignments, 2):'' }}" required>
+                            <input type="number" step="0.01" min="0" max="100" data-part class="form-control" name="assignments" id="assignments" value="{{ isset($row->assignments)?round($row->assignments, 2):'' }}" required>
 
                             <div class="invalid-feedback">
                               {{ __('required_field') }} {{ __('field_assignment') }}
                             </div>
+                            <small class="form-text text-muted">{{ __('Not calculated by the system: it counts only when entered by hand in Subject Marking. Leave it at 0 otherwise.') }}</small>
                         </div>
 
                         <div class="form-group col-md-4">
                             <label for="activities">{{ __('field_activities') }} (%) <span>*</span></label>
-                            <input type="text" class="form-control" name="activities" id="activities" value="{{ isset($row->activities)?round($row->activities, 2):'' }}" required>
+                            <input type="number" step="0.01" min="0" max="100" data-part class="form-control" name="activities" id="activities" value="{{ isset($row->activities)?round($row->activities, 2):'' }}" required>
 
                             <div class="invalid-feedback">
                               {{ __('required_field') }} {{ __('field_activities') }}
                             </div>
+                            <small class="form-text text-muted">{{ __('Not calculated by the system: it counts only when entered by hand in Subject Marking. Leave it at 0 otherwise.') }}</small>
                         </div>
                     </div>
                     <div class="card-footer">
+                        <p class="small mb-2"><span data-total class="fw-bold"></span></p>
                         @if(isset($group_siblings) && $group_siblings->isNotEmpty())
                         <div class="mb-2 small">
                             <label style="cursor:pointer">
@@ -196,7 +275,7 @@
                             <div class="text-muted">{{ __('Leave unticked when those programmes weigh their marks differently. Each keeps its own distribution.') }}</div>
                         </div>
                         @endif
-                        <button type="submit" class="btn btn-success">@isset($row) <i class="fas fa-check"></i> {{ __('btn_update') }} @else <i class="fas fa-check"></i> {{ __('btn_save') }} @endif</button>
+                        <button type="submit" class="btn btn-success" data-save>@isset($row) <i class="fas fa-check"></i> {{ __('btn_update') }} @else <i class="fas fa-check"></i> {{ __('btn_save') }} @endif</button>
                     </div>
 
                 </div>
@@ -215,6 +294,26 @@
 <script type="text/javascript">
 "use strict";
 // Ajax List
+// Running total of a distribution: saving is held back until the parts make 100%
+$('[data-total-form]').each(function () {
+    var form = $(this);
+    function update() {
+        var total = 0;
+        form.find('[data-part]').each(function () { total += parseFloat(this.value) || 0; });
+        total = Math.round(total * 100) / 100;
+        var ok = Math.abs(total - 100) < 0.01, ticked = form.find('[data-course]').length ? form.find('[data-course]:checked').length : 1;
+        form.find('[data-total]').text(@json(__('Total')) + ': ' + total + '%' + (ok ? '' : ' (' + @json(__('must be 100%')) + ')'))
+            .toggleClass('text-success', ok).toggleClass('text-danger', !ok);
+        form.find('[data-save]').prop('disabled', !ok || !ticked);
+        if (form.find('[data-course]').length) {
+            form.find('[data-save-label]').text(ticked === 1 ? @json(__('Set for 1 course')) : @json(__('Set for :n courses')).replace(':n', ticked));
+        }
+    }
+    form.on('input change', '[data-part], [data-course]', update);
+    form.on('change', '[data-all]', function () { form.find('[data-course]').prop('checked', this.checked); update(); });
+    update();
+});
+
 $(".faculty").on('change',function(e){
     e.preventDefault(e);
     var faculty=$('.faculty').val();

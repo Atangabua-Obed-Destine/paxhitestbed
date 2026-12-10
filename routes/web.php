@@ -615,6 +615,7 @@ Route::middleware(['auth:web', 'XSS', 'license'])->name('admin.')->namespace('Ad
     Route::put('exam/resit-settings', 'ResitSettingController@update')->name('resit-settings.update');
     Route::resource('exam/exam-type', 'ExamTypeController');
     Route::resource('exam/grade', 'GradeController');
+    Route::post('exam/result-contribution/bulk', 'ResultContributionController@bulk')->name('result-contribution.bulk');
     Route::resource('exam/result-contribution', 'ResultContributionController');
     Route::resource('exam/admit-card', 'AdmitCardController');
     Route::get('exam/admit-card-print/{id}', 'AdmitCardController@print')->name('admit-card.print');
