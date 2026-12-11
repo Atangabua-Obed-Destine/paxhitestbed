@@ -23,7 +23,7 @@ class MarksDeadline extends Model
     public const SOON_DAYS = 7;
     public const IMMINENT_HOURS = 48;
 
-    protected $fillable = ['session_id', 'semester_type', 'exam_type_id', 'closes_at', 'note', 'set_by'];
+    protected $fillable = ['session_id', 'semester_type', 'exam_type_id', 'closes_at', 'office_extra_days', 'note', 'set_by'];
 
     protected $casts = ['closes_at' => 'datetime'];
 

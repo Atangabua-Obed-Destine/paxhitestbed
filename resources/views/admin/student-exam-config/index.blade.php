@@ -144,6 +144,12 @@
             </div>
             @endif
 
+            @if(!empty($codes_note))
+            <div class="col-sm-12 mb-3">
+                <div class="alert alert-info mb-0"><i class="fas fa-user-lock mr-2"></i>{{ $codes_note }}</div>
+            </div>
+            @endif
+
             <div class="col-sm-12">
                 <div class="card">
                     <div class="card-header">
@@ -155,7 +161,7 @@
                             <input type="hidden" name="cross_program" value="1">
                             @endif
                             <div class="row gx-2">
-                                @include('common.inc.subject_search_filter')
+                                @include('common.inc.subject_search_filter', ['course_duty' => 'exam_codes'])
 
                                 <div class="form-group col-md-3">
                                     <label for="type">{{ __('field_type') }} <span>*</span></label>

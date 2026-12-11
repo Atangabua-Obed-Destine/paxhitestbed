@@ -172,9 +172,10 @@ class ExamMarkingController extends Controller
                 if(isset($session)){
                     $query->where('session_id', $session);
                 }
-                // Only filter by teacher_id if user is NOT super admin AND has NO staff assignments
+                // Only filter by teacher_id if user is NOT super admin AND has NO staff assignments:
+                // their own courses, and those whose marks they type for others (records office)
                 if(!$superAdmin && !$hasAssignments){
-                    $query->where('teacher_id', $teacher_id);
+                    \App\Services\Academic\StaffDuties::constrainClasses($query, $teacher_id, \App\Services\Academic\StaffDuties::MARKS);
                 }
             });
             $subjects->with('programs')->whereHas('programs', function ($query) use ($program){
@@ -215,8 +216,9 @@ class ExamMarkingController extends Controller
                     $query->where('session_id', $session);
                 }
                 // Only filter by teacher_id if user is NOT super admin AND has NO staff assignments
+                // (a records-office duty adds the courses it reaches)
                 if(!$superAdmin && !$hasAssignments && !$managesMarks){
-                    $query->where('teacher_id', $teacher_id);
+                    \App\Services\Academic\StaffDuties::constrainClasses($query, $teacher_id, \App\Services\Academic\StaffDuties::MARKS);
                 }
             })->firstOrFail();
 
@@ -361,6 +363,16 @@ class ExamMarkingController extends Controller
         $data['marks_deadlines'] = $marksRules->onSheet($sheet, $marksUser);
         $data['closed_exams'] = collect($data['marks_deadlines'])->contains('closed', true)
             ? $marksRules->closedExams($sheet->pluck('id'), $marksUser) : [];
+        // Courses whose marks the records office types: read only for their lecturer.
+        $data['office_only'] = [];
+        $data['office_typist'] = null;
+        foreach ($sheet as $r) {
+            $programId = (int) optional($r->studentEnroll)->program_id;
+            if (!\App\Services\Academic\StaffDuties::mayTypeMarks($marksUser, (int) $r->subject_id, $programId)) {
+                $data['office_only'][$r->id] = true;
+                $data['office_typist'] ??= \App\Services\Academic\StaffDuties::marksLockedBy((int) $r->subject_id, $programId);
+            }
+        }
         $data['drafts'] = $sheet->isEmpty() ? collect()
             : ExamMarkDraft::with('saver')->whereIn('exam_id', $sheet->reject(fn ($r) => $r->marks_locked)->pluck('id'))->get()->keyBy('exam_id');
 
@@ -512,6 +524,10 @@ class ExamMarkingController extends Controller
         // are dropped whatever the page showed: a sheet opened before the
         // deadline can still be sent after it.
         $closedNote = $this->dropClosed($request, $marks, $notes);
+        $officeNote = $this->dropOfficeOnly($marks, $notes);
+        if ($officeNote !== null) {
+            $closedNote = $closedNote === null ? $officeNote : $closedNote . ' ' . $officeNote;
+        }
 
         $examIds = collect([$marks, $notes])->flatMap(function ($items) {
             return is_array($items) ? array_keys($items) : [];
@@ -889,6 +905,10 @@ class ExamMarkingController extends Controller
         $marks = $data['marks'] ?? [];
         $notes = $data['notes'] ?? [];
         $closedNote = $this->dropClosed($request, $marks, $notes);
+        $officeNote = $this->dropOfficeOnly($marks, $notes);
+        if ($officeNote !== null) {
+            $closedNote = $closedNote === null ? $officeNote : $closedNote . ' ' . $officeNote;
+        }
         $absences = (array) $request->absences;
 
         $exams = Exam::with(['type', 'scriptCode', 'studentEnroll.student'])
@@ -987,6 +1007,31 @@ class ExamMarkingController extends Controller
         $request->merge(['absences' => $absences]);
 
         return null;
+    }
+
+    /**
+     * Take out of a save the marks this person may not type: a course whose
+     * marks the records office types (a marks duty with the lecturer's entry
+     * switched off) is read-only for its own lecturer. Returns a note, or null.
+     */
+    protected function dropOfficeOnly(array &$marks, array &$notes): ?string
+    {
+        $ids = array_unique(array_merge(array_keys($marks), array_keys($notes)));
+        if (!$ids) {
+            return null;
+        }
+        $user = Auth::guard('web')->user();
+        $rows = \Illuminate\Support\Facades\DB::table('exams as x')->join('student_enrolls as e', 'e.id', '=', 'x.student_enroll_id')
+            ->whereIn('x.id', $ids)->get(['x.id', 'x.subject_id', 'e.program_id']);
+        $who = null;
+        foreach ($rows as $r) {
+            if (!\App\Services\Academic\StaffDuties::mayTypeMarks($user, (int) $r->subject_id, (int) $r->program_id)) {
+                $who ??= \App\Services\Academic\StaffDuties::marksLockedBy((int) $r->subject_id, (int) $r->program_id);
+                unset($marks[$r->id], $notes[$r->id]);
+            }
+        }
+
+        return $who ? __('The marks of this course are typed by the records office (:who). What you typed was not saved.', ['who' => $who->name ?? trim($who->first_name . ' ' . $who->last_name)]) : null;
     }
 
     /**
@@ -1207,7 +1252,7 @@ class ExamMarkingController extends Controller
                     $query->where('session_id', $session);
                 }
                 if(!$superAdmin){
-                    $query->where('teacher_id', $teacher_id);
+                    \App\Services\Academic\StaffDuties::constrainClasses($query, $teacher_id, \App\Services\Academic\StaffDuties::MARKS);
                 }
             });
             $subjects->with('programs')->whereHas('programs', function ($query) use ($program){
@@ -1227,7 +1272,7 @@ class ExamMarkingController extends Controller
                     $query->where('session_id', $session);
                 }
                 if(!$superAdmin){
-                    $query->where('teacher_id', $teacher_id);
+                    \App\Services\Academic\StaffDuties::constrainClasses($query, $teacher_id, \App\Services\Academic\StaffDuties::MARKS);
                 }
             })->firstOrFail();
 
@@ -1306,7 +1351,7 @@ class ExamMarkingController extends Controller
     {
         $currentSession = \App\Services\Academic\AssignedCourses::currentSession();
         $grouped = \App\Services\Academic\AssignedCourses::forUser(
-            \Illuminate\Support\Facades\Auth::guard('web')->id()
+            \Illuminate\Support\Facades\Auth::guard('web')->id(), \App\Services\Academic\StaffDuties::MARKS
         );
 
         // Drives the "Show all" toggle and the empty state.

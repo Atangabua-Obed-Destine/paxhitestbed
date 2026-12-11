@@ -1392,6 +1392,8 @@ Route::middleware(['auth:web', 'XSS', 'license'])->name('admin.')->namespace('Ad
     Route::resource('staff-assignment', 'StaffAssignmentController')->except(['show']);
     Route::post('staff-assignment/get-programs', 'StaffAssignmentController@getPrograms')->name('staff-assignment.get-programs');
     Route::post('staff-assignment/get-courses', 'StaffAssignmentController@getCourses')->name('staff-assignment.get-courses');
+    Route::post('staff-duty', 'StaffDutyController@store')->name('staff-duty.store');
+    Route::delete('staff-duty/{staffDuty}', 'StaffDutyController@destroy')->name('staff-duty.destroy');
 
     // Env Setting Routes
     // Declared before the resource so it cannot be swallowed by a generated

@@ -116,6 +116,7 @@
         url: "{{ route('filter-techer-subject') }}",
         data:{
           _token:$('input[name=_token]').val(),
+          duty:'class_attendance',
           session:$(this).val()
         },
         success:function(response){

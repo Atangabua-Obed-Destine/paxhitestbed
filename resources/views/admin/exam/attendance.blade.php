@@ -75,7 +75,7 @@
 
                         <div class="exm-filters">
                             <div class="row gx-2">
-                                @include('common.inc.subject_search_filter')
+                                @include('common.inc.subject_search_filter', ['course_duty' => 'exam_attendance'])
 
                                 <div class="form-group col-md-3">
                                     <label for="type">{{ __('field_type') }} <span>*</span></label>

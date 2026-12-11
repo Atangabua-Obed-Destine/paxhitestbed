@@ -190,7 +190,7 @@ class StudentAttendanceController extends Controller
                 }
                 // Only filter by teacher_id if user is NOT super admin AND has NO staff assignments
                 if(!$superAdmin && !$hasAssignments){
-                    $query->where('teacher_id', $teacher_id);
+                    \App\Services\Academic\StaffDuties::constrainClasses($query, $teacher_id, \App\Services\Academic\StaffDuties::CLASS_ATTENDANCE);
                 }
             });
             $subjects->with('programs')->whereHas('programs', function ($query) use ($program){
@@ -231,7 +231,7 @@ class StudentAttendanceController extends Controller
                 }
                 // Only filter by teacher_id if user is NOT super admin AND has NO staff assignments
                 if(!$superAdmin && !$hasAssignments){
-                    $query->where('teacher_id', $teacher_id);
+                    \App\Services\Academic\StaffDuties::constrainClasses($query, $teacher_id, \App\Services\Academic\StaffDuties::CLASS_ATTENDANCE);
                 }
             })->firstOrFail();
 
@@ -302,7 +302,7 @@ class StudentAttendanceController extends Controller
         // lecturer does not have to work the filters above to reach their own
         // subjects. Same source as the exam-marking screen's block.
         $data['assignedCourses'] = \App\Services\Academic\AssignedCourses::forUser(
-            \Illuminate\Support\Facades\Auth::guard('web')->id()
+            \Illuminate\Support\Facades\Auth::guard('web')->id(), \App\Services\Academic\StaffDuties::CLASS_ATTENDANCE
         );
         $data['assignedSession'] = \App\Services\Academic\AssignedCourses::currentSession();
 
@@ -507,7 +507,7 @@ class StudentAttendanceController extends Controller
                 }
                 // Only filter by teacher_id if user is NOT super admin AND has NO staff assignments
                 if(!$superAdmin && !$hasAssignments){
-                    $query->where('teacher_id', $teacher_id);
+                    \App\Services\Academic\StaffDuties::constrainClasses($query, $teacher_id, \App\Services\Academic\StaffDuties::CLASS_ATTENDANCE);
                 }
             });
             $subjects->with('programs')->whereHas('programs', function ($query) use ($program){
@@ -532,7 +532,7 @@ class StudentAttendanceController extends Controller
                 }
                 // Only filter by teacher_id if user is NOT super admin AND has NO staff assignments
                 if(!$superAdmin && !$hasAssignments){
-                    $query->where('teacher_id', $teacher_id);
+                    \App\Services\Academic\StaffDuties::constrainClasses($query, $teacher_id, \App\Services\Academic\StaffDuties::CLASS_ATTENDANCE);
                 }
             })->firstOrFail();
 
@@ -1041,7 +1041,7 @@ class StudentAttendanceController extends Controller
             $subjects->with('classes')->whereHas('classes', function ($query) use ($teacher_id, $session, $superAdmin, $hasAssignments){
                 $query->where('session_id', $session);
                 if(!$superAdmin && !$hasAssignments){
-                    $query->where('teacher_id', $teacher_id);
+                    \App\Services\Academic\StaffDuties::constrainClasses($query, $teacher_id, \App\Services\Academic\StaffDuties::CLASS_ATTENDANCE);
                 }
             });
             
@@ -1054,7 +1054,7 @@ class StudentAttendanceController extends Controller
             $subjects->with('classes')->whereHas('classes', function ($query) use ($teacher_id, $session, $superAdmin, $hasAssignments){
                 $query->where('session_id', $session);
                 if(!$superAdmin && !$hasAssignments){
-                    $query->where('teacher_id', $teacher_id);
+                    \App\Services\Academic\StaffDuties::constrainClasses($query, $teacher_id, \App\Services\Academic\StaffDuties::CLASS_ATTENDANCE);
                 }
             });
             $subjects->with('programs')->whereHas('programs', function ($query) use ($program){
@@ -1085,7 +1085,7 @@ class StudentAttendanceController extends Controller
             $subject_check->with('classes')->whereHas('classes', function ($query) use ($teacher_id, $session, $superAdmin, $hasAssignments){
                 $query->where('session_id', $session);
                 if(!$superAdmin && !$hasAssignments){
-                    $query->where('teacher_id', $teacher_id);
+                    \App\Services\Academic\StaffDuties::constrainClasses($query, $teacher_id, \App\Services\Academic\StaffDuties::CLASS_ATTENDANCE);
                 }
             });
             

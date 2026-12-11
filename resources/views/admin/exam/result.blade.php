@@ -15,7 +15,7 @@
                     <div class="card-block">
                         <form class="needs-validation" novalidate method="get" action="{{ route('admin.exam-result') }}">
                             <div class="row gx-2">
-                                @include('common.inc.subject_search_filter')
+                                @include('common.inc.subject_search_filter', ['course_duty' => 'marks'])
 
                                 <div class="form-group col-md-3">
                                     <label for="type">{{ __('field_type') }} <span>*</span></label>

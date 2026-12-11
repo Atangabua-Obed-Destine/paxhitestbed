@@ -4,6 +4,15 @@
   Expects $marks_deadlines (App\Services\Academic\MarksDeadlines::onSheet),
   $closed_exams and $drafts, all from the controller.
 --}}
+@if(!empty($office_only))
+    <div class="exm-due is-closed" role="status">
+        <i class="fas fa-user-lock"></i>
+        <div>
+            <b>{{ __('The marks of this course are typed by the records office:who.', ['who' => $office_typist ? ' (' . ($office_typist->name ?? trim($office_typist->first_name . ' ' . $office_typist->last_name)) . ')' : '']) }}</b>
+            {{ __('Hand your mark sheet to them; you can read this sheet but not change it.') }}
+        </div>
+    </div>
+@endif
 @foreach($marks_deadlines as $due)
     @php
         $deadline = $due['deadline'];
@@ -19,11 +28,17 @@
                 {{ __('You can read this sheet but not change it.') }}
             @elseif($urgency === 'closed')
                 <b>{{ __(':title marks closed for lecturers on :when.', ['title' => $deadline->title(), 'when' => $deadline->closesAtLong()]) }}</b>
-                {{ __('You can still enter marks because your role manages the deadlines.') }}
+                @if(!empty($due['office_until']) && !app(\App\Services\Academic\MarksDeadlines::class)->manages(auth()->user()))
+                    {{ __('As the records office you can still enter them until :when.', ['when' => $due['office_until']->format('d/m/Y H:i')]) }}
+                @else
+                    {{ __('You can still enter marks because your role manages the deadlines.') }}
+                @endif
             @else
                 <b>{{ __(':title marks are due by :when', ['title' => $deadline->title(), 'when' => $date->closesAtLong()]) }}</b>
                 ({{ $date->countdown() }}).
-                @if($mine)
+                @if(!empty($due['office_until']))
+                    {{ __('Lecturers hand in by then; as the records office you have until :when.', ['when' => $due['office_until']->format('d/m/Y H:i')]) }}
+                @elseif($mine)
                     {{ __('This is your own extended date.') }}
                 @elseif($deadline->note)
                     {{ $deadline->note }}

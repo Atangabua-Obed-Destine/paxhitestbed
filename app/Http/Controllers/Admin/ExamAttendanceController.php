@@ -172,6 +172,9 @@ class ExamAttendanceController extends Controller
                     ->pluck('subject_id')
                     ->unique()
                     ->toArray();
+                // and the courses an exam attendance duty gives them
+                $examRoutineSupervisorSubjectIds = array_values(array_unique(array_merge($examRoutineSupervisorSubjectIds,
+                    \App\Services\Academic\StaffDuties::subjectIdsFor($teacher_id, \App\Services\Academic\StaffDuties::EXAM_ATTENDANCE, (int) $program))));
             }
 
             // Filter Subject - include both class teachers and exam routine supervisors
@@ -234,6 +237,11 @@ class ExamAttendanceController extends Controller
                 if($examRoutineAccess) $hasAccess = true;
             }
             
+            // Check if an exam attendance duty reaches this course
+            if(!$hasAccess && \App\Services\Academic\StaffDuties::covers($teacher_id, \App\Services\Academic\StaffDuties::EXAM_ATTENDANCE, (int) $subject, (int) $program)){
+                $hasAccess = true;
+            }
+
             if(!$hasAccess){
                 abort(403, 'You are not authorized to access this subject. You must be either the class teacher or an exam supervisor.');
             }
@@ -923,6 +931,13 @@ class ExamAttendanceController extends Controller
         $import = new MarksImport($data);
         Excel::import($import, $request->file('import'));
 
+        if ($import->officeOnly > 0) {
+            Flasher::addError(trans_choice('{1} 1 student was left out.|[2,*] :count students were left out.', $import->officeOnly, ['count' => $import->officeOnly])
+                . ' ' . __('The marks of this course are typed by the records office.'), __('msg_error'));
+
+            return redirect()->back();
+        }
+
         if ($import->closed > 0) {
             Flasher::addError(trans_choice('{1} 1 student was left out.|[2,*] :count students were left out.', $import->closed, ['count' => $import->closed])
                 . ' ' . $import->deadline->closedNote(), __('msg_error'));
@@ -950,7 +965,7 @@ class ExamAttendanceController extends Controller
     protected function getMyAssignedCourses()
     {
         return \App\Services\Academic\AssignedCourses::forUser(
-            \Illuminate\Support\Facades\Auth::guard('web')->id()
+            \Illuminate\Support\Facades\Auth::guard('web')->id(), \App\Services\Academic\StaffDuties::EXAM_ATTENDANCE
         );
     }
     

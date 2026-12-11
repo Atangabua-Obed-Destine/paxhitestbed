@@ -61,6 +61,17 @@ class StudentExamConfigController extends Controller
             'rows' => [],
         ];
 
+        // Once the school has said who fills exam codes, only they do.
+        $data['codes_note'] = null;
+        if ($this->codesRestricted()) {
+            $data['codes_note'] = \App\Services\Academic\StaffDuties::has(Auth::guard('web')->id(), \App\Services\Academic\StaffDuties::EXAM_CODES)
+                ? __('Exam codes are filled by the staff given that duty. You see the courses your duty covers.')
+                : __('Exam codes are filled by the staff given that duty on Staff Assignment. You have not been given it, so no course is listed for you.');
+            if (!empty($data['selected_subject']) && !$this->mayFillCodes((int) $data['selected_subject'], (int) $data['selected_program'])) {
+                $data['selected_subject'] = null;
+            }
+        }
+
         $facultyQuery = Faculty::where('status', '1')->orderBy('title', 'asc');
         $data['faculties'] = StaffAssignmentService::filterFaculties($facultyQuery)->get();
         $data['types'] = ExamType::where('status', '1')->where('is_final', true)->orderBy('title', 'asc')->get();
@@ -165,6 +176,9 @@ class StudentExamConfigController extends Controller
             $subjects->with('programs')->whereHas('programs', function ($query) use ($data) {
                 $query->where('program_id', $data['selected_program']);
             });
+            if ($this->codesRestricted()) {
+                $subjects->whereIn('id', \App\Services\Academic\StaffDuties::subjectIdsFor(Auth::guard('web')->id(), \App\Services\Academic\StaffDuties::EXAM_CODES, (int) $data['selected_program']));
+            }
             $data['subjects'] = $subjects->orderBy('code', 'asc')->get();
         }
 
@@ -304,11 +318,16 @@ class StudentExamConfigController extends Controller
             }
         }
 
-        DB::transaction(function () use ($normalized) {
+        $refused = 0;
+        DB::transaction(function () use ($normalized, &$refused) {
             foreach ($normalized as $examId => $code) {
-                $exam = Exam::with(['type', 'scriptCode'])->find($examId);
+                $exam = Exam::with(['type', 'scriptCode', 'studentEnroll'])->find($examId);
 
                 if (!$exam || !($exam->type->is_final ?? false)) {
+                    continue;
+                }
+                if (!$this->mayFillCodes((int) $exam->subject_id, (int) optional($exam->studentEnroll)->program_id)) {
+                    $refused++;
                     continue;
                 }
 
@@ -335,9 +354,29 @@ class StudentExamConfigController extends Controller
             }
         });
 
-        Flasher::addSuccess(__('Student exam IDs updated successfully.'), __('msg_success'));
+        if ($refused > 0) {
+            Flasher::addError(trans_choice('{1} 1 exam code was not saved:|[2,*] :count exam codes were not saved:', $refused, ['count' => $refused])
+                . ' ' . __('exam codes are filled by the staff given that duty.'), __('msg_error'));
+        } else {
+            Flasher::addSuccess(__('Student exam IDs updated successfully.'), __('msg_success'));
+        }
 
         return redirect()->route('admin.student-exam-config.index', array_filter($filters));
+    }
+
+    /** Has the school named who fills exam codes, and is this person not a Super Admin? */
+    protected function codesRestricted(): bool
+    {
+        $user = Auth::guard('web')->user();
+
+        return \App\Services\Academic\StaffDuties::anyone(\App\Services\Academic\StaffDuties::EXAM_CODES)
+            && !($user && $user->hasRole('Super Admin'));
+    }
+
+    protected function mayFillCodes(int $subjectId, int $programId): bool
+    {
+        return !$this->codesRestricted()
+            || \App\Services\Academic\StaffDuties::covers(Auth::guard('web')->id(), \App\Services\Academic\StaffDuties::EXAM_CODES, $subjectId, $programId ?: null);
     }
 
     protected function canSearch(array $data): bool

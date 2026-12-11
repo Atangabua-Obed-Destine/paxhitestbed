@@ -16,6 +16,8 @@
                         <div class="alert alert-info" role="alert">
                             <i class="fas fa-info-circle"></i>
                             <strong>{{ __('Info') }}:</strong> {{ __('Staff assignments restrict access to specific faculties, programs, and courses. Staff without assignments have default role-based access to all areas.') }}
+                            {{ __('To let someone work on other lecturers\' courses (e.g. the records office typing marks), give them a duty below.') }}
+                            <a href="#duties">{{ __('Duties') }}</a>
                         </div>
 
                         @can('staff-assignment-create')
@@ -171,6 +173,9 @@
                         {{ $assignments->links() }}
                     </div>
                 </div>
+            </div>
+            <div class="col-sm-12">
+                @include('admin.staff-assignment.duties')
             </div>
         </div>
         <!-- [ Main Content ] end -->

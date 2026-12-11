@@ -545,6 +545,7 @@
                 }
 
                 $.post("{{ route('filter-techer-subject') }}", {
+                    duty: 'class_attendance',
                     program: programId,
                     session: sessionId,
                     semester: semesterId,

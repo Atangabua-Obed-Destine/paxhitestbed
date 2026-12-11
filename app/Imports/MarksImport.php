@@ -19,6 +19,9 @@ class MarksImport implements ToCollection, WithHeadingRow
     public int $closed = 0;
     public ?\App\Models\MarksDeadline $deadline = null;
 
+    /** Rows left out because the records office types this course's marks. */
+    public int $officeOnly = 0;
+
     /**
      * @return void
      */
@@ -75,6 +78,10 @@ class MarksImport implements ToCollection, WithHeadingRow
             );
 
             if(isset($student) && isset($examType)){
+            if (!\App\Services\Academic\StaffDuties::mayTypeMarks(Auth::guard('web')->user(), (int) $this->data['subject'], (int) $student->program_id)) {
+                $this->officeOnly++;
+                continue;
+            }
             $over = app(\App\Services\Academic\MarksDeadlines::class)->closedEnrolments(
                 [$student->id], (int) $this->data['subject'], (int) $examType->id, Auth::guard('web')->user());
             if ($over) {

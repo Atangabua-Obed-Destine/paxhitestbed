@@ -91,7 +91,7 @@
                 $markValue = old('marks.' . $row->id, $shownMark !== null && $shownMark !== ''
                     ? round($shownMark, 2) + 0 : '');
                 // Past the marks deadline for this person: read only.
-                $is_closed = isset($closed_exams[$row->id]);
+                $is_closed = isset($closed_exams[$row->id]) || isset($office_only[$row->id]);
                 $isOpenRow = $canMark && !$is_locked && !$is_closed;
             @endphp
 

@@ -39,7 +39,7 @@ class AssignedCourses
      * Every course this user teaches in the current session, grouped by
      * programme. An empty collection when there is no current session.
      */
-    public static function forUser(?int $userId): Collection
+    public static function forUser(?int $userId, ?string $duty = null): Collection
     {
         $currentSession = static::currentSession();
 
@@ -47,7 +47,7 @@ class AssignedCourses
             return collect();
         }
 
-        $routines = static::routinesFor($userId, $currentSession->id);
+        $routines = static::routinesFor($userId, $currentSession->id, $duty);
 
         return static::group($routines);
     }
@@ -64,9 +64,10 @@ class AssignedCourses
      * Three cases, in the order they are decided:
      *   - a super admin sees everything;
      *   - a user with staff assignments sees what those assignments allow;
-     *   - anyone else sees only what they are the teacher of.
+     *   - anyone else sees what they are the teacher of, and, on a screen
+     *     for one kind of work ($duty), the courses a duty gives them for it.
      */
-    protected static function routinesFor(int $userId, int $sessionId): Collection
+    protected static function routinesFor(int $userId, int $sessionId, ?string $duty = null): Collection
     {
         $query = ClassRoutine::withAssigned()->where('session_id', $sessionId)
             ->where('status', '1')
@@ -82,13 +83,21 @@ class AssignedCourses
         $assignments = StaffAssignment::where('user_id', $userId)->get();
 
         if (!$isSuperAdmin && $assignments->isEmpty()) {
-            $query->where('teacher_id', $userId);
+            if ($duty) {
+                StaffDuties::constrainClasses($query, $userId, $duty);
+            } else {
+                $query->where('teacher_id', $userId);
+            }
         }
 
         if ($assignments->isNotEmpty()) {
-            $faculties = $assignments->pluck('faculty_id')->filter()->unique();
-            $programs = $assignments->pluck('program_id')->filter()->unique();
-            $subjects = $assignments->pluck('subject_id')->filter()->unique();
+            // An assignment points at a faculty, a programme or a course
+            // through assignable_type/assignable_id.
+            $of = fn (string $type) => $assignments->filter(fn ($a) => class_basename((string) $a->assignable_type) === $type)
+                ->pluck('assignable_id')->filter()->unique();
+            $faculties = $of('Faculty');
+            $programs = $of('Program');
+            $subjects = $of('Subject');
 
             $query->where(function ($inner) use ($faculties, $programs, $subjects) {
                 if ($faculties->isNotEmpty()) {

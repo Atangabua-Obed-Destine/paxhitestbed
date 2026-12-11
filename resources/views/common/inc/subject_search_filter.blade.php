@@ -229,6 +229,7 @@
         url: "{{ route('filter-techer-subject') }}",
         data:{
           _token:$('input[name=_token]').val(),
+          duty:'{{ $course_duty ?? '' }}',
           session:$(this).val(),
           program:$('.program option:selected').val(),
           semester:$('.semester option:selected').val(),

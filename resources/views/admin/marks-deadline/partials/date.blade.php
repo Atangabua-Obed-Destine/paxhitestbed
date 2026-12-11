@@ -56,6 +56,12 @@
                                value="{{ $deadline ? $deadline->closes_at->format('Y-m-d\TH:i') : '' }}" required>
                         <div class="invalid-feedback">{{ __('required_field') }} {{ __('Marks close at') }}</div>
                     </div>
+                    <div class="form-group">
+                        <label for="office_extra_days{{ $modalId }}" class="form-label">{{ __('Records office: extra days to type paper mark sheets') }}</label>
+                        <input type="number" class="form-control" name="office_extra_days" id="office_extra_days{{ $modalId }}" min="0" max="60" step="1"
+                               value="{{ $deadline->office_extra_days ?? 7 }}">
+                        <small class="form-text text-muted">{{ __('Staff given the duty "Enter CA and Final marks" on Staff Assignment can still type marks for this many days after the date.') }}</small>
+                    </div>
                     <div class="form-group mb-0">
                         <label for="note{{ $modalId }}" class="form-label">{{ __('Note to lecturers (optional)') }}</label>
                         <textarea class="form-control" name="note" id="note{{ $modalId }}" rows="2" maxlength="191"

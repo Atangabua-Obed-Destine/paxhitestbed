@@ -29,5 +29,20 @@ class AuthServiceProvider extends ServiceProvider
         Gate::before(function ($user, $ability) {
             return $user->is_admin == 1 ? true : null;
         });
+
+        // A duty given on Staff Assignment opens its page, for its courses only
+        // (App\Services\Academic\StaffDuties). Staff only: a student shares ids.
+        Gate::before(function ($user, $ability) {
+            if (!$user instanceof \App\User) {
+                return null;
+            }
+            foreach (\App\Services\Academic\StaffDuties::all() as $duty => $d) {
+                if (in_array($ability, $d['permissions'], true) && \App\Services\Academic\StaffDuties::has((int) $user->id, $duty)) {
+                    return true;
+                }
+            }
+
+            return null;
+        });
     }
 }

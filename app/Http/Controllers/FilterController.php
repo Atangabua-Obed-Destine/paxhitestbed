@@ -174,6 +174,7 @@ class FilterController extends Controller
         
         // Use Spatie's hasRole() for reliable role detection (avoids morph type issues)
         $superAdmin = $authUser->hasRole('Super Admin');
+        $duty = array_key_exists($data['duty'] ?? '', \App\Services\Academic\StaffDuties::all()) ? $data['duty'] : null;
 
 
         // Filter Subject
@@ -192,13 +193,24 @@ class FilterController extends Controller
                 // Don't filter by teacher_id - show all courses with schedules
             });
         } else {
-            // Regular staff without assignments: Show only their own courses
-            $rows->with('classes')->whereHas('classes', function ($query) use ($teacher_id, $session){
+            // Regular staff without assignments: their own courses, and the
+            // ones a duty gives them on the page asking (marks, attendance...)
+            $rows->with('classes')->whereHas('classes', function ($query) use ($teacher_id, $session, $duty){
                 if(isset($session)){
                     $query->where('session_id', $session);
                 }
-                $query->where('teacher_id', $teacher_id);
+                if ($duty) {
+                    \App\Services\Academic\StaffDuties::constrainClasses($query, $teacher_id, $duty);
+                } else {
+                    $query->where('teacher_id', $teacher_id);
+                }
             });
+        }
+
+        // Once the school has said who fills exam codes, only they do.
+        if ($duty === \App\Services\Academic\StaffDuties::EXAM_CODES && !$superAdmin
+            && \App\Services\Academic\StaffDuties::anyone(\App\Services\Academic\StaffDuties::EXAM_CODES)) {
+            $rows->whereIn('id', \App\Services\Academic\StaffDuties::subjectIdsFor($teacher_id, $duty, isset($data['program']) ? (int) $data['program'] : null));
         }
         
         if(isset($data['program'])){

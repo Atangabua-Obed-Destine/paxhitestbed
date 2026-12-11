@@ -44,6 +44,13 @@ class StaffAssignmentController extends Controller
             })
             ->whereHas('staffAssignments')
             ->paginate(20);
+
+        // Duties on other lecturers' courses (records office marks, exam codes, attendance)
+        $data['duties'] = \App\Models\StaffDuty::with(['user', 'creator'])->orderBy('user_id')->orderBy('duty')->get()->groupBy('user_id');
+        $data['duty_kinds'] = \App\Services\Academic\StaffDuties::all();
+        $data['duty_staff'] = User::whereHas('roles', fn ($q) => $q->whereNotIn('name', ['Student', 'Applicant']))
+            ->where('status', 1)->orderBy('first_name')->get(['id', 'first_name', 'last_name', 'staff_id']);
+        $data['duty_faculties'] = Faculty::where('status', 1)->orderBy('title')->get(['id', 'title']);
         
         return view('admin.staff-assignment.index', $data);
     }
@@ -301,7 +308,8 @@ class StaffAssignmentController extends Controller
     public function getCourses(Request $request)
     {
         $programIds = $request->program_ids ?? [];
-        $courses = Subject::whereIn('program_id', $programIds)
+        // a course belongs to programmes through program_subject
+        $courses = Subject::whereHas('programs', fn ($q) => $q->whereIn('program_id', (array) $programIds))
             ->where('status', 1)
             ->orderBy('title')
             ->get(['id', 'title', 'code']);

@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\DB;
  *   - no deadline for the student's session, semester type and exam type: open;
  *   - a resit semester: open, the deadline does not concern it;
  *   - whoever holds marks-deadline-manage: always open;
+ *   - the records office (a marks duty on the course): office_extra_days more;
  *   - an extension for this lecturer on this course (or on all their courses)
  *     moves the date for them only. Courses of one course group are one course.
  */
@@ -67,10 +68,29 @@ class MarksDeadlines
             ->sortByDesc('closes_at')->first();
     }
 
+    /**
+     * Until when the records office may still type a course's marks: the
+     * paper mark sheets come in by the deadline, so it gets office_extra_days
+     * more (StaffDuties::MARKS).
+     */
+    public function officeClosesAt(MarksDeadline $deadline): \Carbon\Carbon
+    {
+        return $deadline->closes_at->copy()->addDays((int) ($deadline->office_extra_days ?? 7));
+    }
+
+    /** Is this person typing this course's marks as the records office? */
+    public function asOffice(?User $user, ?int $subjectId): bool
+    {
+        return $user !== null && $subjectId !== null && StaffDuties::covers((int) $user->id, StaffDuties::MARKS, (int) $subjectId);
+    }
+
     /** Is this deadline over for this person on this course? */
     public function closedFor(MarksDeadline $deadline, ?User $user, ?int $subjectId): bool
     {
         if (!$deadline->isPast() || $this->manages($user)) {
+            return false;
+        }
+        if ($this->asOffice($user, $subjectId) && $this->officeClosesAt($deadline)->isFuture()) {
             return false;
         }
         $extension = $this->extensionFor($deadline, $user?->id, $subjectId);
@@ -155,6 +175,8 @@ class MarksDeadlines
                 'deadline' => $deadline,
                 'extension' => $this->extensionFor($deadline, $user?->id, (int) $exam->subject_id),
                 'closed' => $this->closedFor($deadline, $user, (int) $exam->subject_id),
+                // the records office types paper mark sheets for some days more
+                'office_until' => $this->asOffice($user, (int) $exam->subject_id) ? $this->officeClosesAt($deadline) : null,
                 'students' => 0,
             ];
             $out[$deadline->id]['students']++;

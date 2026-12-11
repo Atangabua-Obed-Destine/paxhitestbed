@@ -106,6 +106,7 @@ class MarksDeadlineController extends Controller
             'remove' => 'nullable|boolean',
             'closes_at' => 'required_unless:remove,1|nullable|date',
             'note' => 'nullable|string|max:191',
+            'office_extra_days' => 'nullable|integer|min:0|max:60',
         ]);
         $key = ['session_id' => (int) $data['session_id'], 'semester_type' => (int) $data['semester_type'], 'exam_type_id' => (int) $data['exam_type_id']];
         $deadline = MarksDeadline::firstOrNew($key);
@@ -122,6 +123,9 @@ class MarksDeadlineController extends Controller
 
         $deadline->closes_at = Carbon::parse($data['closes_at']);
         $deadline->note = $request->filled('note') ? trim($data['note']) : null;
+        if ($request->filled('office_extra_days')) {
+            $deadline->office_extra_days = (int) $data['office_extra_days'];
+        }
         $deadline->set_by = Auth::id();
         $deadline->save();
 
