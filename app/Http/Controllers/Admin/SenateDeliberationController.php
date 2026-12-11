@@ -607,9 +607,9 @@ class SenateDeliberationController extends Controller
             return redirect()->back();
         }
 
-        \Flasher\Laravel\Facade\Flasher::addSuccess(__('Academic standings worked out for :n students.', ['n' => $classified]), __('msg_success'));
+        \Flasher\Laravel\Facade\Flasher::addSuccess(trans_choice('{0} No student had results to work standings out from.|{1} Academic standings worked out for 1 student.|[2,*] Academic standings worked out for :n students.', $classified, ['n' => $classified]), __('msg_success'));
         if ($incomplete) {
-            \Flasher\Laravel\Facade\Flasher::addWarning(__(':n students were left out because some of their results are not in yet (no result, nothing submitted, or the final exam not marked): :who. Work the standings out again once their results are in.', [
+            \Flasher\Laravel\Facade\Flasher::addWarning(trans_choice('{1} 1 student was left out because some of their results are not in yet (no result, nothing submitted, or the final exam not marked): :who. Work the standings out again once their results are in.|[2,*] :n students were left out because some of their results are not in yet (no result, nothing submitted, or the final exam not marked): :who. Work the standings out again once their results are in.', count($incomplete), [
                 'n' => count($incomplete),
                 'who' => implode(', ', array_slice($incomplete, 0, 15)) . (count($incomplete) > 15 ? ' …' : ''),
             ]), __('msg_warning'));
