@@ -604,7 +604,7 @@
                 <div class="card border-info">
                     <div class="card-header bg-light py-2">
                         <i class="fas fa-user-clock text-info"></i> <strong>{{ __('Attendance Migration') }}</strong>
-                        <small class="text-muted ml-2">{{ __('Bulk-record class attendance for CA: set the date range and total classes held, then enter each student\'s absences in the table below.') }}</small>
+                        <small class="text-muted ml-2">{{ __('Bulk-record class attendance for CA: set the date range and total classes held, then type the classes each student attended in the table below.') }}</small>
                     </div>
                     <div class="card-block p-3">
                         @php $unrecorded = count($attendance_unrecorded ?? []); @endphp
@@ -612,7 +612,7 @@
                         <div class="alert alert-warning py-2 mb-3" id="attendance-unrecorded" role="alert">
                             <i class="fas fa-exclamation-triangle"></i>
                             <strong>{{ trans_choice('{1} No attendance is recorded for 1 student on this sheet.|[2,*] No attendance is recorded for :count students on this sheet.', $unrecorded, ['count' => $unrecorded]) }}</strong>
-                            {{ __('Attendance counts for :w% of this course: without it they get 0 of the :w. Set the dates and total classes below and type each student\'s absences (0 if never absent), or take attendance in the register.', ['w' => rtrim(rtrim(number_format((float) $attendance_weight, 2), '0'), '.')]) }}
+                            {{ __('Attendance counts for :w% of this course: without it they get 0 of the :w. Set the dates and total classes below and type the classes each student attended, or take attendance in the register.', ['w' => rtrim(rtrim(number_format((float) $attendance_weight, 2), '0'), '.')]) }}
                         </div>
                         @endif
                         {{-- These inputs belong to the marks form (#marksForm) so the single
@@ -632,12 +632,12 @@
                             </div>
                             <div class="col-md-3 form-group mb-2">
                                 <label class="mb-1">{{ __('Attendance Weight') }}</label>
-                                <input type="text" class="form-control" value="{{ $attendance_weight ?? 0 }}" readonly title="{{ __('From mark distribution (result contribution)') }}">
+                                <input type="text" class="form-control" value="{{ $attendance_weight_label ?? ($attendance_weight ?? 0) }}" readonly title="{{ !empty($attendance_weight_label) ? __('Depends on the student\'s programme (mark distribution)') : __('From mark distribution (result contribution)') }}">
                             </div>
                         </div>
                         <small class="text-muted d-block">
                             <i class="fas fa-info-circle"></i>
-                            {{ (float) ($attendance_weight ?? 0) > 0 ? '' : __('Optional:') }} {{ __('To also record attendance, set the dates + total classes and enter each student\'s absences below, then click Submit marks: it saves marks and attendance together. Save draft keeps them here without recording them. Presents = Total Classes − Absences; records are placed on real class days from the timetable when available. Saving REPLACES the student\'s entire attendance for this subject; students left blank are untouched.') }}
+                            {{ (float) ($attendance_weight ?? 0) > 0 ? '' : __('Optional:') }} {{ __('To also record attendance, set the dates + total classes and type the classes each student attended below, then click Submit marks: it saves marks and attendance together. Save draft keeps them here without recording them. Absences = Total Classes − Classes attended; records are placed on real class days from the timetable when available. Saving REPLACES the student\'s entire attendance for this subject; students left blank are untouched.') }}
                         </small>
                     </div>
                 </div>
@@ -845,21 +845,27 @@
     function recalcAttScores(){
         var totalEl = document.getElementById('att_total_classes');
         var T = totalEl ? parseFloat(totalEl.value) : NaN;
-        document.querySelectorAll('.att-absence').forEach(function(inp){
+        document.querySelectorAll('.att-of-total').forEach(function(el){ el.textContent = (!isNaN(T) && T > 0) ? '/ ' + T : ''; });
+        document.querySelectorAll('.att-present').forEach(function(inp){
             var enroll = inp.getAttribute('data-enroll');
             var span = document.querySelector('.att-score[data-enroll="' + enroll + '"]');
+            // each student's own attendance weight (their programme's distribution)
+            var w = parseFloat(inp.getAttribute('data-weight'));
+            if(isNaN(w)){ w = attWeight; }
+            if(!isNaN(T) && T > 0){ inp.setAttribute('max', T); } else { inp.removeAttribute('max'); }
+            var P = parseFloat(inp.value);
+            var bad = inp.value !== '' && (isNaN(P) || P < 0 || Math.floor(P) !== P || (!isNaN(T) && T > 0 && P > T));
+            inp.classList.toggle('is-invalid', bad);
+            inp.title = bad ? "{{ __('Cannot be more than the classes held') }} (" + T + ")" : "{{ __('How many of the classes held the student attended. Blank: nothing recorded.') }}";
             if(!span){ return; }
-            if(isNaN(T) || T <= 0){ span.textContent = '0'; return; }
             if(inp.value === ''){ span.textContent = '–'; return; } // blank records nothing
-            var A = parseFloat(inp.value);
-            if(isNaN(A) || A < 0){ A = 0; }
-            if(A > T){ A = T; }
-            var score = attWeight * (T - A) / T;
+            if(isNaN(T) || T <= 0 || bad){ span.textContent = '?'; return; }
+            var score = w * P / T; // attended / held x the weight
             span.textContent = (Math.round(score * 100) / 100);
         });
     }
     document.addEventListener('input', function(e){
-        if(e.target && (e.target.classList.contains('att-absence') || e.target.id === 'att_total_classes')){
+        if(e.target && (e.target.classList.contains('att-present') || e.target.id === 'att_total_classes')){
             recalcAttScores();
         }
     });
@@ -1477,6 +1483,23 @@
                     }
                 }
             });
+
+            // classes attended: whole numbers, no more than the classes held
+            var heldTotal = parseFloat($('#att_total_classes').val());
+            $('input.att-present').each(function() {
+                var v = $(this).val();
+                if (v === '') { return true; }
+                var p = parseFloat(v);
+                if (isNaN(heldTotal) || heldTotal <= 0) {
+                    isValid = false;
+                    errorMessages.push("{{ __('Set the total classes held before typing the classes each student attended.') }}");
+                    $(this).addClass('is-invalid');
+                } else if (isNaN(p) || p < 0 || Math.floor(p) !== p || p > heldTotal) {
+                    isValid = false;
+                    errorMessages.push("{{ __('Classes attended must be a whole number from 0 to the classes held') }} (" + heldTotal + ")");
+                    $(this).addClass('is-invalid');
+                }
+            });
             
             if (!isValid) {
                 var uniqueErrors = [...new Set(errorMessages)];
@@ -1615,7 +1638,7 @@
             var attEnd   = $('#att_end_date').val();
             var attTotal = $('#att_total_classes').val();
             var attStudents = 0;
-            $('.att-absence').each(function(){ if ($(this).val() !== '') { attStudents++; } });
+            $('.att-present').each(function(){ if ($(this).val() !== '') { attStudents++; } });
             if (attStart && attEnd && attTotal && attStudents > 0) {
                 $('#confirmAttRange').text(attStart + ' → ' + attEnd);
                 $('#confirmAttTotal').text(attTotal);

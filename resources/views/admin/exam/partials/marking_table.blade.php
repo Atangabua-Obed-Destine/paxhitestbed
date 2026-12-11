@@ -32,7 +32,7 @@
 @php
     /* Keep in step with the thead below: 7 unconditional columns (S/N,
        exam id or matricule, max marks, note, status, semester, section),
-       the unlock checkbox, the four CA-only columns (name, absences,
+       the unlock checkbox, the four CA-only columns (name, classes attended,
        attendance score, actual mark), and the programme column. */
     $colSpan = 7
         + (auth()->user()->can('subject-marking-unlock') ? 1 : 0)
@@ -68,7 +68,7 @@
                 </th>
                 <th>{{ __('field_note') }}</th>
                 @if(!$isFinalExam)
-                <th class="n">{{ __('Absences') }}</th>
+                <th class="n">{{ __('Classes attended') }} <span class="exm-num att-of-total" style="font-weight:400">@if(!empty($mig_total_classes))/ {{ (int) $mig_total_classes }}@endif</span></th>
                 <th class="n">{{ __('Attendance Score') }}</th>
                 <th class="n">{{ __('Actual Mark') }}</th>
                 @endif
@@ -166,11 +166,13 @@
 
                 @if(!$isFinalExam)
                 <td class="n">
-                    <input type="number" min="0" class="exm-mark att-absence"
-                           name="absences[{{ $row->student_enroll_id }}]" form="marksForm"
-                           data-enroll="{{ $row->student_enroll_id }}" placeholder="–" title="{{ __('Blank: nothing recorded. Type 0 if never absent.') }}"
-                           aria-label="{{ __('Absences') }}"
-                           value="{{ $mig_absences[$row->student_enroll_id] ?? '' }}"
+                    <input type="number" min="0" step="1" class="exm-mark att-present"
+                           name="presents[{{ $row->student_enroll_id }}]" form="marksForm"
+                           data-enroll="{{ $row->student_enroll_id }}" data-weight="{{ $mig_weights[$row->student_enroll_id] ?? ($attendance_weight ?? 0) }}"
+                           @if(!empty($mig_total_classes)) max="{{ (int) $mig_total_classes }}" @endif
+                           placeholder="–" title="{{ __('How many of the classes held the student attended. Blank: nothing recorded.') }}"
+                           aria-label="{{ __('Classes attended') }}"
+                           value="{{ old('presents.' . $row->student_enroll_id, $mig_presents[$row->student_enroll_id] ?? '') }}"
                            @if($is_closed) disabled @endif>
                 </td>
                 <td class="n">

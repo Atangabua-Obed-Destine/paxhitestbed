@@ -254,6 +254,46 @@ try {
     $send('POST', '/admin/exam/result-contribution/remove', ['subject' => $shared, 'program_id' => $a->program_id]);
     step('E', 'taking the CA 40 away turns 38/40 into 28.5/30', (float) $row($a)->marks === 30.0 && (float) $row($a)->achieve_marks === 28.5, $row($a)->achieve_marks . '/' . $row($a)->marks);
 
+    echo "\nF. Classes attended on the CA sheet\n";
+    // A's programme: CA 40, no attendance mark; B's: CA 30 + attendance 10
+    $post($shared, (int) $a->program_id, 60, 40, 0);
+    $cross = $sheetQ + ['cross_program' => 1];
+    $html = (string) $send('GET', '/admin/exam/exam-marking?' . http_build_query($cross))->getContent();
+    step('F', 'the sheet asks for classes attended, not absences', str_contains($html, 'Classes attended') && str_contains($html, 'name="presents[') && !str_contains($html, 'name="absences['));
+    step('F', "each student's live score uses their own attendance weight (0 and 10)", preg_match('/name="presents\[' . $a->id . '\]"[^>]*data-weight="0"/s', $html) === 1
+        && preg_match('/name="presents\[' . $b->id . '\]"[^>]*data-weight="10"/s', $html) === 1 && str_contains($html, 'value="0 or 10"'));
+
+    $att = fn ($e) => DB::table('student_attendances')->where('student_enroll_id', $e->id)->where('subject_id', $shared)->selectRaw('count(*) n, sum(attendance = 2) absent')->first();
+    $range = ['start_date' => '2026-11-02', 'end_date' => '2026-11-30', 'total_classes' => 10];
+    Exam::where('student_enroll_id', $b->id)->where('subject_id', $shared)->update(['marks_locked' => 0]);
+    $examB = $row($b);
+    $send('POST', '/admin/exam/exam-marking', $cross + $range + ['exam_type' => $ca->id, 'marks' => [$examB->id => '24'], 'presents' => [$a->id => '10', $b->id => '8']]);
+    if (getenv('E2E_DEBUG')) { echo json_encode(collect($session->all())->filter(fn ($v, $k) => str_contains($k, 'flasher') || $k === 'errors')->map(fn ($v) => is_object($v) && method_exists($v, 'all') ? $v->all() : $v)->all(), JSON_PARTIAL_OUTPUT_ON_ERROR), "\n"; }
+    step('F', '8 of 10 attended is saved as 10 classes, 2 of them absent', (int) $att($b)->n === 10 && (int) $att($b)->absent === 2, json_encode($att($b)));
+    step('F', 'and 10 of 10 as 10 classes, none absent', (int) $att($a)->n === 10 && (int) $att($a)->absent === 0, json_encode($att($a)));
+    $smB = SubjectMarking::where('student_enroll_id', $b->id)->where('subject_id', $shared)->first();
+    $smA = SubjectMarking::where('student_enroll_id', $a->id)->where('subject_id', $shared)->first();
+    step('F', "B's result: CA 24 + attendance 8 of 10 (10 x 8/10) = 32", (float) $smB->attendances === 8.0 && (float) $total($b) === 32.0, 'attendance ' . $smB->attendances . ', total ' . $total($b));
+    step('F', "A's attendance adds nothing (weight 0)", (float) $smA->attendances === 0.0, 'attendance ' . $smA->attendances);
+
+    $html = (string) $send('GET', '/admin/exam/exam-marking?' . http_build_query($cross + $range))->getContent();
+    step('F', 'after saving, the sheet shows 8 and 10 attended, out of 10', preg_match('/name="presents\[' . $b->id . '\]"[^>]*value="8"/s', $html) === 1
+        && preg_match('/name="presents\[' . $a->id . '\]"[^>]*value="10"/s', $html) === 1 && str_contains($html, '/ 10</span>'));
+
+    $before = json_encode($att($b));
+    $send('POST', '/admin/exam/exam-marking', $cross + $range + ['exam_type' => $ca->id, 'presents' => [$b->id => '11']]);
+    step('F', 'more classes attended than were held (11 of 10) is refused and changes nothing', json_encode($att($b)) === $before, $before);
+    $send('POST', '/admin/exam/exam-marking', $cross + ['exam_type' => $ca->id, 'presents' => [$b->id => '5']]);
+    step('F', 'classes attended without the total classes held is refused', json_encode($att($b)) === $before);
+
+    $examA = $row($a);
+    Exam::where('id', $examA->id)->update(['marks_locked' => 0]);
+    $send('POST', '/admin/exam/exam-marking/draft', $cross + $range + ['exam_type' => $ca->id, 'marks' => [$examA->id => '30'], 'presents' => [$a->id => '7']]);
+    $draft = App\Models\ExamMarkDraft::where('exam_id', $examA->id)->first();
+    step('F', 'a draft keeps 7 attended as 3 absences of 10', $draft && ($draft->attendance['absences'] ?? null) === 3 && (int) ($draft->attendance['total'] ?? 0) === 10, json_encode(optional($draft)->attendance));
+    $html = (string) $send('GET', '/admin/exam/exam-marking?' . http_build_query($cross))->getContent();
+    step('F', 'and the sheet brings it back as 7 attended', preg_match('/name="presents\[' . $a->id . '\]"[^>]*value="7"/s', $html) === 1);
+
     // the "out of" never moves a past year's marks
     step('E', "after all this, the past year's exams are as they were", $exams() == $examsBefore && $stored() == $storedBefore, json_encode($exams()));
 } catch (Throwable $e) {

@@ -141,7 +141,7 @@ try {
 
     $html = $page($send('GET', $one['url']));
     step('A', 'the sheet opens again where it stopped', preg_match('/name="marks\[' . $rows[0]->id . '\]"\s+value="21\.5"/', $html) && str_contains($html, 'value="late script"'));
-    step('A', 'with the absences and their dates', preg_match('/name="absences\[' . $rows[0]->student_enroll_id . '\]"[^>]*value="2"/s', $html) && str_contains($html, 'value="2026-01-05"') && str_contains($html, 'value="8"'));
+    step('A', 'with the attendance (2 absences of 8 = 6 classes attended) and its dates', preg_match('/name="presents\[' . $rows[0]->student_enroll_id . '\]"[^>]*value="6"/s', $html) && str_contains($html, 'value="2026-01-05"') && str_contains($html, 'value="8"'));
     step('A', 'and says what is a draft', str_contains($html, 'Draft for 2 students') && str_contains($html, $lecturer->name));
 
     $r = $send('POST', '/admin/exam/exam-marking/draft', $form($one, [$rows[0]->id => '99', $rows[1]->id => '13']), true);

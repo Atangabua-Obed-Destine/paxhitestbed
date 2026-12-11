@@ -376,6 +376,8 @@ class ExamMarkingController extends Controller
         $data['mig_end_date']      = $request->end_date;
         $data['mig_total_classes'] = $request->total_classes;
         $data['mig_absences']      = [];
+        $data['mig_presents']      = []; // what the sheet shows: classes attended
+        $data['mig_weights']       = []; // each student's own attendance weight (programme + year)
         $data['mig_actual_marks']  = []; // true attendance mark across ALL dates for the subject
         $data['attendance_unrecorded'] = []; // students with no attendance at all on a course that weighs it
         $migRows = $data['rows'] ?? [];
@@ -413,6 +415,7 @@ class ExamMarkingController extends Controller
                 ->whereIn('student_enroll_id', $enrollIds)
                 ->get()
                 ->groupBy('student_enroll_id');
+            $data['mig_weights'] = $weightOf;
             foreach ($enrollIds as $eid) {
                 $weight  = $weightOf[$eid] ?? (float) $data['attendance_weight'];
                 $recs    = $grouped->get($eid)?->where('subject_id', $courseOf[$eid] ?? (int) $request->subject) ?? collect();
@@ -442,6 +445,26 @@ class ExamMarkingController extends Controller
             }
         }
 
+        // the sheet asks for classes attended: total classes - absences
+        $T = (int) ($data['mig_total_classes'] ?? 0);
+        if ($T > 0) {
+            foreach ($data['mig_absences'] as $eid => $absent) {
+                $data['mig_presents'][$eid] = max(0, $T - (int) $absent);
+            }
+        }
+        if (!empty($request->start_date) && !empty($request->end_date) && $T > 0 && !empty($migRows)) {
+            // students recorded in the range with no absence attended every class
+            $inRange = StudentAttendance::whereIn('subject_id', $data['group_member_ids'] ?? [(int) $request->subject])
+                ->whereIn('student_enroll_id', collect($migRows)->pluck('student_enroll_id')->unique()->all())
+                ->whereBetween('date', [$request->start_date, $request->end_date])
+                ->distinct()->pluck('student_enroll_id');
+            foreach ($inRange as $eid) {
+                $data['mig_presents'][$eid] ??= $T;
+            }
+        }
+        $w = collect($data['mig_weights'])->map(fn ($v) => round((float) $v, 2) + 0)->unique()->sort()->values();
+        $data['attendance_weight_label'] = $w->count() > 1 ? $w->implode(' ' . __('or') . ' ') : null;
+
         return view($this->view.'.marking', $data);
     }
 
@@ -453,6 +476,11 @@ class ExamMarkingController extends Controller
      */
     public function store(Request $request)
     {
+        if ($why = $this->presentsToAbsences($request)) {
+            Flasher::addError($why, __('msg_error'));
+
+            return redirect()->back()->withInput();
+        }
         $validated = $request->validate([
             'marks'         => 'nullable|array',
             // A mark had no rule on its VALUE at all, only on the array
@@ -838,6 +866,9 @@ class ExamMarkingController extends Controller
      */
     public function draft(Request $request)
     {
+        if ($why = $this->presentsToAbsences($request)) {
+            return response()->json(['ok' => false, 'message' => $why], 422);
+        }
         $data = $request->validate([
             'marks' => 'nullable|array',
             'notes' => 'nullable|array',
@@ -905,6 +936,50 @@ class ExamMarkingController extends Controller
             'refused' => $refused,
             'closed' => $closedNote,
         ]);
+    }
+
+    /**
+     * The CA sheet asks for the classes each student ATTENDED (what a register
+     * counts). The attendance is still recorded as present/absent per class, so
+     * it is turned into absences here, once, for every save: absences = total
+     * classes - classes attended. Returns an error to show, or null.
+     */
+    protected function presentsToAbsences(Request $request): ?string
+    {
+        if (!is_array($request->presents)) {
+            return null;
+        }
+        $typed = array_filter($request->presents, fn ($v) => $v !== null && $v !== '');
+        if (!$typed) {
+            $request->merge(['absences' => []]);
+
+            return null;
+        }
+        $T = (int) $request->total_classes;
+        if ($T < 1) {
+            return __('Set the total classes held before typing the classes each student attended.');
+        }
+        $absences = [];
+        $tooMany = [];
+        foreach ($typed as $enrollId => $present) {
+            if (!is_numeric($present) || (int) $present != $present || (int) $present < 0) {
+                return __('Classes attended must be a whole number, 0 or more.');
+            }
+            if ((int) $present > $T) {
+                $tooMany[] = (int) $enrollId;
+                continue;
+            }
+            $absences[(int) $enrollId] = $T - (int) $present;
+        }
+        if ($tooMany) {
+            $names = \App\Models\StudentEnroll::with('student')->whereIn('id', $tooMany)->get()
+                ->map(fn ($e) => trim(optional($e->student)->first_name . ' ' . optional($e->student)->last_name))->filter()->implode(', ');
+
+            return __('A student cannot attend more classes than were held (:total): :names.', ['total' => $T, 'names' => $names ?: count($tooMany)]);
+        }
+        $request->merge(['absences' => $absences]);
+
+        return null;
     }
 
     /**
@@ -1429,6 +1504,11 @@ class ExamMarkingController extends Controller
      */
     public function attendanceMigration(Request $request)
     {
+        if ($why = $this->presentsToAbsences($request)) {
+            Flasher::addError($why, __('msg_error'));
+
+            return redirect()->back()->withInput();
+        }
         $request->validate([
             'subject'       => 'required|exists:subjects,id',
             'exam_type'     => 'required|exists:exam_types,id',
