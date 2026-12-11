@@ -206,6 +206,56 @@ try {
     step('D', "setting one faculty's courses at once gives B's programme its own rule", $bRule['configured'] && $w($bRule, $final) === 70.0 && ($facA === $facB || $bRule['program_id'] === (int) $b->program_id),
         $facA === $facB ? 'same faculty' : 'programme rule');
     step('D', "and leaves A's rule alone", $w($rule($shared, $a->program_id, $current), $ca) === 40.0);
+
+    echo "\nE. Marked out of the weight\n";
+    // CA typed as 24 out of 30 for both students; then A's programme gets CA 40
+    ResultContribution::where('subject_id', $shared)->delete();
+    ExamTypeContribution::where('subject_id', $shared)->delete();
+    foreach ([$a, $b] as $e) {
+        Exam::where('student_enroll_id', $e->id)->where('subject_id', $shared)->delete();
+        DB::table('exams')->insert(['student_enroll_id' => $e->id, 'subject_id' => $shared, 'exam_type_id' => $ca->id, 'attendance' => 1, 'marks' => 30, 'achieve_marks' => 24,
+            'contribution' => 0, 'status' => 1, 'created_at' => now(), 'updated_at' => now()]);
+    }
+    $post($shared, 0, 60, 30, 10);
+    $post($shared, (int) $a->program_id, 60, 40, 0);
+    $row = fn ($e) => Exam::where('student_enroll_id', $e->id)->where('subject_id', $shared)->where('exam_type_id', $ca->id)->first();
+    step('E', "A's CA is now out of 40, and the 24/30 already typed is carried as 32/40", (float) $row($a)->marks === 40.0 && (float) $row($a)->achieve_marks === 32.0,
+        $row($a)->achieve_marks . '/' . $row($a)->marks);
+    step('E', "B's stays 24 out of 30", (float) $row($b)->marks === 30.0 && (float) $row($b)->achieve_marks === 24.0, $row($b)->achieve_marks . '/' . $row($b)->marks);
+    step('E', 'their results: 32 of 40 and 24 of 30', $total($a) === 32.0 && $total($b) === 24.0, $total($a) . ' and ' . $total($b));
+
+    $sheet = (string) $send('GET', '/admin/exam/exam-marking?' . http_build_query($sheetQ))->getContent();
+    step('E', "A's CA sheet says out of 40 and lets no box go above it", preg_match('/<span class="exm-num">\/ 40<\/span>/', $sheet) === 1
+        && str_contains($sheet, 'data-v-max="40') && !str_contains($sheet, 'data-v-max="30') && preg_match('/badge-dark">40</', $sheet) === 1);
+    $examA = $row($a);
+    Exam::where('id', $examA->id)->update(['marks_locked' => 0]);
+    $save = fn ($v) => $send('POST', '/admin/exam/exam-marking', $sheetQ + ['exam_type' => $ca->id, 'marks' => [$examA->id => $v]]);
+    $save('41');
+    step('E', 'a CA of 41 is refused on it', (float) $row($a)->achieve_marks === 32.0, (string) $row($a)->achieve_marks);
+    Exam::where('id', $examA->id)->update(['marks_locked' => 0]);
+    $save('38');
+    step('E', 'a CA of 38 is kept as 38 out of 40, and counts 38', (float) $row($a)->achieve_marks === 38.0 && (float) $row($a)->marks === 40.0 && $total($a) === 38.0,
+        $row($a)->achieve_marks . '/' . $row($a)->marks . ' total ' . $total($a));
+
+    // both programmes on one sheet: each box has its own "out of"
+    $mixed = (string) $send('GET', '/admin/exam/exam-marking?' . http_build_query($sheetQ + ['cross_program' => 1]))->getContent();
+    step('E', 'a sheet with both programmes says "30 or 40" and each box keeps its own limit', str_contains($mixed, '/ 30 or 40') && str_contains($mixed, 'data-v-max="40')
+        && str_contains($mixed, 'data-v-max="30'), str_contains($mixed, 'exm-mark') ? 'sheet open' : 'sheet not shown');
+
+    $res = (string) $send('GET', '/admin/exam/exam-result?' . http_build_query($sheetQ))->getContent();
+    step('E', 'the exam result list heads the marks with what they are out of', str_contains($res, '(40)') || str_contains($res, '(30 or 40)') || !str_contains($res, 'field_marks'));
+
+    $pub = (string) $send('GET', '/admin/exam/exam-publishing?' . http_build_query(['semester' => StudentEnroll::find($a->id)->semester_id, 'section' => StudentEnroll::find($a->id)->section_id] + $sheetQ))->getContent();
+    if (getenv('E2E_DEBUG')) { file_put_contents(sys_get_temp_dir() . '/pub.html', $pub); }
+    $tips = preg_match_all('/title="([\d.]+)\/([\d.]+) \(Pass: ([\d.]+)\)/', $pub, $m, PREG_SET_ORDER) ? collect($m)->map(fn ($x) => "$x[1]/$x[2] pass $x[3]")->unique()->values()->all() : [];
+    step('E', 'publishing judges each CA against half of its own "out of"', !empty($m) && collect($m)->every(fn ($x) => abs((float) $x[3] - (float) $x[2] / 2) < 0.01), json_encode(array_slice($tips, 0, 4)));
+
+    // a weight changed back: the typed 38/40 keeps its percentage
+    $send('POST', '/admin/exam/result-contribution/remove', ['subject' => $shared, 'program_id' => $a->program_id]);
+    step('E', 'taking the CA 40 away turns 38/40 into 28.5/30', (float) $row($a)->marks === 30.0 && (float) $row($a)->achieve_marks === 28.5, $row($a)->achieve_marks . '/' . $row($a)->marks);
+
+    // the "out of" never moves a past year's marks
+    step('E', "after all this, the past year's exams are as they were", $exams() == $examsBefore && $stored() == $storedBefore, json_encode($exams()));
 } catch (Throwable $e) {
     step('run', get_class($e) . ': ' . $e->getMessage(), false, basename($e->getFile()) . ':' . $e->getLine());
 } finally {

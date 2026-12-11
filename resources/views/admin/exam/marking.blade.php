@@ -665,7 +665,12 @@
                     @php
                         $isFinalExam = (bool) optional($selected_exam_type)->is_final;
                         $firstRow = head($rows);
-                        $maxMarks = $firstRow ? $firstRow->type->marks : null;
+                        // each student's exam is out of its weight in their programme's distribution:
+                        // one sheet can mix them (e.g. CA out of 40 for one programme, 30 for another)
+                        $outOfs = collect($rows)->map(fn ($r) => $r->outOf())->filter(fn ($v) => $v !== null);
+                        $maxMarks = $outOfs->isNotEmpty() ? $outOfs->max() : null;
+                        $outOfLabel = \App\Models\Exam::outOfLabel($rows);
+                        $mixedOutOf = $outOfs->map(fn ($v) => round($v, 2))->unique()->count() > 1;
                         $hasRows = count($rows) > 0;
                     @endphp
 
@@ -902,7 +907,7 @@
                                     {{ $firstRow->studentEnroll->session->title ?? 'N/A' }}
                                 </p>
                                 <p class="mb-2"><strong><i class="fas fa-star"></i> Maximum Marks:</strong> 
-                                    <span class="badge badge-dark">{{ round($maxMarks, 2) }}</span>
+                                    <span class="badge badge-dark">{{ $outOfLabel }}</span>
                                 </p>
                                 @if($cross_program)
                                 <p class="mb-2">
@@ -1409,6 +1414,7 @@
 
         // Maximum marks value
         var maxMarksValue = {{ $maxMarks ?? 100 }};
+        var mixedOutOf = {{ !empty($mixedOutOf) ? 'true' : 'false' }};
         
         // Real-time validation for marks input
         $(document).on('input change', 'input[name^="marks["]', function() {
@@ -1495,6 +1501,8 @@
             var highestMarks = null;
             var lowestMarks = null;
             var marksArray = [];
+            var pcts = [];
+            var highestPct = null, lowestPct = null;
             
             // Range counters
             var rangeExcellent = 0; // 80-100%
@@ -1520,8 +1528,10 @@
                     totalMarks += marks;
                     marksArray.push(marks);
                     
-                    // Calculate percentage
-                    var percentage = (marks / maxMarksValue) * 100;
+                    // Calculate percentage (each box is out of its own student's weight)
+                    var outOf = parseFloat($(this).attr('data-v-max')) || maxMarksValue;
+                    var percentage = (marks / outOf) * 100;
+                    pcts.push(percentage);
                     
                     // Pass/Fail (50% threshold)
                     if (percentage >= 50) {
@@ -1543,12 +1553,12 @@
                         rangeFail++;
                     }
                     
-                    // Highest/Lowest
-                    if (highestMarks === null || marks > highestMarks) {
-                        highestMarks = marks;
+                    // Highest/Lowest, compared as percentages (a sheet can mix 30 and 40)
+                    if (highestPct === null || percentage > highestPct) {
+                        highestPct = percentage; highestMarks = marks + '/' + (Math.round(outOf * 100) / 100);
                     }
-                    if (lowestMarks === null || marks < lowestMarks) {
-                        lowestMarks = marks;
+                    if (lowestPct === null || percentage < lowestPct) {
+                        lowestPct = percentage; lowestMarks = marks + '/' + (Math.round(outOf * 100) / 100);
                     }
                 } else {
                     unmarkedCount++;
@@ -1565,7 +1575,9 @@
             $("#markedCount").text(markedCount + (alreadyIn ? ' (+' + alreadyIn + ')' : ''))
                 .attr('title', alreadyIn ? "{{ __('In brackets: marks submitted before') }}" : '');
             $("#unmarkedCount").text(unmarkedCount);
-            $("#averageMarks").text(averageMarks + '/' + maxMarksValue);
+            $("#averageMarks").text(mixedOutOf
+                ? (pcts.length ? (pcts.reduce(function (a, b) { return a + b; }, 0) / pcts.length).toFixed(1) : 0) + '%'
+                : averageMarks + '/' + maxMarksValue);
             $("#completionRate").text(completionRate + '%');
             $("#completionProgressBar").css('width', completionRate + '%');
             
@@ -1583,15 +1595,13 @@
             
             // Highest/Lowest
             if (highestMarks !== null) {
-                var highestPct = ((highestMarks / maxMarksValue) * 100).toFixed(1);
-                $("#highestMarks").text(highestMarks + ' (' + highestPct + '%)');
+                $("#highestMarks").text(highestMarks + ' (' + highestPct.toFixed(1) + '%)');
             } else {
                 $("#highestMarks").text('--');
             }
             
             if (lowestMarks !== null) {
-                var lowestPct = ((lowestMarks / maxMarksValue) * 100).toFixed(1);
-                $("#lowestMarks").text(lowestMarks + ' (' + lowestPct + '%)');
+                $("#lowestMarks").text(lowestMarks + ' (' + lowestPct.toFixed(1) + '%)');
             } else {
                 $("#lowestMarks").text('--');
             }

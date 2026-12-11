@@ -262,6 +262,7 @@
                             <input type="number" step="0.01" min="0" max="100" data-part class="form-control" name="contributions[]" id="exam-{{ $key }}"
                                    value="{{ old('contributions.' . $key, $v($form['exams'][$exam->id] ?? 0)) }}" required>
                             <div class="invalid-feedback">{{ __('required_field') }} {{ $exam->title }}</div>
+                            <small class="form-text text-muted">{{ __('Lecturers type this mark out of the same figure: :exam 40% is marked out of 40.', ['exam' => $exam->title]) }}</small>
                         </div>
                         @endforeach
 

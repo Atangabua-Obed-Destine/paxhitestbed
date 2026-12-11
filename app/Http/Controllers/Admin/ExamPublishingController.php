@@ -810,9 +810,10 @@ class ExamPublishingController extends Controller
                 $studentGrade = null;
                 
                 // Check exam type specific pass/fail (using same logic as Courses Publishing Status)
+                // half of what this student's exam is out of (their programme's weight: 40 in one, 30 in another)
+                $ownOutOf = $examMark ? ($examMark->outOf() ?: $subjectStats[$subject->id]['contribution']) : $subjectStats[$subject->id]['contribution'];
                 if ($examMark && $examMark->achieve_marks !== null) {
-                    $contribution = $subjectStats[$subject->id]['contribution'];
-                    $passMark = $subjectStats[$subject->id]['pass_mark']; // 50% of contribution
+                    $passMark = $ownOutOf * 0.5;
                     $examTypePassFail = $examMark->achieve_marks >= $passMark ? 'pass' : 'fail';
                 }
                 
@@ -842,7 +843,8 @@ class ExamPublishingController extends Controller
                     'has_marks' => $examMark && $examMark->achieve_marks !== null,
                     'marks' => $examMark ? $examMark->achieve_marks : null,
                     'contribution' => $examMark ? $examMark->contribution : ($examType->contribution ?? 0),
-                    'pass_mark' => $subjectStats[$subject->id]['pass_mark'] ?? 0,
+                    'pass_mark' => $ownOutOf * 0.5,
+                    'out_of' => $ownOutOf,
                     'attendance' => $subjectMarking ? $subjectMarking->attendances : null,
                     'ca_total' => $isFinalExam ? ($subjectMarking ? $subjectMarking->exam_marks : null) : null,
                     'ca_marks' => $caMarks,
@@ -860,13 +862,14 @@ class ExamPublishingController extends Controller
                 if ($isRegistered && $courseData['has_marks']) {
                     $subjectStats[$subject->id]['with_marks']++;
                     
-                    // Marks are already weighted/scaled to contribution, use them directly
+                    // the average is shown out of the course's heading figure: a student
+                    // whose programme weighs it differently is brought to that scale
                     $marks = $courseData['marks'];
-                    $subjectStats[$subject->id]['sum'] += $marks;
+                    $scale = $courseData['out_of'] > 0 ? $subjectStats[$subject->id]['contribution'] / $courseData['out_of'] : 1;
+                    $subjectStats[$subject->id]['sum'] += $marks * $scale;
                     
-                    // Pass/fail based on 50% of the contribution
-                    $passMark = $subjectStats[$subject->id]['pass_mark'];
-                    if ($marks >= $passMark) {
+                    // Pass/fail based on 50% of what the student's exam is out of
+                    if ($marks >= $courseData['pass_mark']) {
                         $subjectStats[$subject->id]['passed']++;
                     } else {
                         $subjectStats[$subject->id]['failed']++;

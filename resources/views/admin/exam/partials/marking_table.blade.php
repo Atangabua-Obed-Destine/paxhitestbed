@@ -62,8 +62,8 @@
                 @endif
                 <th class="n">
                     {{ __('field_max_marks') }}
-                    @if(!is_null($maxMarks))
-                        <span class="exm-num">/ {{ round($maxMarks, 2) + 0 }}</span>
+                    @if(!empty($outOfLabel))
+                        <span class="exm-num">/ {{ $outOfLabel }}</span>
                     @endif
                 </th>
                 <th>{{ __('field_note') }}</th>
@@ -146,9 +146,12 @@
                     <input type="text" inputmode="decimal" autocomplete="off"
                            class="exm-mark" name="marks[{{ $row->id }}]"
                            value="{{ $markValue }}"
-                           data-v-max="{{ $maxMarks }}" data-v-min="0"
-                           aria-label="{{ __('field_max_marks') }}"
+                           data-v-max="{{ $row->outOf() ?? $maxMarks }}" data-v-min="0"
+                           aria-label="{{ __('field_max_marks') }} / {{ round($row->outOf() ?? $maxMarks ?? 0, 2) + 0 }}"
                            @unless($isOpenRow) disabled @endunless>
+                    @if(!empty($mixedOutOf))
+                        <span class="exm-num" style="color:var(--muted)">/ {{ round($row->outOf() ?? 0, 2) + 0 }}</span>
+                    @endif
                     @if($isFinalExam && !$canMark)
                         <span class="exm-feedback">{{ __('Awaiting student exam ID') }}</span>
                     @endif

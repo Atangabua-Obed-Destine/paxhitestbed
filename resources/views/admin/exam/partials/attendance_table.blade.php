@@ -75,7 +75,8 @@
                 <th class="n">{{ __('Attendance Mark') }}</th>
                 <th>{{ __('Eligibility') }}</th>
                 @foreach($caTypes as $ct)
-                <th class="n" title="{{ __('CA') }} / {{ rtrim(rtrim(number_format($ct->marks, 2), '0'), '.') }}">{{ $ct->title }}</th>
+                @php $ctOut = collect($ca_marks ?? [])->map(fn ($r) => $r[$ct->id]['marks'] ?? null)->filter(fn ($v) => (float) $v > 0)->map(fn ($v) => round($v, 2) + 0)->unique()->sort()->values(); @endphp
+                <th class="n" title="{{ __('CA') }} / {{ $ctOut->isNotEmpty() ? $ctOut->implode(' ' . __('or') . ' ') : rtrim(rtrim(number_format($ct->marks, 2), '0'), '.') }}">{{ $ct->title }}</th>
                 @endforeach
                 <th>{{ __('Sign In') }}</th>
                 <th>{{ __('Sign Out') }}</th>

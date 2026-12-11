@@ -80,7 +80,10 @@
 
             var value = parseFloat(raw);
 
-            if (isNaN(value) || value < 0 || (!isNaN(max) && value > max)) {
+            // each box is out of its own student's weight (a sheet can mix programmes)
+            var boxMax = parseFloat(box.getAttribute('data-v-max'));
+            if (isNaN(boxMax)) { boxMax = max; }
+            if (isNaN(value) || value < 0 || (!isNaN(boxMax) && value > boxMax)) {
                 outOfRange++;
                 return;
             }

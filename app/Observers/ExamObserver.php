@@ -10,6 +10,28 @@ use Illuminate\Support\Facades\Log;
 class ExamObserver
 {
     /**
+     * An exam is marked out of its weight in the student's mark distribution:
+     * a CA worth 40% is typed out of 40, one worth 30% out of 30. A part with
+     * no weight keeps what it had (the exam type's own "out of").
+     *
+     * When the weight changes after a mark was typed, the mark is carried over
+     * at the same percentage (24/30 becomes 32/40), unless the new mark is being
+     * typed in this same save against the new "out of".
+     */
+    public function saving(Exam $exam)
+    {
+        $weight = round((float) $exam->contribution, 2);
+        if ($weight <= 0 || abs((float) $exam->marks - $weight) < 0.005) {
+            return;
+        }
+        $was = (float) $exam->getOriginal('marks');
+        if ($exam->exists && $was > 0 && $exam->achieve_marks !== null && !$exam->isDirty('achieve_marks')) {
+            $exam->achieve_marks = min($weight, round((float) $exam->achieve_marks * $weight / $was, 2));
+        }
+        $exam->marks = $weight;
+    }
+
+    /**
      * Handle the Exam "saved" event (fires after both create and update).
      * Automatically recalculate and update subject_markings.exam_marks
      * when exam marks are changed.

@@ -66,18 +66,15 @@
                                         <th>{{ __('field_section') }}</th>
                                         <th>{{ __('field_attendance') }}</th>
                                         @if(isset($rows))
-                                        @foreach( $rows as $row )
-                                        @if($loop->first)
                                         @php
-                                            $max_marks = $row->type->marks;
+                                            // each student's exam is out of its weight in their programme's distribution
+                                            $max_marks = \App\Models\Exam::outOfLabel($rows);
                                         @endphp
-                                        @endif
-                                        @endforeach
                                         @endif
                                         <th>
                                             {{ __('field_marks') }}
                                             @if(isset($max_marks))
-                                             ({{ round($max_marks, 2) }})
+                                             ({{ $max_marks }})
                                             @endif
                                          </th>
                                         <th>{{ __('field_point') }}</th>

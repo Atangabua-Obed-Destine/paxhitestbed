@@ -464,7 +464,7 @@
                                                 <div class="mb-3 p-2 border rounded">
                                                     <div class="mb-2">
                                                         <span class="badge badge-dark">
-                                                            {{ $exam->type->title ?? '' }} - {{ round($exam->achieve_marks ?? '0', 2) }} / {{ round($exam->type->marks ?? '', 2) }} ({{ round($exam->contribution, 2) }}%)
+                                                            {{ $exam->type->title ?? '' }} - {{ round($exam->achieve_marks ?? '0', 2) }} / {{ round($exam->outOf() ?? 0, 2) + 0 }} ({{ round($exam->contribution, 2) }}%)
                                                         </span>
                                                         
                                                         {{-- Lock Status & Unlock Button --}}

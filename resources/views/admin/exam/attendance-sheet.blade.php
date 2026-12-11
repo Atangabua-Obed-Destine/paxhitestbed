@@ -91,7 +91,12 @@
                 <th class="elig-col c">{{ __('Eligibility') }}</th>
                 @if(isset($examType) && $examType->is_final == 1 && isset($ca_types))
                     @foreach($ca_types as $ct)
-                    <th class="c" title="{{ __('CA') }} / {{ rtrim(rtrim(number_format($ct->marks,2),'0'),'.') }}">{{ $ct->title }}</th>
+                    @php
+                        // out of each student's weight for it (e.g. 40 in one programme, 30 in another)
+                        $ctOut[$ct->id] = collect($ca_marks ?? [])->map(fn ($m) => $m[$ct->id]['marks'] ?? null)->filter(fn ($v) => (float) $v > 0)->map(fn ($v) => round($v, 2) + 0)->unique()->sort()->values();
+                        $ctLabel = $ctOut[$ct->id]->isNotEmpty() ? $ctOut[$ct->id]->implode(' ' . __('or') . ' ') : rtrim(rtrim(number_format($ct->marks,2),'0'),'.');
+                    @endphp
+                    <th class="c" title="{{ __('CA') }} / {{ $ctLabel }}">{{ $ct->title }} <span style="font-weight:400">/{{ $ctLabel }}</span></th>
                     @endforeach
                 @endif
                 <th class="sign-col c">{{ __('Sign In') }}</th>
@@ -117,8 +122,9 @@
                         <td class="c">
                             @php
                                 $caAch = $ca_marks[$r['id']][$ct->id]['achieve'] ?? null;
+                                $caOut = $ca_marks[$r['id']][$ct->id]['marks'] ?? null;
                             @endphp
-                            {{ $caAch !== null ? rtrim(rtrim(number_format($caAch,2),'0'),'.') : '-' }}
+                            {{ $caAch !== null ? rtrim(rtrim(number_format($caAch,2),'0'),'.') : '-' }}@if($caAch !== null && $caOut && ($ctOut[$ct->id] ?? collect())->count() > 1)<span style="color:#666">/{{ round($caOut, 2) + 0 }}</span>@endif
                         </td>
                         @endforeach
                     @endif

@@ -94,7 +94,7 @@ class MarksImport implements ToCollection, WithHeadingRow
                 'subject_id'    => $this->data['subject'],
                 'exam_type_id'    => $this->data['type'],
                 'date'    => $this->data['date'],
-                'marks'    => $examType->marks,
+                'marks'    => $contribution > 0 ? (float) $contribution : $examType->marks, // marked out of its weight
                 'contribution'    => $contribution,
                 'attendance'    => $attendance,
                 'achieve_marks'    => $row['achieve_marks'] ?? null,

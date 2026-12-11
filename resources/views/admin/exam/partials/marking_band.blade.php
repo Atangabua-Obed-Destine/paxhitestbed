@@ -30,9 +30,9 @@
         <div>
             <div class="exm-label">{{ optional($selected_exam_type)->title ?? __('field_type') }}</div>
             <h4>{{ $subjectTitle ?? __('field_subject') }}</h4>
-            @if(!is_null($maxMarks))
+            @if(!empty($outOfLabel))
             <div class="exm-band-sub">
-                {{ __('exam_out_of') }} {{ round($maxMarks, 2) + 0 }}
+                {{ __('exam_out_of') }} {{ $outOfLabel }}@if(!empty($mixedOutOf)) <span style="opacity:.8">({{ __('depends on the programme') }})</span>@endif
             </div>
             @endif
         </div>

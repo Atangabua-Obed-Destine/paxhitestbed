@@ -341,13 +341,16 @@ class ResultContributionController extends Controller
             return;
         }
         $rows = Exam::where('exams.subject_id', $subjectId)->join('student_enrolls as e', 'e.id', '=', 'exams.student_enroll_id')
-            ->where('e.session_id', $currentId)->get(['exams.id', 'exams.exam_type_id', 'exams.contribution', 'e.program_id']);
+            ->where('e.session_id', $currentId)->get(['exams.*', 'e.program_id as rule_program_id']);
         $rules = [];
         foreach ($rows as $row) {
-            $rule = $rules[$row->program_id] ??= Rules::resolve($subjectId, (int) $row->program_id, $currentId);
+            $rule = $rules[$row->rule_program_id] ??= Rules::resolve($subjectId, (int) $row->rule_program_id, $currentId);
             $weight = $rule ? optional($rule['exams']->get((int) $row->exam_type_id))->contribution : null;
-            if ($weight !== null && abs((float) $row->contribution - (float) $weight) > 0.001) {
-                Exam::where('id', $row->id)->update(['contribution' => (float) $weight]);
+            if ($weight !== null && (abs((float) $row->contribution - (float) $weight) > 0.001 || ((float) $weight > 0 && abs((float) $row->marks - (float) $weight) > 0.001))) {
+                // saved through the model: its "out of" follows the weight and a typed mark keeps its percentage (ExamObserver::saving)
+                $row->offsetUnset('rule_program_id');
+                $row->contribution = (float) $weight;
+                $row->save();
             }
         }
         \App\Services\ExamMarksSyncService::syncAllForSubject($subjectId, $currentId);

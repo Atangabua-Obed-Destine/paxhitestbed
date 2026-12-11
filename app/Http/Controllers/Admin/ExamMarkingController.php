@@ -585,7 +585,7 @@ class ExamMarkingController extends Controller
 
             $refusal = \App\Support\ExamMark::refusal(
                 $marks[$examId] ?? null,
-                $exam->type?->marks !== null ? (float) $exam->type->marks : null
+                $exam->outOf()
             );
 
             if ($refusal === null) {
@@ -712,6 +712,11 @@ class ExamMarkingController extends Controller
                         optional($exam->studentEnroll)->session_id
                     );
                     if ($contribution > 0) {
+                        // the mark was typed against the "out of" shown, which follows the weight from now on: keep its percentage
+                        $shown = $exam->outOf();
+                        if ($exam->achieve_marks !== null && $shown > 0 && abs($shown - (float) $contribution) > 0.005) {
+                            $exam->achieve_marks = min((float) $contribution, round((float) $exam->achieve_marks * (float) $contribution / $shown, 2));
+                        }
                         $exam->contribution = $contribution;
                     }
                 }
@@ -862,7 +867,7 @@ class ExamMarkingController extends Controller
                     continue;
                 }
                 $typed = $marks[$exam->id] ?? null;
-                $why = \App\Support\ExamMark::refusal($typed, optional($exam->type)->marks !== null ? (float) $exam->type->marks : null);
+                $why = \App\Support\ExamMark::refusal($typed, $exam->outOf());
                 if ($why !== null) {
                     // a final sheet is anonymous: its students are known by their script code only
                     $who = optional($exam->type)->is_final ? $exam->scriptCode->anonymous_code
@@ -1573,7 +1578,7 @@ class ExamMarkingController extends Controller
                 $contribution = $weights[$weightKey] ??= \App\Services\ResultContributionService::getExamTypeContribution($subjectId, $type, $enroll->program_id, $enroll->session_id);
                 $exam = Exam::firstOrCreate(
                     ['student_enroll_id' => $eid, 'subject_id' => $subjectId, 'exam_type_id' => $type],
-                    ['marks' => $maxMarks, 'contribution' => $contribution, 'attendance' => 1, 'status' => 1, 'created_by' => $teacherId]
+                    ['marks' => $contribution > 0 ? (float) $contribution : $maxMarks, 'contribution' => $contribution, 'attendance' => 1, 'status' => 1, 'created_by' => $teacherId]
                 );
                 if (!$exam->wasRecentlyCreated && (int) $exam->attendance !== 1) {
                     $exam->attendance = 1;

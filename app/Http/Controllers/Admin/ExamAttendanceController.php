@@ -555,7 +555,7 @@ class ExamAttendanceController extends Controller
                     'subject_id' => $courseId,
                     'exam_type_id' => $request->type,
                     'date' => $request->date,
-                    'marks' => $examType->marks,
+                    'marks' => $contribution > 0 ? (float) $contribution : $examType->marks, // marked out of its weight
                     'contribution' => $contribution,
                     'attendance_locked' => 1, // Lock upon saving
                     'bypass_course_attendance' => $bypass_enabled,

@@ -28,6 +28,7 @@
                         <div class="invalid-feedback">
                           {{ __('required_field') }} {{ __('field_marks') }}
                         </div>
+                        <small class="form-text text-muted">{{ __('Used only for a course with no mark distribution. Otherwise each exam is marked out of its weight in the course\'s distribution (e.g. CA 40% is out of 40).') }}</small>
                     </div>
 
                     <div class="form-group form-check">
