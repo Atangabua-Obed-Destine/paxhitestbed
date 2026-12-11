@@ -19,6 +19,8 @@
  *      published, never a published one.
  *
  * Runs on last year's First Semester. Everything is rolled back.
+ * On a server that sends staff pages to their own host, pass it:
+ *   php scripts/senate_deliberation_e2e.php https://staff.paxhi.org
  */
 
 chdir(__DIR__ . '/../public');
@@ -58,14 +60,15 @@ function step(string $section, string $label, $ok, string $detail = ''): void
     echo ($ok ? '  ok    ' : '  FAIL  ') . "[$section] $label" . ($detail !== '' ? "   [$detail]" : '') . "\n";
 }
 
+$host = rtrim($argv[1] ?? '', '/');
 $session = app('session.store');
 $session->start();
-$send = function (string $method, string $uri, array $params = [], bool $json = false) use ($kernel, $session) {
+$send = function (string $method, string $uri, array $params = [], bool $json = false) use ($kernel, $session, $host) {
     app('flasher.storage_manager')->clear();
     if ($method !== 'GET') {
         $params['_token'] = $session->token();
     }
-    $request = Request::create($uri, $method, $params);
+    $request = Request::create($host . $uri, $method, $params);
     if ($json) {
         $request->headers->set('Accept', 'application/json');
         $request->headers->set('X-Requested-With', 'XMLHttpRequest');
