@@ -134,3 +134,7 @@
 @media print {
     .small-box, .kpi-card.kpi-neutral { box-shadow: none !important; break-inside: avoid; }
 }
+
+/* Academic probation (standing badges, summary boxes, cards). Bootstrap has no
+   orange, so without this the badge was white text on white. */
+.bg-orange:not(.small-box) { background-color: #c2410c !important; color: #fff !important; }

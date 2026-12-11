@@ -172,12 +172,15 @@ $(document).ready(function() {
             if (!rows.length) { modal.find('.rp-recalc-body').html('<p class="text-success mb-0">{{ __('Every result is up to date.') }}</p>'); return; }
             var esc = function (t) { return $('<div>').text(t == null ? '' : t).html(); };
             var h = '<div class="table-responsive" style="max-height:55vh"><table class="table table-sm table-striped"><thead><tr><th><input type="checkbox" class="rp-all" checked></th>'
-                + '<th>{{ __('Student') }}</th><th>{{ __('Programme') }}</th><th>{{ __('Course') }}</th><th>{{ __('State') }}</th><th class="text-right">{{ __('Now') }}</th><th class="text-right">{{ __('Becomes') }}</th><th>{{ __('Grade') }}</th><th></th></tr></thead><tbody>';
+                + '<th>{{ __('Student') }}</th><th>{{ __('Course') }}</th><th class="text-end">{{ __('Now') }}</th><th class="text-end">{{ __('Becomes') }}</th><th>{{ __('Grade') }}</th></tr></thead><tbody>';
             rows.forEach(function (r) {
                 var flip = r.pass_from !== r.pass_to ? (r.pass_to ? '<span class="badge bg-success">{{ __('F → pass') }}</span>' : '<span class="badge bg-danger">{{ __('pass → F') }}</span>') : '';
-                h += '<tr><td><input type="checkbox" class="rp-pick" value="' + r.id + '" checked></td><td>' + esc(r.matricule) + '<br><small>' + esc(r.name) + '</small></td><td>' + esc(r.program) + '</td><td>' + esc(r.course)
-                    + '</td><td>' + esc(r.state) + '</td><td class="text-right">' + r.from + '</td><td class="text-right"><b>' + r.to + '</b><br><small class="text-muted">{{ __('attendance') }} ' + r.attendance_from + ' → ' + r.attendance_to + '</small></td><td>'
-                    + esc(r.grade_from) + ' → <b>' + esc(r.grade_to) + '</b></td><td>' + flip + '</td></tr>';
+                h += '<tr><td><input type="checkbox" class="rp-pick" value="' + r.id + '" checked></td>'
+                    + '<td class="text-nowrap">' + esc(r.matricule) + '<br><small>' + esc(r.name) + '</small></td>'
+                    + '<td style="white-space:normal;min-width:220px">' + esc(r.course) + '<br><small class="text-muted">' + esc(r.program) + ' · ' + esc(r.state) + '</small></td>'
+                    + '<td class="text-end">' + r.from + '</td>'
+                    + '<td class="text-end text-nowrap"><b>' + r.to + '</b><br><small class="text-muted">{{ __('attendance') }} ' + r.attendance_from + ' → ' + r.attendance_to + '</small></td>'
+                    + '<td class="text-nowrap">' + esc(r.grade_from) + ' → <b>' + esc(r.grade_to) + '</b>' + (flip ? '<br>' + flip : '') + '</td></tr>';
             });
             h += '</tbody></table></div>';
             modal.find('.rp-recalc-body').html(h);
