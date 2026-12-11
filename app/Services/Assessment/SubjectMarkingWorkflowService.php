@@ -62,6 +62,10 @@ class SubjectMarkingWorkflowService
                 'state' => __('Invalid workflow transition.'),
             ]);
         }
+        if ($toState === SubjectMarking::STATE_PUBLISHED && $this->hasFinalExam($marking)) {
+            // the whole result, Final exam included
+            $this->assertSenateApproved($marking);
+        }
 
         $userId = Auth::guard('web')->id();
 
@@ -143,6 +147,9 @@ class SubjectMarkingWorkflowService
             throw ValidationException::withMessages([
                 'state' => __('Invalid workflow transition.'),
             ]);
+        }
+        if ($toState === SubjectMarking::STATE_PUBLISHED && optional($examState->examType)->is_final) {
+            $this->assertSenateApproved($examState->subjectMarking);
         }
 
         $userId = Auth::guard('web')->id();
@@ -306,6 +313,38 @@ class SubjectMarkingWorkflowService
 
         if (!$user || !$user->can($permission)) {
             throw new AuthorizationException(__('You do not have permission to perform this transition.'));
+        }
+    }
+
+    protected function hasFinalExam(SubjectMarking $marking): bool
+    {
+        $marking->loadMissing('examStates.examType');
+        if ($marking->examStates->contains(fn ($st) => optional($st->examType)->is_final)) {
+            return true;
+        }
+
+        return \App\Models\Exam::where('student_enroll_id', $marking->student_enroll_id)
+            ->where('subject_id', $marking->subject_id)
+            ->whereHas('type', fn ($q) => $q->where('is_final', 1))
+            ->exists();
+    }
+
+    /**
+     * Final exam results are published once the senate has approved the
+     * student's programme for that semester (Senate Deliberation).
+     */
+    protected function assertSenateApproved(?SubjectMarking $marking): void
+    {
+        $enrol = optional($marking)->studentEnroll;
+        if (!$enrol) {
+            return;
+        }
+        if (!\App\Models\SenateDeliberation::approvedFor((int) $enrol->program_id, (int) $enrol->session_id, (int) $enrol->semester_id)) {
+            throw ValidationException::withMessages([
+                'state' => __('Final exam results can be published once the senate has approved them. Not approved yet: :programmes. Record the decision on Senate Deliberation > Deliberations.', [
+                    'programmes' => (optional($enrol->program)->short_code ?: optional($enrol->program)->title) . ' (' . optional($enrol->semester)->title . ')',
+                ]),
+            ]);
         }
     }
 

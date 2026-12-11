@@ -57,7 +57,7 @@ class SenateDeliberationController extends Controller
             'resultsPreview', 'studentMatrix',
         ]]);
         $this->middleware('permission:' . $this->access . '-create', ['only' => [
-            'storeDeliberation', 'classify', 'programDecision', 'addSignature', 'removeSignature', 'updateDeliberation',
+            'storeDeliberation', 'classify', 'programDecision', 'addSignature', 'removeSignature', 'updateDeliberation', 'studentDecisions', 'recalculate',
         ]]);
         $this->middleware('permission:' . $this->access . '-export', ['only' => [
             'exportPdf', 'exportExcel', 'exportResultsPreview',
@@ -537,218 +537,135 @@ class SenateDeliberationController extends Controller
 
         $sessionId  = (int) $request->session;
         $semesterId = (int) $request->semester;
-
         $grades     = Grade::where('status', '1')->orderBy('min_mark', 'desc')->get();
-        $passingMark = 50;
 
-        // Get all enrollments for this session + semester (exclude only
-        // status=0 which means inactive/withdrawn; active=1 and completed=2
-        // are both valid for standings classification).
-        $enrollments = StudentEnroll::where('session_id', $sessionId)
-            ->where('semester_id', $semesterId)
-            ->where('status', '!=', 0)
-            ->with([
-                'student',
-                'program.faculty',
-                'section',
-                'exams' => function ($q) {
-                    $q->with(['type', 'subject']);
-                },
-                'subjectMarks' => function ($q) {
-                    $q->with('subject');
-                },
-                'subjects',
-            ])
-            ->get();
-
-        // Group by unique student (keep latest enrollment per matricule within this scope)
-        $uniqueEnrolls = $enrollments->groupBy('matricule')->map(function ($group) {
-            return $group->sortByDesc('id')->first();
-        })->values();
+        // The same results as the preview: stored, graded as the transcript.
+        $programs = Program::whereHas('studentEnrolls', fn ($q) => $q->where('session_id', $sessionId)->where('semester_id', $semesterId)->whereIn('status', [1, 2]))
+            ->with(['faculty', 'academicDepartment', 'degreeType'])->get();
 
         $classified = 0;
+        $incomplete = [];
+        $outOfDate = 0;
         $userId = Auth::id();
 
         DB::beginTransaction();
         try {
             // Remove old standings for this session+semester (regenerate)
-            AcademicStanding::where('session_id', $sessionId)
-                ->where('semester_id', $semesterId)
-                ->delete();
+            AcademicStanding::where('session_id', $sessionId)->where('semester_id', $semesterId)->delete();
 
-            foreach ($uniqueEnrolls as $enroll) {
-                $student = $enroll->student;
-                if (!$student) continue;
+            foreach ($programs as $program) {
+                $matrix = $this->programMatrix($program, $sessionId, $semesterId, $grades);
+                foreach ($matrix['students'] ?? [] as $row) {
+                    $s = $row['summary'];
+                    // nothing examined at all: nothing to classify
+                    if ($s['courses_passed'] + $s['courses_failed'] === 0) continue;
+                    // a result not in yet would count as a fail: leave the student out and say so
+                    if ($s['courses_incomplete'] > 0) {
+                        $incomplete[] = $row['matricule'];
+                        continue;
+                    }
+                    $outOfDate += $s['courses_out_of_date'];
 
-                $gpaData = $this->computeEnrollmentGpa($enroll, $grades, $passingMark);
+                    // the standing of the student's latest other semester
+                    $previousStanding = AcademicStanding::where('student_id', $row['student_id'])
+                        ->where(fn ($q) => $q->where('session_id', '!=', $sessionId)->orWhere('semester_id', '!=', $semesterId))
+                        ->whereNotNull('standing')
+                        ->orderByDesc('classified_at')->orderByDesc('id')
+                        ->value('standing');
 
-                // Only classify students who have at least one examined course
-                if ($gpaData['has_results'] === false) continue;
-
-                $standingValue = AcademicStanding::classifyGpa($gpaData['gpa']);
-
-                // Check for previous standing
-                $previousStanding = AcademicStanding::where('student_id', $enroll->student_id)
-                    ->where('id', '!=', 0)
-                    ->whereNotNull('standing')
-                    ->latest()
-                    ->value('standing');
-
-                AcademicStanding::create([
-                    'student_id'              => $enroll->student_id,
-                    'student_enroll_id'       => $enroll->id,
-                    'session_id'              => $sessionId,
-                    'semester_id'             => $semesterId,
-                    'program_id'              => $enroll->program_id,
-                    'faculty_id'              => $enroll->program->faculty_id ?? null,
-                    'gpa'                     => $gpaData['gpa'],
-                    'cgpa'                    => null, // CGPA requires cross-semester computation
-                    'total_credits_registered' => $gpaData['credits_registered'],
-                    'total_credits_earned'    => $gpaData['credits_earned'],
-                    'courses_registered'      => $gpaData['courses_registered'],
-                    'courses_passed'          => $gpaData['courses_passed'],
-                    'courses_failed'          => $gpaData['courses_failed'],
-                    'standing'                => $standingValue,
-                    'previous_standing'       => $previousStanding,
-                    'classified_by'           => $userId,
-                    'classified_at'           => now(),
-                ]);
-
-                $classified++;
+                    AcademicStanding::create([
+                        'student_id'               => $row['student_id'],
+                        'student_enroll_id'        => $row['enroll_id'],
+                        'session_id'               => $sessionId,
+                        'semester_id'              => $semesterId,
+                        'program_id'               => $program->id,
+                        'faculty_id'               => $program->faculty_id,
+                        'gpa'                      => $s['gpa'],
+                        'cgpa'                     => null,
+                        'total_credits_registered' => $s['total_credits_registered'],
+                        'total_credits_earned'     => $s['total_credits_earned'],
+                        'courses_registered'       => $s['courses_registered'],
+                        'courses_passed'           => $s['courses_passed'],
+                        'courses_failed'           => $s['courses_failed'],
+                        'standing'                 => AcademicStanding::classifyGpa((float) $s['gpa']),
+                        'previous_standing'        => $previousStanding,
+                        'classified_by'            => $userId,
+                        'classified_at'            => now(),
+                    ]);
+                    $classified++;
+                }
             }
 
+            $this->refreshDeliberationPrograms($sessionId, $semesterId);
+
             DB::commit();
-
-            return redirect()->back()->with('success', "Academic standings classified successfully for {$classified} students.");
-
         } catch (\Exception $e) {
             DB::rollBack();
-            return redirect()->back()->with('error', 'Failed to classify standings: ' . $e->getMessage());
+            report($e);
+            \Flasher\Laravel\Facade\Flasher::addError(__('Standings could not be worked out: :why', ['why' => $e->getMessage()]), __('msg_error'));
+
+            return redirect()->back();
         }
+
+        \Flasher\Laravel\Facade\Flasher::addSuccess(__('Academic standings worked out for :n students.', ['n' => $classified]), __('msg_success'));
+        if ($incomplete) {
+            \Flasher\Laravel\Facade\Flasher::addWarning(__(':n students were left out because some of their results are not in yet (no result, nothing submitted, or the final exam not marked): :who. Work the standings out again once their results are in.', [
+                'n' => count($incomplete),
+                'who' => implode(', ', array_slice($incomplete, 0, 15)) . (count($incomplete) > 15 ? ' …' : ''),
+            ]), __('msg_warning'));
+        }
+        if ($outOfDate > 0) {
+            \Flasher\Laravel\Facade\Flasher::addWarning(__(':n results are out of date (their exams or attendance changed after they were calculated). The standings use the stored results, as the transcript does; recalculate them on the results preview.', ['n' => $outOfDate]), __('msg_warning'));
+        }
+
+        return redirect()->back();
     }
 
     /**
-     * Compute GPA for a single enrollment — mirrors ResultsSummaryController logic.
+     * Keep the programmes of every meeting still open for this semester in
+     * step with the students and their standings: a programme added for each
+     * one with students, and its figures (students, passed = no course failed,
+     * failed, average GPA, pass rate) taken from the standings. A completed
+     * meeting keeps the figures it was decided on.
      */
-    private function computeEnrollmentGpa($enroll, $grades, float $passingMark = 50): array
+    private function refreshDeliberationPrograms(int $sessionId, int $semesterId, ?SenateDeliberation $only = null): void
     {
-        $totalCreditsRegistered = 0;
-        $totalCreditsEarned     = 0;
-        $totalQualityPoints     = 0;
-        $coursesPassed           = 0;
-        $coursesFailed           = 0;
-        $coursesRegistered      = 0;
-        $hasResults             = false;
+        $meetings = $only ? collect([$only]) : SenateDeliberation::where('session_id', $sessionId)->where('semester_id', $semesterId)->get();
+        $programIds = StudentEnroll::where('session_id', $sessionId)->where('semester_id', $semesterId)
+            ->whereIn('status', [1, 2])->distinct()->pluck('program_id');
+        $stats = AcademicStanding::where('session_id', $sessionId)->where('semester_id', $semesterId)
+            ->select('program_id',
+                DB::raw('COUNT(*) as total'),
+                DB::raw('SUM(CASE WHEN courses_failed = 0 THEN 1 ELSE 0 END) as passed'),
+                DB::raw('SUM(CASE WHEN courses_failed > 0 THEN 1 ELSE 0 END) as failed'),
+                DB::raw('ROUND(AVG(gpa), 2) as avg_gpa'))
+            ->groupBy('program_id')->get()->keyBy('program_id');
 
-        $subjects = $enroll->subjects ?? collect();
-
-        foreach ($subjects as $subject) {
-            $creditHour = (float) ($subject->credit_hour ?? 0);
-
-            // Check if student is registered for this subject via exams
-            $subjectExams = $enroll->exams->where('subject_id', $subject->id);
-            if ($subjectExams->isEmpty()) continue;
-
-            $coursesRegistered++;
-            $totalCreditsRegistered += $creditHour;
-
-            // Get marks from SubjectMarking
-            $subjectMark = $enroll->subjectMarks->where('subject_id', $subject->id)->first();
-
-            // Only count if there's a mark record (regardless of publishing state for senate overview)
-            if (!$subjectMark) continue;
-
-            // Get contribution settings
-            $subjectContributions = \App\Services\ResultContributionService::forEnrollment($enroll, $subject->id);
-            $attendanceContribution = $subjectContributions['attendance'] ?? 0;
-
-            // Attendance marks
-            $studentAttendance = \App\Models\StudentAttendance::where('student_enroll_id', $enroll->id)
-                ->where('subject_id', $subject->id)
-                ->get();
-
-            $present = $studentAttendance->where('attendance', 1)->count();
-            $leave   = $studentAttendance->where('attendance', 3)->count();
-            $absent  = $studentAttendance->where('attendance', 2)->count();
-            $totalPresent = $present + $leave;
-            $totalAttCount = $totalPresent + $absent;
-
-            $attendanceMarks = 0;
-            if ($totalAttCount > 0 && $attendanceContribution > 0) {
-                $attendanceMarks = ($attendanceContribution / $totalAttCount) * $totalPresent;
+        foreach ($meetings as $meeting) {
+            if ($meeting->status === SenateDeliberation::STATUS_COMPLETED) {
+                continue;
             }
-
-            $storedAttendance = (float) ($subjectMark->attendances ?? 0);
-            $storedAssignment = (float) ($subjectMark->assignments ?? 0);
-            $storedActivity   = (float) ($subjectMark->activities ?? 0);
-
-            $attendanceMarks = round($attendanceMarks, 2) ?: round($storedAttendance, 2);
-
-            // Calculate CA + exam marks
-            $caExamMarks    = 0;
-            $finalExamMarks = 0;
-            $wasExamined    = false;
-
-            foreach ($subjectExams as $exam) {
-                if ($exam->attendance == 1 && $exam->contribution > 0) {
-                    $wasExamined = true;
-                    if ($exam->marks > 0) {
-                        $pct = ($exam->achieve_marks / $exam->marks) * 100;
-                        $contributed = ($pct / 100) * $exam->contribution;
-
-                        if ($exam->type && $exam->type->is_final) {
-                            $finalExamMarks += $contributed;
-                        } else {
-                            $caExamMarks += $contributed;
-                        }
-                    }
-                }
+            foreach ($programIds as $programId) {
+                $program = Program::find($programId);
+                if (!$program) continue;
+                $st = $stats->get($programId);
+                $total = (int) ($st->total ?? 0);
+                $passed = (int) ($st->passed ?? 0);
+                SenateDeliberationProgram::updateOrCreate(
+                    ['senate_deliberation_id' => $meeting->id, 'program_id' => $programId],
+                    [
+                        'faculty_id'     => $program->faculty_id,
+                        'total_students' => $total,
+                        'total_passed'   => $passed,
+                        'total_failed'   => (int) ($st->failed ?? 0),
+                        'average_gpa'    => (float) ($st->avg_gpa ?? 0),
+                        'pass_rate'      => $total > 0 ? round(($passed / $total) * 100, 2) : 0,
+                    ]
+                );
             }
-
-            if (!$wasExamined) continue;
-
-            $hasResults = true;
-
-            $totalCA    = round($attendanceMarks + $storedAssignment + $storedActivity + $caExamMarks, 2);
-            $examMarks  = round($finalExamMarks, 2);
-            $totalMarks = round($totalCA + $examMarks, 2);
-
-            // Grade lookup
-            $gradePoint = 0;
-            foreach ($grades as $grade) {
-                if ($totalMarks >= $grade->min_mark && $totalMarks <= $grade->max_mark) {
-                    $gradePoint = (float) $grade->point;
-                    break;
-                }
-            }
-
-            $passed = $totalMarks >= $passingMark;
-
-            if ($passed) {
-                $coursesPassed++;
-                $totalCreditsEarned += $creditHour;
-            } else {
-                $coursesFailed++;
-            }
-
-            $totalQualityPoints += ($gradePoint * $creditHour);
         }
-
-        $gpa = $totalCreditsRegistered > 0
-            ? round($totalQualityPoints / $totalCreditsRegistered, 2)
-            : 0;
-
-        return [
-            'gpa'                => $gpa,
-            'credits_registered' => $totalCreditsRegistered,
-            'credits_earned'     => $totalCreditsEarned,
-            'courses_registered' => $coursesRegistered,
-            'courses_passed'     => $coursesPassed,
-            'courses_failed'     => $coursesFailed,
-            'quality_points'     => $totalQualityPoints,
-            'has_results'        => $hasResults,
-        ];
     }
+
 
     /* =========================================================================
      *  DELIBERATIONS  —  /admin/exam/senate-deliberation/deliberations
@@ -767,7 +684,7 @@ class SenateDeliberationController extends Controller
         $data['selected_session']  = $session  = $request->session ?? '0';
 
         $data['sessions']  = Session::where('status', 1)->orderBy('id', 'desc')->get();
-        $data['semesters'] = Semester::where('status', 1)->where('is_resit', 0)->orderBy('id', 'asc')->get();
+        $data['semesters'] = Semester::where('status', 1)->orderBy('is_resit', 'asc')->orderBy('id', 'asc')->get(); // resit sittings are deliberated too
 
         // Optional: a semester type and any number of its semesters.
         $choice = $this->chooseSemesters($request, $data['semesters']);
@@ -819,43 +736,8 @@ class SenateDeliberationController extends Controller
                 'created_by'     => Auth::id(),
             ]);
 
-            // Auto-populate programs from enrollments
-            $programIds = StudentEnroll::where('session_id', $sessionId)
-                ->where('semester_id', $semesterId)
-                ->where('status', 1)
-                ->distinct()
-                ->pluck('program_id');
-
-            foreach ($programIds as $programId) {
-                $program = Program::find($programId);
-                if (!$program) continue;
-
-                // Get stats from academic standings if computed
-                $standingStats = AcademicStanding::where('session_id', $sessionId)
-                    ->where('semester_id', $semesterId)
-                    ->where('program_id', $programId)
-                    ->select(
-                        DB::raw('COUNT(*) as total'),
-                        DB::raw('SUM(CASE WHEN gpa >= 2.0 THEN 1 ELSE 0 END) as passed'),
-                        DB::raw('SUM(CASE WHEN gpa < 2.0 THEN 1 ELSE 0 END) as failed'),
-                        DB::raw('ROUND(AVG(gpa), 2) as avg_gpa')
-                    )
-                    ->first();
-
-                $total  = $standingStats->total ?? 0;
-                $passed = $standingStats->passed ?? 0;
-
-                SenateDeliberationProgram::create([
-                    'senate_deliberation_id' => $deliberation->id,
-                    'program_id'             => $programId,
-                    'faculty_id'             => $program->faculty_id,
-                    'total_students'         => $total,
-                    'total_passed'           => $passed,
-                    'total_failed'           => $standingStats->failed ?? 0,
-                    'average_gpa'            => $standingStats->avg_gpa ?? 0,
-                    'pass_rate'              => $total > 0 ? round(($passed / $total) * 100, 2) : 0,
-                ]);
-            }
+            // Every programme with students this semester, its figures from the standings
+            $this->refreshDeliberationPrograms($sessionId, $semesterId, $deliberation);
 
             // Log the creation
             SenateDeliberationLog::create([
@@ -867,13 +749,16 @@ class SenateDeliberationController extends Controller
 
             DB::commit();
 
-            return redirect()
-                ->route('admin.senate-deliberation.show', $deliberation->id)
-                ->with('success', "Deliberation session {$meetingNumber} created successfully.");
+            \Flasher\Laravel\Facade\Flasher::addSuccess("Deliberation session {$meetingNumber} created successfully.", __('msg_success'));
+
+        return redirect()
+                ->route('admin.senate-deliberation.show', $deliberation->id);
 
         } catch (\Exception $e) {
             DB::rollBack();
-            return redirect()->back()->with('error', 'Failed to create deliberation: ' . $e->getMessage());
+            \Flasher\Laravel\Facade\Flasher::addError('Failed to create deliberation: ' . $e->getMessage(), __('msg_error'));
+
+        return redirect()->back();
         }
     }
 
@@ -893,6 +778,12 @@ class SenateDeliberationController extends Controller
             },
         ])->findOrFail($id);
 
+        // An open meeting follows the students and their standings.
+        if ($deliberation->status !== SenateDeliberation::STATUS_COMPLETED) {
+            $this->refreshDeliberationPrograms($deliberation->session_id, $deliberation->semester_id, $deliberation);
+            $deliberation->load(['programs.program.faculty', 'programs.reviewer']);
+        }
+
         // Group programs by faculty
         $programsByFaculty = $deliberation->programs
             ->sortBy('program.title')
@@ -908,7 +799,21 @@ class SenateDeliberationController extends Controller
             ->pluck('count', 'standing')
             ->toArray();
 
+        // Students whose standing needs a senate decision, with what was decided.
+        $flaggedStandings = AcademicStanding::with(['student', 'program', 'enrollment'])
+            ->where('session_id', $deliberation->session_id)
+            ->where('semester_id', $deliberation->semester_id)
+            ->flagged()
+            ->get()
+            ->sortBy(fn ($s) => ($s->program->title ?? '') . '|' . ($s->enrollment->matricule ?? $s->student->student_id ?? ''))
+            ->values();
+        $studentDecisions = \App\Models\SenateStudentDecision::with('decider')->where('senate_deliberation_id', $deliberation->id)
+            ->get()->keyBy('student_enroll_id');
+
         $data = [
+            'flaggedStandings'  => $flaggedStandings,
+            'studentDecisions'  => $studentDecisions,
+            'studentDecisionLabels' => \App\Models\SenateStudentDecision::labels(),
             'title'             => $this->title . ' — ' . $deliberation->meeting_number,
             'route'             => $this->route,
             'view'              => $this->view,
@@ -972,7 +877,9 @@ class SenateDeliberationController extends Controller
             ]);
         }
 
-        return redirect()->back()->with('success', 'Deliberation updated successfully.');
+        \Flasher\Laravel\Facade\Flasher::addSuccess('Deliberation updated successfully.', __('msg_success'));
+
+        return redirect()->back();
     }
 
     /* =========================================================================
@@ -1013,7 +920,155 @@ class SenateDeliberationController extends Controller
             'performed_by' => Auth::id(),
         ]);
 
-        return redirect()->back()->with('success', "Decision updated for {$progDelib->program->title}.");
+        \Flasher\Laravel\Facade\Flasher::addSuccess("Decision updated for {$progDelib->program->title}.", __('msg_success'));
+
+        return redirect()->back();
+    }
+
+    /* =========================================================================
+     *  STUDENT DECISIONS  —  for the students flagged by their standing
+     * ========================================================================= */
+
+    public function studentDecisions(Request $request, $deliberationId)
+    {
+        $deliberation = SenateDeliberation::findOrFail($deliberationId);
+        if ($deliberation->status === SenateDeliberation::STATUS_COMPLETED) {
+            \Flasher\Laravel\Facade\Flasher::addError(__('This meeting is completed, so its decisions can no longer change.'), __('msg_error'));
+            return redirect()->to(route('admin.senate-deliberation.show', $deliberation->id) . '#student-decisions');
+        }
+        $request->validate([
+            'decisions'            => 'nullable|array',
+            'decisions.*.decision' => ['nullable', \Illuminate\Validation\Rule::in(array_keys(\App\Models\SenateStudentDecision::labels()))],
+            'decisions.*.note'     => 'nullable|string|max:1000',
+        ]);
+
+        // Only the students this meeting's semester has a standing for.
+        $standings = AcademicStanding::where('session_id', $deliberation->session_id)
+            ->where('semester_id', $deliberation->semester_id)
+            ->whereIn('student_enroll_id', array_keys((array) $request->decisions))
+            ->get()->keyBy('student_enroll_id');
+
+        $saved = 0;
+        $cleared = 0;
+        foreach ((array) $request->decisions as $enrollId => $row) {
+            $standing = $standings->get((int) $enrollId);
+            if (!$standing) continue;
+            $decision = $row['decision'] ?? null;
+            if (!$decision) {
+                $cleared += \App\Models\SenateStudentDecision::where('senate_deliberation_id', $deliberation->id)->where('student_enroll_id', $enrollId)->delete();
+                continue;
+            }
+            $record = \App\Models\SenateStudentDecision::firstOrNew(['senate_deliberation_id' => $deliberation->id, 'student_enroll_id' => (int) $enrollId]);
+            $note = trim((string) ($row['note'] ?? '')) ?: null;
+            if ($record->exists && $record->decision === $decision && $record->note === $note) continue;
+            $record->fill([
+                'student_id' => $standing->student_id, 'program_id' => $standing->program_id,
+                'standing' => $standing->standing, 'gpa' => $standing->gpa,
+                'decision' => $decision, 'note' => $note, 'decided_by' => Auth::id(),
+            ])->save();
+            $saved++;
+        }
+
+        if ($saved || $cleared) {
+            SenateDeliberationLog::create([
+                'senate_deliberation_id' => $deliberation->id,
+                'action'       => SenateDeliberationLog::ACTION_STUDENT_DECIDED,
+                'description'  => trim(($saved ? trans_choice('{1} Decision recorded for 1 student|[2,*] Decisions recorded for :count students', $saved, ['count' => $saved]) : '')
+                    . ($saved && $cleared ? '; ' : '')
+                    . ($cleared ? trans_choice('{1} 1 decision cleared|[2,*] :count decisions cleared', $cleared, ['count' => $cleared]) : '')),
+                'performed_by' => Auth::id(),
+            ]);
+        }
+        \Flasher\Laravel\Facade\Flasher::addSuccess($saved || $cleared ? __('Student decisions saved.') : __('Nothing changed.'), __('msg_success'));
+
+        return redirect()->to(route('admin.senate-deliberation.show', $deliberation->id) . '#student-decisions');
+    }
+
+    /* =========================================================================
+     *  RECALCULATE  —  results that have fallen behind their exams/attendance
+     * ========================================================================= */
+
+    /**
+     * The stored results of a semester (one programme, or all) whose exams or
+     * attendance now give a different total, and what they would become.
+     */
+    private function outOfDateResults(int $sessionId, int $semesterId, ?int $programId): Collection
+    {
+        $grades = Grade::where('status', '1')->get();
+        $graded = function (float $t) use ($grades) {
+            $r = round($t);
+
+            return optional($grades->first(fn ($g) => $r >= (float) $g->min_mark && $r <= (float) $g->max_mark))->title ?? '-';
+        };
+
+        return SubjectMarking::with(['subject', 'studentEnroll.student', 'studentEnroll.program'])
+            ->whereHas('studentEnroll', fn ($q) => $q->where('session_id', $sessionId)->where('semester_id', $semesterId)
+                ->whereIn('status', [1, 2])->when($programId, fn ($p) => $p->where('program_id', $programId)))
+            ->where(fn ($q) => $q->whereNull('source')->orWhere('source', '!=', SubjectMarking::SOURCE_MIGRATED))
+            ->get()
+            ->map(function ($m) use ($graded) {
+                $new = \App\Services\ExamMarksSyncService::compute($m->student_enroll_id, $m->subject_id, $m);
+                if ($new === null || abs($new['total_marks'] - (float) $m->total_marks) <= 0.01) {
+                    return null;
+                }
+                $passMark = (float) (optional($m->subject)->passing_marks ?: 50);
+                $from = (float) $m->total_marks;
+                $to = (float) $new['total_marks'];
+
+                return [
+                    'id' => $m->id,
+                    'enroll_id' => $m->student_enroll_id,
+                    'subject_id' => $m->subject_id,
+                    'matricule' => optional($m->studentEnroll)->matricule,
+                    'name' => trim(optional(optional($m->studentEnroll)->student)->first_name . ' ' . optional(optional($m->studentEnroll)->student)->last_name),
+                    'program' => optional(optional($m->studentEnroll)->program)->title,
+                    'course' => trim(optional($m->subject)->code . ' ' . optional($m->subject)->title),
+                    'state' => $m->workflow_state,
+                    'from' => $from, 'to' => $to,
+                    'attendance_from' => (float) $m->attendances, 'attendance_to' => $new['attendances'],
+                    'grade_from' => $graded($from), 'grade_to' => $graded($to),
+                    'pass_from' => round($from) >= $passMark, 'pass_to' => round($to) >= $passMark,
+                ];
+            })
+            ->filter()->sortBy(['program', 'matricule', 'course'])->values();
+    }
+
+    /**
+     * Recalculate the out-of-date results of a semester. Without confirm it
+     * only lists what would change (the preview); with confirm it saves them.
+     * Published results change too: the transcript then shows what the exams
+     * and attendance give.
+     */
+    public function recalculate(Request $request)
+    {
+        $request->validate([
+            'session'  => 'required|exists:sessions,id',
+            'semester' => 'required|exists:semesters,id',
+            'program'  => 'nullable|exists:programs,id',
+        ]);
+        $sessionId = (int) $request->session;
+        $semesterId = (int) $request->semester;
+        $programId = $request->program ? (int) $request->program : null;
+
+        $changes = $this->outOfDateResults($sessionId, $semesterId, $programId);
+        if (!$request->boolean('confirm')) {
+            return response()->json(['changes' => $changes]);
+        }
+
+        // Only the ones the person reviewed, and only if they still differ.
+        $reviewed = collect((array) $request->ids)->map(fn ($id) => (int) $id)->all();
+        $done = 0;
+        DB::transaction(function () use ($changes, $reviewed, &$done) {
+            foreach ($changes as $c) {
+                if ($reviewed && !in_array($c['id'], $reviewed, true)) continue;
+                \App\Services\ExamMarksSyncService::sync($c['enroll_id'], $c['subject_id']);
+                $done++;
+            }
+        });
+
+        \Flasher\Laravel\Facade\Flasher::addSuccess(trans_choice('{0} No result needed recalculating.|{1} 1 result recalculated.|[2,*] :count results recalculated.', $done, ['count' => $done]), __('msg_success'));
+
+        return $request->expectsJson() ? response()->json(['recalculated' => $done]) : redirect()->back();
     }
 
     /* =========================================================================
@@ -1045,7 +1100,9 @@ class SenateDeliberationController extends Controller
             'performed_by' => Auth::id(),
         ]);
 
-        return redirect()->back()->with('success', 'Signature added successfully.');
+        \Flasher\Laravel\Facade\Flasher::addSuccess('Signature added successfully.', __('msg_success'));
+
+        return redirect()->back();
     }
 
     public function removeSignature($signatureId)
@@ -1055,14 +1112,16 @@ class SenateDeliberationController extends Controller
 
         SenateDeliberationLog::create([
             'senate_deliberation_id' => $deliberationId,
-            'action'       => SenateDeliberationLog::ACTION_SIGNATURE_ADDED,
+            'action'       => SenateDeliberationLog::ACTION_SIGNATURE_REMOVED,
             'description'  => "Signature removed: {$sig->signatory_name} ({$sig->signatory_position})",
             'performed_by' => Auth::id(),
         ]);
 
         $sig->delete();
 
-        return redirect()->back()->with('success', 'Signature removed.');
+        \Flasher\Laravel\Facade\Flasher::addSuccess('Signature removed.', __('msg_success'));
+
+        return redirect()->back();
     }
 
     /* =========================================================================
@@ -1209,339 +1268,17 @@ class SenateDeliberationController extends Controller
             'program'  => 'required|exists:programs,id',
         ]);
 
-        $sessionId  = (int) $request->session;
-        $semesterId = (int) $request->semester;
-        $programId  = (int) $request->program;
-
-        $grades     = Grade::where('status', '1')->orderBy('min_mark', 'desc')->get();
-        $passingMark = 50;
-
-        // Get enrollments
-        $enrollments = StudentEnroll::where('session_id', $sessionId)
-            ->where('semester_id', $semesterId)
-            ->where('program_id', $programId)
-            ->whereIn('status', [1, 2])
-            ->with(['student', 'exams.type', 'exams.subject', 'subjectMarks.subject', 'subjects', 'section'])
-            ->get();
-
-        // Show semester-configured subjects first, then only extra subjects actually registered by this cohort.
-        $subjects = $this->getMatrixSubjectsForProgram($programId, $semesterId, $enrollments);
-
-        // Deduplicate by matricule (keep latest)
-        $uniqueEnrolls = $enrollments->groupBy('matricule')->map(fn($g) => $g->sortByDesc('id')->first())->values();
-        $progressionMetrics = $this->buildStudentProgressionSummaryMetrics($uniqueEnrolls);
-        $courseDecisionMetrics = $this->buildCourseDecisionMetrics($uniqueEnrolls);
-
-        $studentResults = [];
-
-        foreach ($uniqueEnrolls as $enroll) {
-            $student = $enroll->student;
-            if (!$student) continue;
-
-            $row = [
-                'sn'        => count($studentResults) + 1,
-                'matricule' => $enroll->matricule ?? $student->student_id ?? 'N/A',
-                'name'      => trim(($student->first_name ?? '') . ' ' . ($student->last_name ?? '')),
-                'section'   => $enroll->section->title ?? '-',
-                'courses'   => [],
-                'summary'   => [
-                    'total_credits_registered' => 0,
-                    'total_credits_earned'     => 0,
-                    'total_quality_points'     => 0,
-                    'courses_passed'           => 0,
-                    'courses_failed'           => 0,
-                    'courses_registered'       => 0,
-                    'scheduled_resit_courses'  => 0,
-                    'scheduled_resit_credits'  => 0,
-                    'carry_over_courses'       => 0,
-                    'carry_over_credits'       => 0,
-                    'gpa'                      => 0,
-                ],
-            ];
-
-            $enrollSubjects = $enroll->subjects ?? collect();
-
-            foreach ($subjects as $subject) {
-                $isRegistered = $enrollSubjects->contains('id', $subject->id);
-
-                if (!$isRegistered) {
-                    $row['courses'][$subject->id] = [
-                        'registered' => false,
-                        'ca_marks'   => '-', 'exam_marks' => '-', 'total_marks' => '-',
-                        'grade'      => '-', 'status' => 'NR', 'grade_point' => 0, 'credit_value' => 0,
-                        'decision_label' => null, 'decision_code' => null, 'decision_class' => null,
-                    ];
-                    continue;
-                }
-
-                $row['summary']['courses_registered']++;
-                $creditHour = (float) ($subject->credit_hour ?? 0);
-                $row['summary']['total_credits_registered'] += $creditHour;
-
-                $subjectExams = $enroll->exams->where('subject_id', $subject->id);
-                $subjectMark  = $enroll->subjectMarks->where('subject_id', $subject->id)->first();
-
-                if ($subjectExams->isEmpty() || !$subjectMark) {
-                    $row['courses'][$subject->id] = [
-                        'registered' => true,
-                        'ca_marks'   => '-', 'exam_marks' => '-', 'total_marks' => '-',
-                        'grade'      => '-', 'status' => 'NP', 'grade_point' => 0, 'credit_value' => $creditHour,
-                        'decision_label' => null, 'decision_code' => null, 'decision_class' => null,
-                    ];
-                    continue;
-                }
-
-                // Compute marks using same logic as computeEnrollmentGpa
-                $subjectContributions = ResultContributionService::forEnrollment($enroll, $subject->id);
-                $attendanceContribution = $subjectContributions['attendance'] ?? 0;
-
-                $studentAttendance = StudentAttendance::where('student_enroll_id', $enroll->id)
-                    ->where('subject_id', $subject->id)->get();
-
-                $present = $studentAttendance->where('attendance', 1)->count();
-                $leave   = $studentAttendance->where('attendance', 3)->count();
-                $absent  = $studentAttendance->where('attendance', 2)->count();
-                $totalPresent  = $present + $leave;
-                $totalAttCount = $totalPresent + $absent;
-
-                $attendanceMarks = 0;
-                if ($totalAttCount > 0 && $attendanceContribution > 0) {
-                    $attendanceMarks = ($attendanceContribution / $totalAttCount) * $totalPresent;
-                }
-
-                $storedAttendance = (float) ($subjectMark->attendances ?? 0);
-                $storedAssignment = (float) ($subjectMark->assignments ?? 0);
-                $storedActivity   = (float) ($subjectMark->activities ?? 0);
-                $attendanceMarks = round($attendanceMarks, 2) ?: round($storedAttendance, 2);
-
-                $caExamMarks = 0;
-                $finalExamMarks = 0;
-                $wasExamined = false;
-                $hasMarksSubmitted = false;
-                $hasCaMarks = false;
-                $hasFinalMarks = false;
-                $wasConfirmedAbsent = false;
-                $caConfirmedAbsent = false;
-                $finalConfirmedAbsent = false;
-
-                foreach ($subjectExams as $exam) {
-                    $isFinal = $exam->type && $exam->type->is_final;
-
-                    if ($exam->attendance == 1) {
-                        $wasExamined = true;
-
-                        if ($exam->achieve_marks !== null) {
-                            $hasMarksSubmitted = true;
-                            if ($isFinal) $hasFinalMarks = true;
-                            else $hasCaMarks = true;
-                        }
-
-                        if ($exam->contribution > 0 && $exam->marks > 0) {
-                            $pct = ($exam->achieve_marks / $exam->marks) * 100;
-                            $contributed = ($pct / 100) * $exam->contribution;
-                            if ($isFinal) {
-                                $finalExamMarks += $contributed;
-                            } else {
-                                $caExamMarks += $contributed;
-                            }
-                        }
-                    } elseif ($exam->attendance == 2) {
-                        if ($exam->marks_locked == 1 || $exam->attendance_locked == 1) {
-                            $wasConfirmedAbsent = true;
-                            if ($isFinal) $finalConfirmedAbsent = true;
-                            else $caConfirmedAbsent = true;
-                        }
-                    }
-                }
-
-                $hasStoredCaData = ($storedAssignment > 0 || $storedActivity > 0 || $storedAttendance > 0);
-                if ($hasStoredCaData) {
-                    $hasMarksSubmitted = true;
-                    $hasCaMarks = true;
-                    if (!$wasExamined) $wasExamined = true;
-                }
-
-                if (!$wasExamined) {
-                    $isAbsent = $wasConfirmedAbsent
-                        || ($subjectMark->marks_locked ?? false)
-                        || ($subjectMark->attendance_locked ?? false);
-                    $status = $isAbsent ? 'ABS' : 'N/S';
-                    $row['courses'][$subject->id] = [
-                        'registered' => true,
-                        'ca_marks'   => $status === 'ABS' ? '-' : 'N/S',
-                        'exam_marks' => $status === 'ABS' ? '-' : 'N/S',
-                        'total_marks' => $status === 'ABS' ? '-' : 'N/S',
-                        'grade'      => $status, 'status' => $status,
-                        'grade_point' => 0, 'credit_value' => $creditHour,
-                        'decision_label' => null, 'decision_code' => null, 'decision_class' => null,
-                    ];
-                    continue;
-                }
-
-                if (!$hasMarksSubmitted) {
-                    $isAbsent = $wasConfirmedAbsent
-                        || ($subjectMark->marks_locked ?? false)
-                        || ($subjectMark->attendance_locked ?? false);
-                    $status = $isAbsent ? 'ABS' : 'N/S';
-                    $row['courses'][$subject->id] = [
-                        'registered' => true,
-                        'ca_marks'   => $status === 'ABS' ? '-' : 'N/S',
-                        'exam_marks' => $status === 'ABS' ? '-' : 'N/S',
-                        'total_marks' => $status === 'ABS' ? '-' : 'N/S',
-                        'grade'      => $status, 'status' => $status,
-                        'grade_point' => 0, 'credit_value' => $creditHour,
-                        'decision_label' => null, 'decision_code' => null, 'decision_class' => null,
-                    ];
-                    continue;
-                }
-
-                $totalCA    = round($attendanceMarks + $storedAssignment + $storedActivity + $caExamMarks, 2);
-                $examMarks  = round($finalExamMarks, 2);
-                $totalMarks = round($totalCA + $examMarks, 2);
-
-                // Grade lookup
-                $gradeTitle = '-';
-                $gradePoint = 0;
-                foreach ($grades as $grade) {
-                    if ($totalMarks >= $grade->min_mark && $totalMarks <= $grade->max_mark) {
-                        $gradeTitle = $grade->title;
-                        $gradePoint = (float) $grade->point;
-                        break;
-                    }
-                }
-
-                $passed = $totalMarks >= $passingMark;
-                $status = $passed ? 'P' : 'F';
-
-                if ($passed) {
-                    $row['summary']['courses_passed']++;
-                    $row['summary']['total_credits_earned'] += $creditHour;
-                } else {
-                    $row['summary']['courses_failed']++;
-                }
-
-                $row['summary']['total_quality_points'] += ($gradePoint * $creditHour);
-
-                // Build display values with partial absence handling
-                $caDisplay = round($totalCA - $attendanceMarks, 2);
-                $examDisplay = $examMarks;
-                if ($caConfirmedAbsent && !$hasCaMarks) {
-                    $caDisplay = 'ABS';
-                }
-                if ($finalConfirmedAbsent && !$hasFinalMarks) {
-                    $examDisplay = 'ABS';
-                }
-
-                $row['courses'][$subject->id] = [
-                    'registered'  => true,
-                    'ca_marks'    => $caDisplay,
-                    'exam_marks'  => $examDisplay,
-                    'total_ca'    => $totalCA,
-                    // the student's own rule (their programme, that year)
-                    'ca_weight'   => ResultContributionService::caAndExam($subjectContributions)['ca'] ?? ($subjectMark->resolved_ca_weight ?? 0),
-                    'exam_weight' => ResultContributionService::caAndExam($subjectContributions)['exam'] ?? ($subjectMark->resolved_exam_weight ?? 0),
-                    'total_marks' => $totalMarks,
-                    'grade'       => $gradeTitle,
-                    'status'      => $status,
-                    'grade_point' => $gradePoint,
-                    'credit_value' => $creditHour,
-                    'decision_label' => $courseDecisionMetrics[$enroll->id][$subject->id]['label'] ?? null,
-                    'decision_code' => $courseDecisionMetrics[$enroll->id][$subject->id]['code'] ?? null,
-                    'decision_class' => $courseDecisionMetrics[$enroll->id][$subject->id]['class'] ?? null,
-                ];
-            }
-
-            // Compute GPA
-            $row['summary']['gpa'] = $row['summary']['total_credits_registered'] > 0
-                ? round($row['summary']['total_quality_points'] / $row['summary']['total_credits_registered'], 2)
-                : 0;
-
-            $row['summary'] = array_merge(
-                $row['summary'],
-                $progressionMetrics[$enroll->id] ?? []
-            );
-
-            $courseDecisions = $courseDecisionMetrics[$enroll->id] ?? [];
-            $row['summary']['carry_over_courses'] = collect($courseDecisions)
-                ->where('code', 'CO')
-                ->count();
-            $row['summary']['carry_over_credits'] = round(
-                collect($enrollSubjects)->filter(function ($subject) use ($courseDecisions) {
-                    return ($courseDecisions[$subject->id]['code'] ?? null) === 'CO';
-                })->sum(fn($subject) => (float) ($subject->credit_hour ?? 0)),
-                1
-            );
-
-            $studentResults[] = $row;
-        }
-
-        // Course stats
-        $courseStats = [];
-        foreach ($subjects as $subject) {
-            $cs = ['code' => $subject->code, 'title' => $subject->title, 'credit' => $subject->credit_hour,
-                    'registered' => 0, 'examined' => 0, 'passed' => 0, 'failed' => 0,
-                    'ca_passed' => 0, 'ca_examined' => 0,
-                    'exam_passed' => 0, 'exam_examined' => 0,
-                    'total_marks' => 0, 'grade_distribution' => []];
-            foreach ($studentResults as $sr) {
-                $c = $sr['courses'][$subject->id] ?? null;
-                if (!$c || !$c['registered']) continue;
-                $cs['registered']++;
-                if (in_array($c['status'], ['P', 'F'])) {
-                    $cs['examined']++;
-                    $cs['total_marks'] += $c['total_marks'];
-                    if ($c['status'] === 'P') $cs['passed']++;
-                    if ($c['status'] === 'F') $cs['failed']++;
-                    $g = $c['grade'];
-                    $cs['grade_distribution'][$g] = ($cs['grade_distribution'][$g] ?? 0) + 1;
-
-                    // CA and Exam Breakdowns
-                    if (is_numeric($c['ca_marks'])) {
-                        $cs['ca_examined']++;
-                        $caWeight = $c['ca_weight'] > 0 ? $c['ca_weight'] : 30;
-                        if (($c['total_ca'] ?? 0) >= ($caWeight / 2)) {
-                            $cs['ca_passed']++;
-                        }
-                    }
-                    if (is_numeric($c['exam_marks'])) {
-                        $cs['exam_examined']++;
-                        $examWeight = $c['exam_weight'] > 0 ? $c['exam_weight'] : 70;
-                        if ($c['exam_marks'] >= ($examWeight / 2)) {
-                            $cs['exam_passed']++;
-                        }
-                    }
-                }
-            }
-            $cs['average']   = $cs['examined'] > 0 ? round($cs['total_marks'] / $cs['examined'], 2) : 0;
-            $cs['pass_rate'] = $cs['examined'] > 0 ? round(($cs['passed'] / $cs['examined']) * 100, 1) : 0;
-            $cs['ca_pass_rate'] = $cs['ca_examined'] > 0 ? round(($cs['ca_passed'] / $cs['ca_examined']) * 100, 1) : 0;
-            $cs['exam_pass_rate'] = $cs['exam_examined'] > 0 ? round(($cs['exam_passed'] / $cs['exam_examined']) * 100, 1) : 0;
-            $cs['fail_rate'] = 100 - (float) $cs['pass_rate'];
-            $courseStats[$subject->id] = $cs;
-        }
-
-        // Overall stats
-        $totalStudents = count($studentResults);
-        $totalPassed   = collect($studentResults)->filter(fn($r) => $r['summary']['courses_failed'] == 0 && $r['summary']['courses_registered'] > 0 && $r['summary']['courses_passed'] > 0)->count();
-        $totalFailed   = collect($studentResults)->filter(fn($r) => $r['summary']['courses_failed'] > 0)->count();
-
-        $program  = Program::with(['faculty', 'academicDepartment', 'degreeType'])->find($programId);
-        $lectInfo = $this->getSubjectLecturers($subjects->pluck('id')->toArray(), $sessionId, $semesterId, $programId);
+        $grades  = Grade::where('status', '1')->orderBy('min_mark', 'desc')->get();
+        $program = Program::with(['faculty', 'academicDepartment', 'degreeType'])->findOrFail((int) $request->program);
+        // the same figures as the results preview page and its Excel export
+        $matrix  = $this->programMatrix($program, (int) $request->session, (int) $request->semester, $grades);
 
         return response()->json([
             'success'         => true,
-            'student_results' => $studentResults,
-            'subjects'        => $subjects->map(fn($s) => [
-                'id' => $s->id, 'code' => $s->code, 'title' => $s->title,
-                'credit_hour' => $s->credit_hour, 'lecturer' => $lectInfo[$s->id] ?? '-',
-            ]),
-            'course_stats'    => $courseStats,
-            'overall_stats'   => [
-                'total_students' => $totalStudents,
-                'total_passed'   => $totalPassed,
-                'total_failed'   => $totalFailed,
-                'total_pending'  => $totalStudents - $totalPassed - $totalFailed,
-            ],
+            'student_results' => $matrix['students'] ?? [],
+            'subjects'        => $matrix['subjects'] ?? [],
+            'course_stats'    => $matrix['course_stats'] ?? [],
+            'overall_stats'   => $matrix['overall'] ?? ['total_students' => 0, 'total_passed' => 0, 'total_failed' => 0, 'total_pending' => 0],
             'program' => [
                 'title'      => $program->title ?? '',
                 'shortcode'  => $program->shortcode ?? '',
@@ -1549,8 +1286,7 @@ class SenateDeliberationController extends Controller
                 'department' => $program->academicDepartment->title ?? '',
                 'degree'     => $program->degreeType->title ?? '',
             ],
-            'grades' => Grade::where('status', '1')->orderBy('min_mark', 'desc')
-                ->get()->map(fn($g) => ['title' => $g->title, 'point' => $g->point]),
+            'grades' => $grades->map(fn($g) => ['title' => $g->title, 'point' => $g->point]),
         ]);
     }
 
@@ -1869,13 +1605,11 @@ class SenateDeliberationController extends Controller
      * ───────────────────────────────────────────────────────────────────────── */
 
     /**
-     * Build complete student result matrices grouped by Faculty → Program.
-     * Mirrors the exam-publishing draft preview format with Att, CA, EX, TOT, Grd per course.
+     * Build full student result matrices grouped by faculty → program.
+     * Used by the results-preview page and its Excel export.
      */
     private function buildStudentMatrixByFaculty(int $sessionId, int $semesterId, ?int $facultyId, $grades): array
     {
-        $passingMark = 50;
-
         // Get all active programs that have enrolments this period
         $programs = Program::where('status', '1')
             ->when($facultyId, fn($q) => $q->where('faculty_id', $facultyId))
@@ -1905,383 +1639,10 @@ class SenateDeliberationController extends Controller
             ];
 
             foreach ($facPrograms as $program) {
-                $programId = $program->id;
-
-                // Get enrollments
-                $enrollments = StudentEnroll::where('session_id', $sessionId)
-                    ->where('semester_id', $semesterId)
-                    ->where('program_id', $programId)
-                    ->whereIn('status', [1, 2])
-                    ->with(['student', 'exams.type', 'exams.subject', 'subjectMarks.subject', 'subjects', 'section'])
-                    ->get();
-
-                $subjects = $this->getMatrixSubjectsForProgram($programId, $semesterId, $enrollments);
-
-                if ($subjects->isEmpty()) continue;
-
-                // Deduplicate by matricule
-                $uniqueEnrolls = $enrollments->groupBy('matricule')
-                    ->map(fn($g) => $g->sortByDesc('id')->first())->values();
-                $progressionMetrics = $this->buildStudentProgressionSummaryMetrics($uniqueEnrolls);
-                $courseDecisionMetrics = $this->buildCourseDecisionMetrics($uniqueEnrolls);
-
-                if ($uniqueEnrolls->isEmpty()) continue;
-
-                // Get lecturers for all subjects
-                $lecturerMap = $this->getSubjectLecturers(
-                    $subjects->pluck('id')->toArray(), $sessionId, $semesterId, $programId
-                );
-
-                $studentResults = [];
-
-                foreach ($uniqueEnrolls as $enroll) {
-                    $student = $enroll->student;
-                    if (!$student) continue;
-
-                    $row = [
-                        'sn'        => count($studentResults) + 1,
-                        'matricule' => $enroll->matricule ?? $student->student_id ?? 'N/A',
-                        'name'      => trim(($student->first_name ?? '') . ' ' . ($student->last_name ?? '')),
-                        'section'   => $enroll->section->title ?? '-',
-                        'courses'   => [],
-                        'summary'   => [
-                            'total_credits_registered' => 0,
-                            'total_credits_earned'     => 0,
-                            'total_quality_points'     => 0,
-                            'courses_passed'           => 0,
-                            'courses_failed'           => 0,
-                            'courses_registered'       => 0,
-                            'scheduled_resit_courses'  => 0,
-                            'scheduled_resit_credits'  => 0,
-                            'carry_over_courses'       => 0,
-                            'carry_over_credits'       => 0,
-                            'gpa'                      => 0,
-                        ],
-                    ];
-
-                    $enrollSubjects = $enroll->subjects ?? collect();
-
-                    foreach ($subjects as $subject) {
-                        $isRegistered = $enrollSubjects->contains('id', $subject->id);
-
-                        if (!$isRegistered) {
-                            $row['courses'][$subject->id] = [
-                                'registered' => false, 'attendance_marks' => '-',
-                                'ca_marks' => '-', 'exam_marks' => '-', 'total_marks' => '-',
-                                'grade' => '-', 'status' => 'NR', 'grade_point' => 0, 'credit_value' => 0,
-                                'is_absent' => false, 'ca_absent' => false, 'final_absent' => false,
-                                'is_not_submitted' => false, 'has_zero_contribution' => false,
-                                'decision_label' => null, 'decision_code' => null, 'decision_class' => null,
-                            ];
-                            continue;
-                        }
-
-                        $row['summary']['courses_registered']++;
-                        $creditHour = (float) ($subject->credit_hour ?? 0);
-                        $row['summary']['total_credits_registered'] += $creditHour;
-
-                        $subjectExams = $enroll->exams->where('subject_id', $subject->id);
-                        $subjectMark  = $enroll->subjectMarks->where('subject_id', $subject->id)->first();
-
-                        // Check for absent / not submitted
-                        if ($subjectExams->isEmpty() || !$subjectMark) {
-                            // Determine if absent vs not submitted
-                            $isAbsent = false;
-                            if ($subjectMark && ($subjectMark->marks_locked ?? false)) {
-                                $isAbsent = true;
-                            }
-                            $status = $isAbsent ? 'ABS' : 'N/S';
-                            $row['courses'][$subject->id] = [
-                                'registered' => true, 'attendance_marks' => $status === 'ABS' ? '-' : 'N/S',
-                                'ca_marks' => $status === 'ABS' ? '-' : 'N/S',
-                                'exam_marks' => $status === 'ABS' ? '-' : 'N/S',
-                                'total_marks' => $status === 'ABS' ? '-' : 'N/S',
-                                'grade' => $status, 'status' => $status,
-                                'grade_point' => 0, 'credit_value' => $creditHour,
-                                'is_absent' => $isAbsent, 'ca_absent' => false, 'final_absent' => false,
-                                'is_not_submitted' => ($status === 'N/S'),
-                                'has_zero_contribution' => false,
-                                'decision_label' => null, 'decision_code' => null, 'decision_class' => null,
-                            ];
-                            continue;
-                        }
-
-                        // Compute marks
-                        $subjectContributions = ResultContributionService::forEnrollment($enroll, $subject->id);
-                        $attendanceContribution = $subjectContributions['attendance'] ?? 0;
-                        $hasZeroContribution = !$subjectContributions['configured'];
-
-                        $studentAttendanceRecords = StudentAttendance::where('student_enroll_id', $enroll->id)
-                            ->where('subject_id', $subject->id)->get();
-
-                        $present = $studentAttendanceRecords->where('attendance', 1)->count();
-                        $leave   = $studentAttendanceRecords->where('attendance', 3)->count();
-                        $absent  = $studentAttendanceRecords->where('attendance', 2)->count();
-                        $totalPresent  = $present + $leave;
-                        $totalAttCount = $totalPresent + $absent;
-
-                        $attendanceMarks = 0;
-                        if ($totalAttCount > 0 && $attendanceContribution > 0) {
-                            $attendanceMarks = ($attendanceContribution / $totalAttCount) * $totalPresent;
-                        }
-                        $storedAttendance = (float) ($subjectMark->attendances ?? 0);
-                        $storedAssignment = (float) ($subjectMark->assignments ?? 0);
-                        $storedActivity   = (float) ($subjectMark->activities ?? 0);
-                        $attendanceMarks  = round($attendanceMarks, 2) ?: round($storedAttendance, 2);
-
-                        $caExamMarks = 0;
-                        $finalExamMarks = 0;
-                        $wasExamined = false;
-                        $hasMarksSubmitted = false;
-                        $hasCaMarks = false;
-                        $hasFinalMarks = false;
-                        $caAbsent = true;
-                        $finalAbsent = true;
-                        $wasConfirmedAbsent = false;
-                        $caConfirmedAbsent = false;
-                        $finalConfirmedAbsent = false;
-
-                        foreach ($subjectExams as $exam) {
-                            $isFinal = $exam->type && $exam->type->is_final;
-
-                            if ($exam->attendance == 1) {
-                                if ($isFinal) $finalAbsent = false;
-                                else $caAbsent = false;
-
-                                $wasExamined = true;
-
-                                if ($exam->achieve_marks !== null) {
-                                    $hasMarksSubmitted = true;
-                                    if ($isFinal) $hasFinalMarks = true;
-                                    else $hasCaMarks = true;
-                                }
-
-                                if ($exam->contribution > 0 && $exam->marks > 0) {
-                                    $pct = ($exam->achieve_marks / $exam->marks) * 100;
-                                    $contributed = ($pct / 100) * $exam->contribution;
-                                    if ($isFinal) {
-                                        $finalExamMarks += $contributed;
-                                    } else {
-                                        $caExamMarks += $contributed;
-                                    }
-                                }
-                            } elseif ($exam->attendance == 2) {
-                                // attendance defaults to 2, so only trust it as "genuinely absent"
-                                // when the lecturer has finalized (marks_locked=1 or attendance_locked=1)
-                                if ($exam->marks_locked == 1 || $exam->attendance_locked == 1) {
-                                    $wasConfirmedAbsent = true;
-                                    if ($isFinal) {
-                                        $finalConfirmedAbsent = true;
-                                    } else {
-                                        $caConfirmedAbsent = true;
-                                    }
-                                }
-                            }
-                        }
-
-                        // If has no final exam types at all, finalAbsent stays false
-                        $hasFinalExamType = $subjectExams->contains(fn($e) => $e->type && $e->type->is_final);
-                        if (!$hasFinalExamType) { $finalAbsent = false; $finalConfirmedAbsent = false; }
-                        $hasCaExamType = $subjectExams->contains(fn($e) => $e->type && !($e->type->is_final ?? false));
-                        if (!$hasCaExamType) { $caAbsent = false; $caConfirmedAbsent = false; }
-
-                        // Also check subject_markings for stored CA data
-                        $hasStoredCaData = ($storedAssignment > 0 || $storedActivity > 0 || $storedAttendance > 0);
-                        if ($hasStoredCaData) {
-                            $hasMarksSubmitted = true;
-                            $hasCaMarks = true;
-                            if (!$wasExamined) $wasExamined = true;
-                        }
-
-                        if (!$wasExamined) {
-                            // Not examined: check if confirmed absent via exam-level locks
-                            $isAbsent = $wasConfirmedAbsent
-                                || ($subjectMark->marks_locked ?? false)
-                                || ($subjectMark->attendance_locked ?? false);
-                            $status = $isAbsent ? 'ABS' : 'N/S';
-                            $row['courses'][$subject->id] = [
-                                'registered' => true, 'attendance_marks' => $status === 'ABS' ? '-' : round($attendanceMarks, 1),
-                                'ca_marks' => $status === 'ABS' ? '-' : 'N/S',
-                                'exam_marks' => $status === 'ABS' ? '-' : 'N/S',
-                                'total_marks' => $status === 'ABS' ? '-' : 'N/S',
-                                'grade' => $status, 'status' => $status,
-                                'grade_point' => 0, 'credit_value' => $creditHour,
-                                'is_absent' => ($status === 'ABS'),
-                                'ca_absent' => $caConfirmedAbsent || $caAbsent,
-                                'final_absent' => $finalConfirmedAbsent || $finalAbsent,
-                                'is_not_submitted' => ($status === 'N/S'),
-                                'has_zero_contribution' => $hasZeroContribution,
-                                'decision_label' => null, 'decision_code' => null, 'decision_class' => null,
-                            ];
-                            continue;
-                        }
-
-                        $totalCA    = round($attendanceMarks + $storedAssignment + $storedActivity + $caExamMarks, 2);
-                        $examMarks  = round($finalExamMarks, 2);
-                        $totalMarks = round($totalCA + $examMarks, 2);
-
-                        $gradeTitle = '-';
-                        $gradePoint = 0;
-                        foreach ($grades as $grade) {
-                            if ($totalMarks >= $grade->min_mark && $totalMarks <= $grade->max_mark) {
-                                $gradeTitle = $grade->title;
-                                $gradePoint = (float) $grade->point;
-                                break;
-                            }
-                        }
-
-                        $passed = $totalMarks >= $passingMark;
-
-                        // Determine status matching exam-publishing logic:
-                        // ABS = confirmed absent (exam-level locks), N/S = not submitted, P/F = normal
-                        if (!$hasMarksSubmitted && $wasConfirmedAbsent) {
-                            $status = 'ABS';
-                        } elseif (!$hasMarksSubmitted) {
-                            $status = 'N/S';
-                        } else {
-                            $status = $passed ? 'P' : 'F';
-                        }
-
-                        if ($status === 'P') {
-                            $row['summary']['courses_passed']++;
-                            $row['summary']['total_credits_earned'] += $creditHour;
-                        } elseif ($status === 'F') {
-                            $row['summary']['courses_failed']++;
-                        }
-
-                        if ($status === 'P' || $status === 'F') {
-                            $row['summary']['total_quality_points'] += ($gradePoint * $creditHour);
-                        }
-
-                        // Determine display values based on status (matching exam-publishing)
-                        $displayAttendance = round($attendanceMarks, 1);
-                        $displayCA = round($totalCA - $attendanceMarks, 2);
-                        $displayExam = $examMarks;
-                        $displayTotal = $totalMarks;
-                        $displayGrade = $gradeTitle;
-                        $isAbsentStatus = false;
-                        $isNotSubmitted = false;
-
-                        if ($status === 'ABS') {
-                            $displayAttendance = '-';
-                            $displayCA = '-';
-                            $displayExam = '-';
-                            $displayTotal = '-';
-                            $displayGrade = 'ABS';
-                            $isAbsentStatus = true;
-                        } elseif ($status === 'N/S') {
-                            $displayAttendance = round($attendanceMarks, 1);
-                            $displayCA = 'N/S';
-                            $displayExam = 'N/S';
-                            $displayTotal = 'N/S';
-                            $displayGrade = 'N/S';
-                            $isNotSubmitted = true;
-                        } else {
-                            // P or F: check per-type absence for partial scenarios
-                            if ($finalConfirmedAbsent && !$hasFinalMarks) {
-                                $displayExam = 'ABS';
-                            } elseif (!$hasFinalMarks) {
-                                $displayExam = 'N/S';
-                            }
-                            if ($caConfirmedAbsent && !$hasCaMarks) {
-                                $displayCA = 'ABS';
-                            } elseif (!$hasCaMarks && !$hasStoredCaData) {
-                                $displayCA = 'N/S';
-                            }
-                        }
-
-                        $row['courses'][$subject->id] = [
-                            'registered'          => true,
-                            'attendance_marks'    => $displayAttendance,
-                            'ca_marks'            => $displayCA,
-                            'exam_marks'          => $displayExam,
-                            'total_marks'         => $displayTotal,
-                            'grade'               => $displayGrade,
-                            'status'              => $status,
-                            'grade_point'         => $gradePoint,
-                            'credit_value'        => $creditHour,
-                            'is_absent'           => $isAbsentStatus,
-                            'ca_absent'           => $caConfirmedAbsent || $caAbsent,
-                            'final_absent'        => $finalConfirmedAbsent || $finalAbsent,
-                            'is_not_submitted'    => $isNotSubmitted,
-                            'has_zero_contribution' => $hasZeroContribution,
-                            'decision_label'      => $courseDecisionMetrics[$enroll->id][$subject->id]['label'] ?? null,
-                            'decision_code'       => $courseDecisionMetrics[$enroll->id][$subject->id]['code'] ?? null,
-                            'decision_class'      => $courseDecisionMetrics[$enroll->id][$subject->id]['class'] ?? null,
-                        ];
-                    }
-
-                    // Compute GPA
-                    $row['summary']['gpa'] = $row['summary']['total_credits_registered'] > 0
-                        ? round($row['summary']['total_quality_points'] / $row['summary']['total_credits_registered'], 2)
-                        : 0;
-
-                    $row['summary'] = array_merge(
-                        $row['summary'],
-                        $progressionMetrics[$enroll->id] ?? []
-                    );
-
-                    $courseDecisions = $courseDecisionMetrics[$enroll->id] ?? [];
-                    $row['summary']['carry_over_courses'] = collect($courseDecisions)
-                        ->where('code', 'CO')
-                        ->count();
-                    $row['summary']['carry_over_credits'] = round(
-                        collect($enrollSubjects)->filter(function ($subject) use ($courseDecisions) {
-                            return ($courseDecisions[$subject->id]['code'] ?? null) === 'CO';
-                        })->sum(fn($subject) => (float) ($subject->credit_hour ?? 0)),
-                        1
-                    );
-
-                    $studentResults[] = $row;
+                $matrix = $this->programMatrix($program, $sessionId, $semesterId, $grades);
+                if ($matrix !== null) {
+                    $facData['programs'][] = $matrix;
                 }
-
-                if (empty($studentResults)) continue;
-
-                // Course stats
-                $courseStats = [];
-                foreach ($subjects as $subject) {
-                    $cs = ['registered' => 0, 'examined' => 0, 'passed' => 0, 'failed' => 0, 'total_marks_sum' => 0, 'average' => 0, 'pass_rate' => 0];
-                    foreach ($studentResults as $sr) {
-                        $c = $sr['courses'][$subject->id] ?? null;
-                        if (!$c || !$c['registered']) continue;
-                        $cs['registered']++;
-                        if (in_array($c['status'], ['P', 'F'])) {
-                            $cs['examined']++;
-                            $cs['total_marks_sum'] += $c['total_marks'];
-                            if ($c['status'] === 'P') $cs['passed']++;
-                            if ($c['status'] === 'F') $cs['failed']++;
-                        }
-                    }
-                    $cs['average']   = $cs['examined'] > 0 ? round($cs['total_marks_sum'] / $cs['examined'], 1) : 0;
-                    $cs['pass_rate'] = $cs['examined'] > 0 ? round(($cs['passed'] / $cs['examined']) * 100, 1) : 0;
-                    $courseStats[$subject->id] = $cs;
-                }
-
-                // Overall stats
-                $totalStudents = count($studentResults);
-                $totalPassed = collect($studentResults)->filter(fn($r) => $r['summary']['courses_failed'] == 0 && $r['summary']['courses_registered'] > 0 && $r['summary']['courses_passed'] > 0)->count();
-                $totalFailed = collect($studentResults)->filter(fn($r) => $r['summary']['courses_failed'] > 0)->count();
-
-                $facData['programs'][] = [
-                    'id'         => $program->id,
-                    'title'      => $program->title,
-                    'shortcode'  => $program->shortcode ?? '',
-                    'degree'     => $program->degreeType->shortcode ?? $program->degreeType->title ?? '',
-                    'department' => $program->academicDepartment->title ?? '',
-                    'subjects'   => $subjects->map(fn($s) => [
-                        'id' => $s->id, 'code' => $s->code, 'title' => $s->title,
-                        'credit_hour' => $s->credit_hour,
-                        'lecturer' => $lecturerMap[$s->id] ?? '-',
-                    ])->toArray(),
-                    'students'     => $studentResults,
-                    'course_stats' => $courseStats,
-                    'overall'      => [
-                        'total_students' => $totalStudents,
-                        'total_passed'   => $totalPassed,
-                        'total_failed'   => $totalFailed,
-                        'total_pending'  => $totalStudents - $totalPassed - $totalFailed,
-                    ],
-                ];
             }
 
             if (!empty($facData['programs'])) {
@@ -2290,6 +1651,391 @@ class SenateDeliberationController extends Controller
         }
 
         return $result;
+    }
+
+    /**
+     * One programme's student results for a semester: a row per student, a
+     * cell per course, the course and programme figures. Null when it has no
+     * courses or students.
+     *
+     * The marks are the STORED results (subject_markings), the ones the
+     * transcript and the result slips print, graded the same way: the total is
+     * rounded to a whole mark before it is graded and compared with the pass
+     * mark, and the GPA counts every course with a result at its credits. What
+     * the exams and attendance would give today is worked out too, so a result
+     * that has fallen behind them is flagged ("out of date") instead of being
+     * silently shown with a different mark from the transcript.
+     */
+    private function programMatrix(Program $program, int $sessionId, int $semesterId, $grades): ?array
+    {
+        $programId = $program->id;
+
+        $enrollments = StudentEnroll::where('session_id', $sessionId)
+            ->where('semester_id', $semesterId)
+            ->where('program_id', $programId)
+            ->whereIn('status', [1, 2])
+            ->with(['student', 'exams.type', 'exams.subject', 'subjectMarks.subject', 'subjects', 'section'])
+            ->get();
+
+        $subjects = $this->getMatrixSubjectsForProgram($programId, $semesterId, $enrollments);
+        if ($subjects->isEmpty()) {
+            return null;
+        }
+
+        // Deduplicate by matricule (keep latest)
+        $uniqueEnrolls = $enrollments->groupBy('matricule')
+            ->map(fn($g) => $g->sortByDesc('id')->first())->values();
+        if ($uniqueEnrolls->isEmpty()) {
+            return null;
+        }
+        $progressionMetrics = $this->buildStudentProgressionSummaryMetrics($uniqueEnrolls);
+        $courseDecisionMetrics = $this->buildCourseDecisionMetrics($uniqueEnrolls);
+
+        // Attendance of every student and course of the programme, in one query.
+        $attendance = StudentAttendance::whereIn('student_enroll_id', $uniqueEnrolls->pluck('id'))
+            ->selectRaw('student_enroll_id, subject_id, SUM(CASE WHEN attendance IN (1, 3) THEN 1 ELSE 0 END) as present, COUNT(*) as taken')
+            ->whereIn('attendance', [1, 2, 3])
+            ->groupBy('student_enroll_id', 'subject_id')
+            ->get()
+            ->keyBy(fn ($r) => $r->student_enroll_id . ':' . $r->subject_id);
+
+        $lecturerMap = $this->getSubjectLecturers($subjects->pluck('id')->toArray(), $sessionId, $semesterId, $programId);
+
+        $studentResults = [];
+
+        foreach ($uniqueEnrolls as $enroll) {
+            $student = $enroll->student;
+            if (!$student) continue;
+
+            $row = [
+                'sn'        => count($studentResults) + 1,
+                'enroll_id' => $enroll->id,
+                'student_id' => $enroll->student_id,
+                'matricule' => $enroll->matricule ?? $student->student_id ?? 'N/A',
+                'name'      => trim(($student->first_name ?? '') . ' ' . ($student->last_name ?? '')),
+                'section'   => $enroll->section->title ?? '-',
+                'courses'   => [],
+                'summary'   => [
+                    'total_credits_registered' => 0,
+                    'total_credits_earned'     => 0,
+                    'total_quality_points'     => 0,
+                    'gpa_credits'              => 0,
+                    'courses_passed'           => 0,
+                    'courses_failed'           => 0,
+                    'courses_registered'       => 0,
+                    'courses_incomplete'       => 0,
+                    'courses_out_of_date'      => 0,
+                    'scheduled_resit_courses'  => 0,
+                    'scheduled_resit_credits'  => 0,
+                    'carry_over_courses'       => 0,
+                    'carry_over_credits'       => 0,
+                    'gpa'                      => 0,
+                ],
+            ];
+
+            $enrollSubjects = $enroll->subjects ?? collect();
+
+            foreach ($subjects as $subject) {
+                $cell = $this->resultCell($enroll, $subject, $grades, $attendance, $courseDecisionMetrics[$enroll->id][$subject->id] ?? null);
+                $row['courses'][$subject->id] = $cell;
+                if (!$cell['registered']) continue;
+
+                $creditHour = (float) $cell['credit_value'];
+                $row['summary']['courses_registered']++;
+                $row['summary']['total_credits_registered'] += $creditHour;
+
+                if ($cell['status'] === 'P') {
+                    $row['summary']['courses_passed']++;
+                    $row['summary']['total_credits_earned'] += $creditHour;
+                } elseif ($cell['status'] === 'F') {
+                    $row['summary']['courses_failed']++;
+                }
+                // not in yet: no result, nothing submitted, or the final not marked
+                if (in_array($cell['status'], ['NP', 'N/S'], true) || $cell['final_missing']) {
+                    $row['summary']['courses_incomplete']++;
+                }
+                if ($cell['out_of_date']) {
+                    $row['summary']['courses_out_of_date']++;
+                }
+                // The GPA as the result slip prints it: every course with a result.
+                if ($cell['counts_in_gpa']) {
+                    $row['summary']['total_quality_points'] += $cell['grade_point'] * $creditHour;
+                    $row['summary']['gpa_credits'] += $creditHour;
+                }
+            }
+
+            $row['summary']['gpa'] = $row['summary']['gpa_credits'] > 0
+                ? round($row['summary']['total_quality_points'] / $row['summary']['gpa_credits'], 2)
+                : 0;
+
+            $row['summary'] = array_merge($row['summary'], $progressionMetrics[$enroll->id] ?? []);
+
+            $courseDecisions = $courseDecisionMetrics[$enroll->id] ?? [];
+            $row['summary']['carry_over_courses'] = collect($courseDecisions)->where('code', 'CO')->count();
+            $row['summary']['carry_over_credits'] = round(
+                collect($enrollSubjects)->filter(function ($subject) use ($courseDecisions) {
+                    return ($courseDecisions[$subject->id]['code'] ?? null) === 'CO';
+                })->sum(fn($subject) => (float) ($subject->credit_hour ?? 0)),
+                1
+            );
+
+            $studentResults[] = $row;
+        }
+
+        if (empty($studentResults)) {
+            return null;
+        }
+
+        // Course stats
+        $courseStats = [];
+        foreach ($subjects as $subject) {
+            $cs = ['code' => $subject->code, 'title' => $subject->title, 'credit' => $subject->credit_hour,
+                'registered' => 0, 'examined' => 0, 'passed' => 0, 'failed' => 0, 'total_marks_sum' => 0, 'average' => 0, 'pass_rate' => 0,
+                'ca_passed' => 0, 'ca_examined' => 0, 'exam_passed' => 0, 'exam_examined' => 0, 'grade_distribution' => []];
+            foreach ($studentResults as $sr) {
+                $c = $sr['courses'][$subject->id] ?? null;
+                if (!$c || !$c['registered']) continue;
+                $cs['registered']++;
+                if (in_array($c['status'], ['P', 'F'])) {
+                    $cs['examined']++;
+                    $cs['total_marks_sum'] += $c['total_marks'];
+                    if ($c['status'] === 'P') $cs['passed']++;
+                    if ($c['status'] === 'F') $cs['failed']++;
+                    $cs['grade_distribution'][$c['grade']] = ($cs['grade_distribution'][$c['grade']] ?? 0) + 1;
+                    if (is_numeric($c['ca_marks'])) {
+                        $cs['ca_examined']++;
+                        if (($c['total_ca'] ?? 0) >= (($c['ca_weight'] > 0 ? $c['ca_weight'] : 30) / 2)) $cs['ca_passed']++;
+                    }
+                    if (is_numeric($c['exam_marks'])) {
+                        $cs['exam_examined']++;
+                        if ($c['exam_marks'] >= (($c['exam_weight'] > 0 ? $c['exam_weight'] : 70) / 2)) $cs['exam_passed']++;
+                    }
+                }
+            }
+            $cs['average']   = $cs['examined'] > 0 ? round($cs['total_marks_sum'] / $cs['examined'], 1) : 0;
+            $cs['total_marks'] = $cs['total_marks_sum'];
+            $cs['pass_rate'] = $cs['examined'] > 0 ? round(($cs['passed'] / $cs['examined']) * 100, 1) : 0;
+            $cs['fail_rate'] = $cs['examined'] > 0 ? round(100 - $cs['pass_rate'], 1) : 0;
+            $cs['ca_pass_rate'] = $cs['ca_examined'] > 0 ? round(($cs['ca_passed'] / $cs['ca_examined']) * 100, 1) : 0;
+            $cs['exam_pass_rate'] = $cs['exam_examined'] > 0 ? round(($cs['exam_passed'] / $cs['exam_examined']) * 100, 1) : 0;
+            $courseStats[$subject->id] = $cs;
+        }
+
+        // Overall stats
+        $totalStudents = count($studentResults);
+        $totalPassed = collect($studentResults)->filter(fn($r) => $r['summary']['courses_failed'] == 0 && $r['summary']['courses_registered'] > 0 && $r['summary']['courses_passed'] > 0)->count();
+        $totalFailed = collect($studentResults)->filter(fn($r) => $r['summary']['courses_failed'] > 0)->count();
+
+        return [
+            'id'         => $program->id,
+            'title'      => $program->title,
+            'shortcode'  => $program->shortcode ?? '',
+            'degree'     => $program->degreeType->shortcode ?? $program->degreeType->title ?? '',
+            'department' => $program->academicDepartment->title ?? '',
+            'faculty'    => $program->faculty->title ?? '',
+            'subjects'   => $subjects->map(fn($s) => [
+                'id' => $s->id, 'code' => $s->code, 'title' => $s->title,
+                'credit_hour' => $s->credit_hour,
+                'lecturer' => $lecturerMap[$s->id] ?? '-',
+            ])->values()->toArray(),
+            'students'     => $studentResults,
+            'course_stats' => $courseStats,
+            'overall'      => [
+                'total_students' => $totalStudents,
+                'total_passed'   => $totalPassed,
+                'total_failed'   => $totalFailed,
+                'total_pending'  => $totalStudents - $totalPassed - $totalFailed,
+                'out_of_date'    => collect($studentResults)->sum(fn ($r) => $r['summary']['courses_out_of_date']),
+            ],
+        ];
+    }
+
+    /**
+     * One student's result in one course, as the matrix shows it.
+     *
+     * Status: NR not registered, NP registered but no result, N/S nothing
+     * submitted, ABS confirmed absent, P passed, F failed. The figures are the
+     * stored result's; out_of_date says the exams and attendance now give a
+     * different total (the result needs recalculating).
+     */
+    private function resultCell(StudentEnroll $enroll, $subject, $grades, Collection $attendance, ?array $decision): array
+    {
+        $creditHour = (float) ($subject->credit_hour ?? 0);
+        $blank = [
+            'registered' => true, 'attendance_marks' => '-', 'ca_marks' => '-', 'exam_marks' => '-', 'total_marks' => '-',
+            'total_ca' => 0, 'ca_weight' => 0, 'exam_weight' => 0,
+            'grade' => '-', 'status' => 'NP', 'grade_point' => 0, 'credit_value' => $creditHour,
+            'is_absent' => false, 'ca_absent' => false, 'final_absent' => false, 'is_not_submitted' => false,
+            'has_zero_contribution' => false, 'final_missing' => false, 'out_of_date' => false, 'counts_in_gpa' => false,
+            'migrated' => false, 'stored_total' => null, 'recalculated_total' => null,
+            'decision_label' => $decision['label'] ?? null, 'decision_code' => $decision['code'] ?? null, 'decision_class' => $decision['class'] ?? null,
+        ];
+
+        if (!($enroll->subjects ?? collect())->contains('id', $subject->id)) {
+            return ['registered' => false, 'credit_value' => 0, 'status' => 'NR', 'grade' => '-'] + $blank;
+        }
+
+        $subjectExams = $enroll->exams->where('subject_id', $subject->id);
+        $subjectMark  = $enroll->subjectMarks->where('subject_id', $subject->id)->first();
+        $passMark = (float) ($subject->passing_marks ?: 50);
+        $graded = function (float $total) use ($grades, $passMark) {
+            $rounded = round($total);
+            $g = $grades->first(fn ($g) => $rounded >= (float) $g->min_mark && $rounded <= (float) $g->max_mark);
+
+            return [$g ? $g->title : '-', $g ? (float) $g->point : 0.0, $rounded >= $passMark, (bool) $g];
+        };
+
+        // A result brought over from the school's old records: no exams behind it.
+        if ($subjectMark && $subjectMark->source === SubjectMarking::SOURCE_MIGRATED) {
+            $total = (float) $subjectMark->total_marks;
+            [$grade, $point, $passed, $hasGrade] = $graded($total);
+
+            return array_merge($blank, [
+                'total_marks' => round($total, 2), 'stored_total' => $total, 'grade' => $grade, 'grade_point' => $point,
+                'status' => $passed ? 'P' : 'F', 'counts_in_gpa' => $hasGrade, 'migrated' => true,
+            ]);
+        }
+
+        if (!$subjectMark) {
+            return $blank; // registered, no result yet
+        }
+
+        $storedTotal = (float) $subjectMark->total_marks;
+        $storedAttendance = (float) ($subjectMark->attendances ?? 0);
+        $storedAssignment = (float) ($subjectMark->assignments ?? 0);
+        $storedActivity   = (float) ($subjectMark->activities ?? 0);
+        [$grade, $point, $passed, $hasGrade] = $graded($storedTotal);
+
+        if ($subjectExams->isEmpty()) {
+            $isAbsent = (bool) ($subjectMark->marks_locked ?? false);
+
+            return array_merge($blank, [
+                'status' => $isAbsent ? 'ABS' : 'N/S', 'grade' => $isAbsent ? 'ABS' : 'N/S',
+                'ca_marks' => $isAbsent ? '-' : 'N/S', 'exam_marks' => $isAbsent ? '-' : 'N/S', 'total_marks' => $isAbsent ? '-' : 'N/S',
+                'is_absent' => $isAbsent, 'is_not_submitted' => !$isAbsent,
+                'stored_total' => $storedTotal, 'grade_point' => $point, 'counts_in_gpa' => $hasGrade,
+            ]);
+        }
+
+        // What the exams and attendance give today (as ExamMarksSyncService works it out).
+        $subjectContributions = ResultContributionService::forEnrollment($enroll, $subject->id);
+        $attendanceContribution = (float) ($subjectContributions['attendance'] ?? 0);
+        $hasZeroContribution = !$subjectContributions['configured'];
+        $att = $attendance->get($enroll->id . ':' . $subject->id);
+        $liveAttendance = ($att && $att->taken > 0 && $attendanceContribution > 0)
+            ? round(($attendanceContribution / $att->taken) * $att->present, 2) : 0;
+
+        $caExamMarks = 0;
+        $finalExamMarks = 0;
+        $wasExamined = false;
+        $hasMarksSubmitted = false;
+        $hasCaMarks = false;
+        $hasFinalMarks = false;
+        $caAbsent = true;
+        $finalAbsent = true;
+        $wasConfirmedAbsent = false;
+        $caConfirmedAbsent = false;
+        $finalConfirmedAbsent = false;
+
+        foreach ($subjectExams as $exam) {
+            $isFinal = $exam->type && $exam->type->is_final;
+
+            if ($exam->attendance == 1) {
+                if ($isFinal) $finalAbsent = false;
+                else $caAbsent = false;
+
+                $wasExamined = true;
+
+                if ($exam->achieve_marks !== null) {
+                    $hasMarksSubmitted = true;
+                    if ($isFinal) $hasFinalMarks = true;
+                    else $hasCaMarks = true;
+
+                    if ($exam->contribution > 0 && $exam->marks > 0) {
+                        $contributed = ($exam->achieve_marks / $exam->marks) * $exam->contribution;
+                        if ($isFinal) $finalExamMarks += $contributed;
+                        else $caExamMarks += $contributed;
+                    }
+                }
+            } elseif ($exam->attendance == 2) {
+                // attendance defaults to 2, so only trust it as "genuinely absent"
+                // when the lecturer has finalized (marks_locked=1 or attendance_locked=1)
+                if ($exam->marks_locked == 1 || $exam->attendance_locked == 1) {
+                    $wasConfirmedAbsent = true;
+                    if ($isFinal) $finalConfirmedAbsent = true;
+                    else $caConfirmedAbsent = true;
+                }
+            }
+        }
+
+        $hasFinalExamType = $subjectExams->contains(fn($e) => $e->type && $e->type->is_final);
+        if (!$hasFinalExamType) { $finalAbsent = false; $finalConfirmedAbsent = false; }
+        $hasCaExamType = $subjectExams->contains(fn($e) => $e->type && !($e->type->is_final ?? false));
+        if (!$hasCaExamType) { $caAbsent = false; $caConfirmedAbsent = false; }
+
+        $hasStoredCaData = ($storedAssignment > 0 || $storedActivity > 0 || $storedAttendance > 0);
+        if ($hasStoredCaData) {
+            $hasMarksSubmitted = true;
+            $hasCaMarks = true;
+            $wasExamined = true;
+        }
+
+        $recalculated = $hasZeroContribution ? null
+            : round(round($caExamMarks + $finalExamMarks, 2) + $liveAttendance + $storedAssignment + $storedActivity, 2);
+        $outOfDate = $recalculated !== null && abs($recalculated - $storedTotal) > 0.01;
+        $weights = ResultContributionService::caAndExam($subjectContributions);
+
+        $base = array_merge($blank, [
+            'ca_absent' => $caConfirmedAbsent || $caAbsent,
+            'final_absent' => $finalConfirmedAbsent || $finalAbsent,
+            'has_zero_contribution' => $hasZeroContribution,
+            'out_of_date' => $outOfDate,
+            'stored_total' => $storedTotal,
+            'recalculated_total' => $recalculated,
+            'ca_weight' => $weights['ca'] ?? ($subjectMark->resolved_ca_weight ?? 0),
+            'exam_weight' => $weights['exam'] ?? ($subjectMark->resolved_exam_weight ?? 0),
+            'grade_point' => $point,
+            'counts_in_gpa' => $hasGrade,
+        ]);
+
+        if (!$wasExamined || !$hasMarksSubmitted) {
+            $isAbsent = $wasConfirmedAbsent || ($subjectMark->marks_locked ?? false) || ($subjectMark->attendance_locked ?? false);
+
+            return array_merge($base, [
+                'status' => $isAbsent ? 'ABS' : 'N/S', 'grade' => $isAbsent ? 'ABS' : 'N/S',
+                'attendance_marks' => $isAbsent ? '-' : round($storedAttendance, 1),
+                'ca_marks' => $isAbsent ? '-' : 'N/S', 'exam_marks' => $isAbsent ? '-' : 'N/S', 'total_marks' => $isAbsent ? '-' : 'N/S',
+                'is_absent' => $isAbsent, 'is_not_submitted' => !$isAbsent,
+            ]);
+        }
+
+        // The stored result, split for display: the final exam's share, the rest is CA.
+        $final = round($finalExamMarks, 2);
+        $totalCA = round($storedTotal - $final, 2);
+        $displayCA = round($totalCA - $storedAttendance, 2);
+        $displayExam = $final;
+        $finalMissing = $hasFinalExamType && !$hasFinalMarks && !$finalConfirmedAbsent;
+        if ($finalConfirmedAbsent && !$hasFinalMarks) {
+            $displayExam = 'ABS';
+        } elseif (!$hasFinalMarks) {
+            $displayExam = 'N/S';
+        }
+        if ($caConfirmedAbsent && !$hasCaMarks) {
+            $displayCA = 'ABS';
+        } elseif (!$hasCaMarks && !$hasStoredCaData) {
+            $displayCA = 'N/S';
+        }
+
+        return array_merge($base, [
+            'attendance_marks' => round($storedAttendance, 1),
+            'ca_marks' => $displayCA,
+            'exam_marks' => $displayExam,
+            'total_ca' => $totalCA,
+            'total_marks' => round($storedTotal, 2),
+            'grade' => $grade,
+            'status' => $passed ? 'P' : 'F',
+            'final_missing' => $finalMissing,
+        ]);
     }
 
     /**
@@ -2307,7 +2053,7 @@ class SenateDeliberationController extends Controller
         })->whereNotNull('total_marks');
 
         $total   = (clone $query)->count();
-        $passed  = (clone $query)->where('total_marks', '>=', 50)->count();
+        $passed  = (clone $query)->where('total_marks', '>=', 49.5)->count();
         $failed  = $total - $passed;
         $average = (clone $query)->avg('total_marks');
 
@@ -2409,7 +2155,7 @@ class SenateDeliberationController extends Controller
             })->whereNotNull('total_marks');
 
             $totalScripts = (clone $markQuery)->count();
-            $passedScripts = (clone $markQuery)->where('total_marks', '>=', 50)->count();
+            $passedScripts = (clone $markQuery)->where('total_marks', '>=', 49.5)->count();
 
             // Department breakdown
             $departments = [];
@@ -2430,7 +2176,7 @@ class SenateDeliberationController extends Controller
 
                 $deptTotal  = (clone $deptMarkQuery)->count();
                 if ($deptTotal === 0) continue;
-                $deptPassed = (clone $deptMarkQuery)->where('total_marks', '>=', 50)->count();
+                $deptPassed = (clone $deptMarkQuery)->where('total_marks', '>=', 49.5)->count();
 
                 $deptCourses = (clone $deptMarkQuery)->distinct('subject_id')->count('subject_id');
 
@@ -2529,7 +2275,7 @@ class SenateDeliberationController extends Controller
                     $examined = $markings->count();
                     if ($examined === 0) continue;
 
-                    $passed = $markings->where('total_marks', '>=', 50)->count();
+                    $passed = $markings->where('total_marks', '>=', 49.5)->count();
 
                     $ca_passed = 0;
                     $exam_passed = 0;
@@ -2580,7 +2326,7 @@ class SenateDeliberationController extends Controller
                     foreach ($gradeColTitles as $gt) { $gradeDist[$gt] = 0; }
                     foreach ($markings as $m) {
                         foreach ($gradesRef as $g) {
-                            if ($m->total_marks >= $g->min_mark && $m->total_marks <= $g->max_mark) {
+                            if (round($m->total_marks) >= $g->min_mark && round($m->total_marks) <= $g->max_mark) {
                                 $gradeDist[$g->title] = ($gradeDist[$g->title] ?? 0) + 1;
                                 break;
                             }
@@ -2715,7 +2461,7 @@ class SenateDeliberationController extends Controller
             $examined = $markings->count();
             if ($examined === 0) continue;
 
-            $passed  = $markings->where('total_marks', '>=', 50)->count();
+            $passed  = $markings->where('total_marks', '>=', 49.5)->count();
             $avgMark = round($markings->avg('total_marks'), 2);
             $passRate = round(($passed / $examined) * 100, 1);
 
@@ -2998,6 +2744,11 @@ class SenateDeliberationController extends Controller
             'signatures',
         ])->findOrFail($request->deliberation_id);
 
+        if ($deliberation->status !== SenateDeliberation::STATUS_COMPLETED) {
+            $this->refreshDeliberationPrograms($deliberation->session_id, $deliberation->semester_id, $deliberation);
+            $deliberation->load('programs.program.faculty');
+        }
+
         // Academic standing summary
         $standingCounts = AcademicStanding::where('session_id', $deliberation->session_id)
             ->where('semester_id', $deliberation->semester_id)
@@ -3019,10 +2770,12 @@ class SenateDeliberationController extends Controller
                 AcademicStanding::STANDING_PROBATION,
                 AcademicStanding::STANDING_RECOMMENDED_DISMISSAL,
             ])
-            ->with(['student', 'program'])
+            ->with(['student', 'program', 'enrollment'])
             ->orderBy('standing')
             ->orderBy('gpa', 'asc')
             ->get();
+        $studentDecisions = \App\Models\SenateStudentDecision::where('senate_deliberation_id', $deliberation->id)
+            ->get()->keyBy('student_enroll_id');
 
         // Overall stats
         $allGpas = AcademicStanding::where('session_id', $deliberation->session_id)
@@ -3038,7 +2791,7 @@ class SenateDeliberationController extends Controller
 
         $data = compact(
             'deliberation', 'standingCounts', 'programsByFaculty',
-            'flaggedStudents', 'overallStats'
+            'flaggedStudents', 'overallStats', 'studentDecisions'
         );
         $data['standingLabels'] = AcademicStanding::standingLabels();
         $data['decisionLabels'] = SenateDeliberation::decisionLabels();
@@ -3076,7 +2829,9 @@ class SenateDeliberationController extends Controller
 
         $choice = $this->chooseSemesters($request, Semester::where('status', 1)->get());
         if (empty($choice['ids'])) {
-            return redirect()->back()->with('error', __('Select a semester to export.'));
+            \Flasher\Laravel\Facade\Flasher::addError(__('Select a semester to export.'), __('msg_error'));
+
+        return redirect()->back();
         }
 
         // One semester: the workbook it always was.
@@ -3200,7 +2955,9 @@ class SenateDeliberationController extends Controller
 
         $choice = $this->chooseSemesters($request);
         if (empty($choice['ids'])) {
-            return redirect()->back()->with('error', 'No standings data to export. Please classify standings first.');
+            \Flasher\Laravel\Facade\Flasher::addError('No standings data to export. Please classify standings first.', __('msg_error'));
+
+        return redirect()->back();
         }
 
         // One semester: the workbook it always was.
@@ -3220,7 +2977,9 @@ class SenateDeliberationController extends Controller
         }
 
         if (empty($sheets)) {
-            return redirect()->back()->with('error', 'No standings data to export. Please classify standings first.');
+            \Flasher\Laravel\Facade\Flasher::addError('No standings data to export. Please classify standings first.', __('msg_error'));
+
+        return redirect()->back();
         }
 
         $session = Session::find($sessionId);

@@ -952,6 +952,12 @@ class ExamPublishingController extends Controller
                 Flasher::addError(__('Cannot publish Final Exam results. CA must be published first.'), __('Error'));
                 return redirect()->back();
             }
+
+            $notApproved = $this->senateNotApproved([[$examPublishingState->program_id, $examPublishingState->session_id, $examPublishingState->semester_id]]);
+            if ($notApproved) {
+                Flasher::addError($notApproved, __('Error'));
+                return redirect()->back();
+            }
         }
 
         // Check if there are marks to publish
@@ -1089,6 +1095,12 @@ class ExamPublishingController extends Controller
         $examType = ExamType::find($request->exam_type_id);
         if ($targetState === ExamPublishingState::STATE_PUBLISHED && $examType && $examType->is_final) {
             $unpublishedCA = [];
+            $notApproved = $this->senateNotApproved([[(int) $request->program_id, (int) $request->session_id, (int) $request->semester_id]]);
+            if ($notApproved) {
+                Flasher::addError($notApproved, __('Error'));
+                return redirect()->back();
+            }
+
             foreach ($subjectIds as $subjectId) {
                 $caPublished = app(ResultsWaiting::class)->caPublished($request->program_id, $request->session_id, $request->semester_id, $sectionId, $subjectId);
 
@@ -1268,6 +1280,12 @@ class ExamPublishingController extends Controller
         // Check for Final Exam CA prerequisite (per program)
         $examType = ExamType::find($request->exam_type_id);
         if ($targetState === ExamPublishingState::STATE_PUBLISHED && $examType && $examType->is_final) {
+            $notApproved = $this->senateNotApproved($states->map(fn ($st) => [(int) $st->program_id, (int) $st->session_id, (int) $st->semester_id])->all());
+            if ($notApproved) {
+                Flasher::addError($notApproved, __('Error'));
+                return redirect()->back();
+            }
+
             $unpublishedCA = [];
             foreach ($states as $state) {
                 $caPublished = app(ResultsWaiting::class)->caPublished($state->program_id, $state->session_id, $state->semester_id, $state->section_id, $state->subject_id);
@@ -1790,6 +1808,26 @@ class ExamPublishingController extends Controller
     /**
      * Check if transition is valid.
      */
+    /**
+     * Final exam results of a programme are published only once a senate
+     * meeting of that semester has approved the programme (approved, or
+     * approved with conditions). Returns why not, or null when every
+     * programme given ([program_id, session_id, semester_id]) is approved.
+     */
+    protected function senateNotApproved(array $scopes): ?string
+    {
+        $missing = [];
+        foreach (collect($scopes)->unique(fn ($s) => implode(':', $s)) as [$programId, $sessionId, $semesterId]) {
+            if (!\App\Models\SenateDeliberation::approvedFor((int) $programId, (int) $sessionId, (int) $semesterId)) {
+                $program = Program::find($programId);
+                $semester = Semester::find($semesterId);
+                $missing[] = ($program->short_code ?? $program->title ?? $programId) . ' (' . ($semester->title ?? $semesterId) . ')';
+            }
+        }
+
+        return $missing ? __('Final exam results can be published once the senate has approved them. Not approved yet: :programmes. Record the decision on Senate Deliberation > Deliberations.', ['programmes' => implode(', ', $missing)]) : null;
+    }
+
     protected function canTransition(string $fromState, string $toState): bool
     {
         return in_array($toState, $this->transitions[$fromState] ?? []);

@@ -29,12 +29,19 @@ class ExamMarksSyncService
      * @param int $subjectId
      * @return SubjectMarking|null
      */
-    public static function sync(int $studentEnrollId, int $subjectId): ?SubjectMarking
+    /**
+     * What sync() would store, without storing it: the exam marks (CA and
+     * final, contributed), the attendance mark, and with the assignments and
+     * activities already on the result, the total. Null for a migrated result
+     * or a course with no mark distribution. The senate preview uses it to
+     * tell a stored result that has fallen behind its exams or attendance.
+     *
+     * @return array{exam_marks: float, attendances: float, total_marks: float}|null
+     */
+    public static function compute(int $studentEnrollId, int $subjectId, ?SubjectMarking $current = null): ?array
     {
-        // A migrated result is the final mark from the school's old records;
-        // rebuilt from exams and attendance it would become 0.
         if (SubjectMarking::isMigrated($studentEnrollId, $subjectId)) {
-            return SubjectMarking::where('student_enroll_id', $studentEnrollId)->where('subject_id', $subjectId)->first();
+            return null;
         }
 
         // The mark distribution of the student's programme, in the year they sat it:
@@ -82,24 +89,44 @@ class ExamMarksSyncService
         }
         $attendanceMarks = round($attendanceMarks, 2);
 
+        $current ??= SubjectMarking::where('student_enroll_id', $studentEnrollId)->where('subject_id', $subjectId)->first();
+        // Preserve manually entered assignments/activities (from Subject Marking policy adjustments)
+        $kept = (float) optional($current)->assignments + (float) optional($current)->activities;
+
+        return [
+            'exam_marks' => $totalExamMarks,
+            'attendances' => $attendanceMarks,
+            'total_marks' => round($totalExamMarks + $attendanceMarks + $kept, 2),
+        ];
+    }
+
+    public static function sync(int $studentEnrollId, int $subjectId): ?SubjectMarking
+    {
+        // A migrated result is the final mark from the school's old records;
+        // rebuilt from exams and attendance it would become 0.
+        if (SubjectMarking::isMigrated($studentEnrollId, $subjectId)) {
+            return SubjectMarking::where('student_enroll_id', $studentEnrollId)->where('subject_id', $subjectId)->first();
+        }
+
+        $computed = static::compute($studentEnrollId, $subjectId);
+        if ($computed === null) {
+            return null;
+        }
+
         // --- Get or create subject_markings record ---
         $subjectMarking = SubjectMarking::firstOrNew([
             'student_enroll_id' => $studentEnrollId,
             'subject_id' => $subjectId,
         ]);
 
-        // Preserve manually entered assignments/activities (from Subject Marking policy adjustments)
-        $existingAssignments = (float)($subjectMarking->assignments ?? 0);
-        $existingActivities = (float)($subjectMarking->activities ?? 0);
-
-        // Update calculated fields
-        $subjectMarking->exam_marks = $totalExamMarks;
-        $subjectMarking->attendances = $attendanceMarks;
+        // Update calculated fields (assignments and activities are kept)
+        $subjectMarking->exam_marks = $computed['exam_marks'];
+        $subjectMarking->attendances = $computed['attendances'];
 
         // Total = exam + attendance + assignments + activities
-        $totalMarks = round($totalExamMarks + $attendanceMarks + $existingAssignments + $existingActivities, 2);
+        $totalMarks = $computed['total_marks'];
         $subjectMarking->total_marks = $totalMarks;
-        $subjectMarking->validated = ($totalMarks >= 50);
+        $subjectMarking->validated = (round($totalMarks) >= 50); // as the transcript rounds
 
         // Set workflow state for new records
         if (!$subjectMarking->exists) {

@@ -90,6 +90,29 @@ class SenateDeliberation extends Model
         return $this->hasMany(SenateDeliberationLog::class);
     }
 
+    public function studentDecisions(): HasMany
+    {
+        return $this->hasMany(SenateStudentDecision::class);
+    }
+
+    /**
+     * Has a senate meeting of this semester approved this programme's results?
+     * Final exam results are published only then.
+     */
+    public static function approvedFor(int $programId, int $sessionId, int $semesterId): bool
+    {
+        return SenateDeliberationProgram::where('program_id', $programId)
+            ->whereIn('decision', [self::DECISION_APPROVED, self::DECISION_APPROVED_WITH_CONDITIONS])
+            ->whereHas('deliberation', fn ($q) => $q->where('session_id', $sessionId)->where('semester_id', $semesterId))
+            ->exists();
+    }
+
+    /** Is this meeting's decision for the programme one that lets its final results be published? */
+    public static function approves(?string $decision): bool
+    {
+        return in_array($decision, [self::DECISION_APPROVED, self::DECISION_APPROVED_WITH_CONDITIONS], true);
+    }
+
     /* ─── Scopes ─── */
 
     public function scopeForSession($query, $sessionId)
@@ -166,6 +189,23 @@ class SenateDeliberation extends Model
 
         $num = str_pad($count + 1, 3, '0', STR_PAD_LEFT);
 
-        return 'SEN/' . ($session->session_year ?? 'XXXX') . '/SEM' . ($semester->semester_number ?? 'X') . '/' . $num;
+        return 'SEN/' . static::sessionCode($session) . '/' . static::semesterCode($semester) . '/' . $num;
+    }
+
+    /** "2025/2026" → "2025-2026" (a slash would split the meeting number). */
+    public static function sessionCode(?Session $session): string
+    {
+        return $session ? str_replace(['/', ' '], ['-', ''], (string) $session->title) : 'XXXX';
+    }
+
+    /** Year 1, first semester → "Y1S1"; its resit → "Y1S1R". */
+    public static function semesterCode(?Semester $semester): string
+    {
+        if (!$semester) {
+            return 'SX';
+        }
+        $code = ($semester->year ? 'Y' . $semester->year : '') . 'S' . ($semester->semester_type ?: $semester->id);
+
+        return $code . ($semester->is_resit ? 'R' : '');
     }
 }

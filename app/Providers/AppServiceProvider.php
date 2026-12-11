@@ -70,6 +70,8 @@ class AppServiceProvider extends ServiceProvider
         // Closes a resit request once its paper has been sat and marked, so a
         // spent resit stops reading as one still to come.
         \App\Models\SubjectMarking::observe(\App\Observers\SubjectMarkingObserver::class);
+        // a result follows its attendance (recalculated when the request ends)
+        \App\Models\StudentAttendance::observe(\App\Observers\StudentAttendanceObserver::class);
 
         // Every scheduler run leaves a timestamp, so the EdutrustPay screen can
         // say whether reports go out on their own or the scheduler was never

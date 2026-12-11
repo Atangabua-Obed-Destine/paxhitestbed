@@ -20,6 +20,54 @@
     <small class="text-muted">Generated: {{ now()->format('d F Y, H:i') }}</small>
 </div>
 
+{{-- ═══ RESULTS THAT HAVE FALLEN BEHIND ═══ --}}
+@php
+    $rpAllStudents = collect($faculty_student_matrices ?? [])->flatMap(fn ($f) => $f['programs'])->flatMap(fn ($p) => $p['students']);
+    $rpOutOfDate = $rpAllStudents->sum(fn ($r) => $r['summary']['courses_out_of_date'] ?? 0);
+    $rpIncomplete = $rpAllStudents->filter(fn ($r) => ($r['summary']['courses_incomplete'] ?? 0) > 0)->count();
+@endphp
+<div class="alert alert-light border mb-3 no-print" style="font-size:13px">
+    <i class="fas fa-info-circle text-primary"></i>
+    {{ __('Marks, grades and GPAs here are the stored results, the ones transcripts and result slips print: each total is rounded to a whole mark before it is graded.') }}
+    @if($rpIncomplete > 0)
+        <br><i class="fas fa-hourglass-half text-warning"></i>
+        {{ trans_choice('{1} 1 student has results not in yet (no result, nothing submitted, or the final exam not marked).|[2,*] :count students have results not in yet (no result, nothing submitted, or the final exam not marked).', $rpIncomplete, ['count' => $rpIncomplete]) }}
+        {{ __('They are left out of the academic standings until their results are in.') }}
+    @endif
+</div>
+@if($rpOutOfDate > 0)
+<div class="alert alert-warning mb-3 no-print d-flex justify-content-between align-items-center flex-wrap" role="alert">
+    <div>
+        <i class="fas fa-sync-alt"></i>
+        <strong>{{ trans_choice('{1} 1 result is out of date.|[2,*] :count results are out of date.', $rpOutOfDate, ['count' => $rpOutOfDate]) }}</strong>
+        {{ __('Their exams or attendance changed after they were calculated, so the transcript shows an older mark. They are marked') }} <i class="fas fa-sync-alt text-warning"></i> {{ __('in the student results.') }}
+    </div>
+    @can('senate-deliberation-create')
+    <button type="button" class="btn btn-sm btn-warning rp-recalc-open" data-session="{{ $selected_session }}" data-semester="{{ $selected_semester }}" data-bk="{{ $bk }}">
+        <i class="fas fa-calculator"></i> {{ __('Review and recalculate') }}
+    </button>
+    @endcan
+</div>
+<div class="modal fade" id="rpRecalcModal{{ $bk }}" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-xl" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">{{ __('Recalculate out-of-date results') }}</h5>
+                <button type="button" class="btn-close close" data-bs-dismiss="modal" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-2">{{ __('Each result below is worked out again from its exams and attendance. Published results change too, so the transcript shows the new mark. Untick any you want to leave as they are.') }}</p>
+                <div class="rp-recalc-body"><i class="fas fa-spinner fa-spin"></i> {{ __('Loading…') }}</div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" data-dismiss="modal">{{ __('Cancel') }}</button>
+                <button type="button" class="btn btn-warning rp-recalc-confirm" disabled><i class="fas fa-check"></i> {{ __('Recalculate the ticked results') }}</button>
+            </div>
+        </div>
+    </div>
+</div>
+@endif
+
 {{-- ═══ KPI CARDS ═══ --}}
 <div class="row mb-3">
     <div class="col-md-2 col-sm-4 col-6 mb-2">
@@ -916,7 +964,7 @@
                                                                 <td class="text-center text-muted">-</td>
                                                                 <td class="text-center text-muted">-</td>
 
-                                                            @elseif($c['status'] === 'N/S' || $c['is_not_submitted'])
+                                                            @elseif($c['status'] === 'N/S' || $c['status'] === 'NP' || $c['is_not_submitted'])
                                                                 {{-- NOT SUBMITTED --}}
                                                                 <td class="text-center text-warning" style="border-left:2px solid #dee2e6; font-style:italic; font-size:0.75em;">
                                                                     {{ is_numeric($c['attendance_marks']) ? number_format($c['attendance_marks'], 1) : $c['attendance_marks'] }}
@@ -979,6 +1027,12 @@
                                                                 {{-- Total --}}
                                                                 <td class="text-center font-weight-bold {{ $c['status'] === 'P' ? 'text-success' : 'text-danger' }}">
                                                                     {{ is_numeric($c['total_marks']) ? number_format($c['total_marks'], 1) : $c['total_marks'] }}
+                                                                    @if(!empty($c['out_of_date']))
+                                                                        <i class="fas fa-sync-alt text-warning" style="font-size:0.7em;" title="{{ __('Out of date: the exams and attendance now give :to (stored :from). Recalculate it above.', ['to' => $c['recalculated_total'], 'from' => $c['stored_total']]) }}"></i>
+                                                                    @endif
+                                                                    @if(!empty($c['migrated']))
+                                                                        <i class="fas fa-history text-muted" style="font-size:0.7em;" title="{{ __('Result brought over from the school\'s earlier records') }}"></i>
+                                                                    @endif
                                                                     @if($c['has_zero_contribution'] && is_numeric($c['total_marks']))
                                                                         <i class="fas fa-exclamation-triangle text-warning" style="font-size:0.6em;"></i>
                                                                     @endif

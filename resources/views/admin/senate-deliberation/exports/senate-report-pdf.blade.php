@@ -224,10 +224,12 @@
                     <th>Program</th>
                     <th style="text-align:center">GPA</th>
                     <th>Standing</th>
+                    <th>Senate decision</th>
                 </tr>
             </thead>
             <tbody>
                 @foreach($flaggedStudents as $idx => $fs)
+                @php $fsDecision = ($studentDecisions ?? collect())->get($fs->student_enroll_id); @endphp
                 <tr>
                     <td>{{ $idx + 1 }}</td>
                     <td><strong>{{ $fs->enrollment->matricule ?? $fs->student->student_id ?? 'N/A' }}</strong></td>
@@ -246,6 +248,13 @@
                             };
                         @endphp
                         <span class="badge {{ $fsBadge }}">{{ $standingLabels[$fs->standing] ?? ucfirst($fs->standing) }}</span>
+                    </td>
+                    <td style="font-size:9px;">
+                        @if($fsDecision)
+                            {{ $fsDecision->label() }}@if($fsDecision->note)<br><em>{{ $fsDecision->note }}</em>@endif
+                        @else
+                            <span style="color:#999">Not decided</span>
+                        @endif
                     </td>
                 </tr>
                 @endforeach

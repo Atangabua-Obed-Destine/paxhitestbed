@@ -46,6 +46,8 @@ class SenateDeliberationLog extends Model
     public const ACTION_STANDING_CLASSIFIED = 'standing_classified';
     public const ACTION_SIGNATURE_ADDED    = 'signature_added';
     public const ACTION_EXPORTED           = 'exported';
+    public const ACTION_SIGNATURE_REMOVED  = 'signature_removed';
+    public const ACTION_STUDENT_DECIDED    = 'student_decided';
 
     public static function actionLabels(): array
     {
@@ -58,6 +60,8 @@ class SenateDeliberationLog extends Model
             self::ACTION_STANDING_CLASSIFIED => 'Standing Classified',
             self::ACTION_SIGNATURE_ADDED    => 'Signature Added',
             self::ACTION_EXPORTED           => 'Report Exported',
+            self::ACTION_SIGNATURE_REMOVED  => 'Signature Removed',
+            self::ACTION_STUDENT_DECIDED    => 'Student Decision',
         ];
     }
 }

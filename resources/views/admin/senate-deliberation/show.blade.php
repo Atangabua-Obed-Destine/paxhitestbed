@@ -155,6 +155,10 @@
                         </h5>
                     </div>
                     <div class="card-block">
+                        <p class="text-muted small mb-3">
+                            <i class="fas fa-info-circle"></i>
+                            {{ __('Final exam results of a programme can be published once its decision here is Approved or Approved with conditions.') }}
+                        </p>
                         @foreach($programsByFaculty as $facTitle => $facPrograms)
                         <div class="mb-4">
                             <h6 class="border-bottom pb-2 mb-3">
@@ -266,6 +270,87 @@
                             </div>
                         </div>
                         @endforeach
+                    </div>
+                </div>
+            </div>
+
+            {{-- ══════════════════════════════════════════════════════════════════
+                 STUDENTS FLAGGED BY THEIR STANDING
+            ══════════════════════════════════════════════════════════════════ --}}
+            <div class="col-sm-12" id="student-decisions">
+                <div class="card">
+                    <div class="card-header">
+                        <h5><i class="fas fa-user-check"></i> {{ __('Students flagged by their standing') }}
+                            <span class="badge bg-secondary float-end">{{ $flaggedStandings->count() }}</span>
+                        </h5>
+                    </div>
+                    <div class="card-block">
+                        @if(empty($standingCounts))
+                        <div class="alert alert-info mb-0">
+                            <i class="fas fa-info-circle"></i>
+                            {{ __('Standings have not been worked out for this semester yet. Use "Generate Standings" on the senate dashboard so the students on warning, probation or recommended for dismissal appear here.') }}
+                        </div>
+                        @elseif($flaggedStandings->isEmpty())
+                        <p class="text-success mb-0"><i class="fas fa-check-circle"></i> {{ __('No student is on warning, probation or recommended for dismissal.') }}</p>
+                        @else
+                        <p class="text-muted small">
+                            {{ __('Students do not repeat a year: they continue and carry over the courses they failed. Record what the senate decided for each student below.') }}
+                        </p>
+                        @php $sdLocked = $deliberation->status === \App\Models\SenateDeliberation::STATUS_COMPLETED; @endphp
+                        <form method="POST" action="{{ route('admin.senate-deliberation.student-decisions', $deliberation->id) }}">
+                            @csrf
+                            <div class="table-responsive">
+                                <table class="table table-sm table-bordered align-middle">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>{{ __('Matricule') }}</th>
+                                            <th>{{ __('Student') }}</th>
+                                            <th>{{ __('Program') }}</th>
+                                            <th class="text-center">{{ __('GPA') }}</th>
+                                            <th class="text-center">{{ __('Failed') }}</th>
+                                            <th>{{ __('Standing') }}</th>
+                                            <th style="min-width:230px">{{ __('Senate decision') }}</th>
+                                            <th style="min-width:180px">{{ __('Note') }}</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach($flaggedStandings as $fs)
+                                        @php $sd = $studentDecisions->get($fs->student_enroll_id); @endphp
+                                        <tr>
+                                            <td class="text-nowrap">{{ $fs->enrollment->matricule ?? $fs->student->student_id ?? '—' }}</td>
+                                            <td>{{ trim(($fs->student->first_name ?? '') . ' ' . ($fs->student->last_name ?? '')) }}</td>
+                                            <td class="small">{{ $fs->program->title ?? '—' }}</td>
+                                            <td class="text-center">{{ number_format((float) $fs->gpa, 2) }}</td>
+                                            <td class="text-center">{{ $fs->courses_failed }}</td>
+                                            <td><span class="badge {{ $fs->standing_badge }}">{{ $fs->standing_label }}</span></td>
+                                            <td>
+                                                <select name="decisions[{{ $fs->student_enroll_id }}][decision]" class="form-select form-select-sm" @if($sdLocked) disabled @endif>
+                                                    <option value="">{{ __('Not decided yet') }}</option>
+                                                    @foreach($studentDecisionLabels as $dKey => $dLabel)
+                                                    <option value="{{ $dKey }}" @selected(optional($sd)->decision === $dKey)>{{ $dLabel }}</option>
+                                                    @endforeach
+                                                </select>
+                                                @if($sd)
+                                                <small class="text-muted">{{ optional($sd->decider)->name }} · {{ $sd->updated_at?->format('d M Y') }}</small>
+                                                @endif
+                                            </td>
+                                            <td>
+                                                <input type="text" name="decisions[{{ $fs->student_enroll_id }}][note]" value="{{ optional($sd)->note }}" maxlength="1000" class="form-control form-control-sm" @if($sdLocked) disabled @endif>
+                                            </td>
+                                        </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+                            @can('senate-deliberation-create')
+                            @if(!$sdLocked)
+                            <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-save"></i> {{ __('Save student decisions') }}</button>
+                            @else
+                            <small class="text-muted">{{ __('This meeting is completed, so its decisions can no longer change.') }}</small>
+                            @endif
+                            @endcan
+                        </form>
+                        @endif
                     </div>
                 </div>
             </div>

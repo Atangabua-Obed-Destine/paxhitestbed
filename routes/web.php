@@ -648,6 +648,8 @@ Route::middleware(['auth:web', 'XSS', 'license'])->name('admin.')->namespace('Ad
     Route::put('exam/senate-deliberation/{id}', 'SenateDeliberationController@updateDeliberation')->name('senate-deliberation.update');
     Route::post('exam/senate-deliberation/{deliberation_id}/program-decision', 'SenateDeliberationController@programDecision')->name('senate-deliberation.program-decision');
     Route::post('exam/senate-deliberation/{deliberation_id}/add-signature', 'SenateDeliberationController@addSignature')->name('senate-deliberation.add-signature');
+    Route::post('exam/senate-deliberation/{deliberation_id}/student-decisions', 'SenateDeliberationController@studentDecisions')->name('senate-deliberation.student-decisions');
+    Route::post('exam/senate-deliberation/results-preview/recalculate', 'SenateDeliberationController@recalculate')->name('senate-deliberation.recalculate');
     Route::delete('exam/senate-deliberation/signature/{signature_id}', 'SenateDeliberationController@removeSignature')->name('senate-deliberation.remove-signature');
     Route::post('exam/senate-deliberation/export-pdf', 'SenateDeliberationController@exportPdf')->name('senate-deliberation.export-pdf');
     Route::post('exam/senate-deliberation/export-excel', 'SenateDeliberationController@exportExcel')->name('senate-deliberation.export-excel');
