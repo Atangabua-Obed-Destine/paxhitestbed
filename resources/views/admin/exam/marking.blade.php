@@ -607,12 +607,41 @@
                         <small class="text-muted ml-2">{{ __('Bulk-record class attendance for CA: set the date range and total classes held, then type the classes each student attended in the table below.') }}</small>
                     </div>
                     <div class="card-block p-3">
-                        @php $unrecorded = count($attendance_unrecorded ?? []); @endphp
+                        @php
+                            $unrecorded = count($attendance_unrecorded ?? []);
+                            $attCounts = collect($attendance_counts ?? []);
+                            $attCounting = $attCounts->where('weight', '>', 0);
+                            $attNotCounting = $attCounts->where('weight', '<=', 0);
+                            $fmtW = fn ($w) => rtrim(rtrim(number_format((float) $w, 2), '0'), '.');
+                            $countingLabel = $attCounting->pluck('weight')->map($fmtW)->unique()->implode(' ' . __('or') . ' ');
+                        @endphp
+                        {{-- Does attendance count toward the mark? Each programme's mark distribution says. --}}
+                        @if($attCounts->isNotEmpty())
+                        <div class="mb-3 small" id="attendance-counts">
+                            @if($attNotCounting->isEmpty())
+                                <div><i class="fas fa-check-circle text-success"></i> <strong>{{ __('Attendance counts toward the mark: :w% of it.', ['w' => $countingLabel]) }}</strong>
+                                    {{ __('A student who attends every class gets all :w.', ['w' => $countingLabel]) }}</div>
+                            @elseif($attCounting->isEmpty())
+                                <div><i class="fas fa-info-circle text-info"></i> <strong>{{ __('Attendance does not count toward the mark for this course.') }}</strong>
+                                    {{ __('Its mark distribution gives attendance 0%. Recording it is optional: it is kept in the attendance register and can still decide who may sit the final exam.') }}</div>
+                            @else
+                                @foreach($attCounting as $c)
+                                <div><i class="fas fa-check-circle text-success"></i> <strong>{{ __('Counts for :w% of the mark', ['w' => $fmtW($c['weight'])]) }}</strong>
+                                    &mdash; {{ implode(', ', $c['programs']) }} ({{ trans_choice('{1} 1 student|[2,*] :count students', $c['students'], ['count' => $c['students']]) }})</div>
+                                @endforeach
+                                @foreach($attNotCounting as $c)
+                                <div><i class="fas fa-minus-circle text-muted"></i> <strong>{{ __('Not counted in the mark') }}</strong>
+                                    &mdash; {{ implode(', ', $c['programs']) }} ({{ trans_choice('{1} 1 student|[2,*] :count students', $c['students'], ['count' => $c['students']]) }}):
+                                    {{ __('their mark distribution gives attendance 0%. It is still recorded for the register and exam eligibility.') }}</div>
+                                @endforeach
+                            @endif
+                        </div>
+                        @endif
                         @if($unrecorded)
                         <div class="alert alert-warning py-2 mb-3" id="attendance-unrecorded" role="alert">
                             <i class="fas fa-exclamation-triangle"></i>
                             <strong>{{ trans_choice('{1} No attendance is recorded for 1 student on this sheet.|[2,*] No attendance is recorded for :count students on this sheet.', $unrecorded, ['count' => $unrecorded]) }}</strong>
-                            {{ __('Attendance counts for :w% of this course: without it they get 0 of the :w. Set the dates and total classes below and type the classes each student attended, or take attendance in the register.', ['w' => rtrim(rtrim(number_format((float) $attendance_weight, 2), '0'), '.')]) }}
+                            {{ __('Attendance counts for :w% of their mark: without it they get 0 of the :w. Set the dates and total classes below and type the classes each student attended, or take attendance in the register.', ['w' => $countingLabel !== '' ? $countingLabel : rtrim(rtrim(number_format((float) $attendance_weight, 2), '0'), '.')]) }}
                         </div>
                         @endif
                         {{-- These inputs belong to the marks form (#marksForm) so the single
@@ -858,6 +887,7 @@
             inp.classList.toggle('is-invalid', bad);
             inp.title = bad ? "{{ __('Cannot be more than the classes held') }} (" + T + ")" : "{{ __('How many of the classes held the student attended. Blank: nothing recorded.') }}";
             if(!span){ return; }
+            if(w <= 0){ return; } // the student's programme gives attendance no marks: the cell says "Not counted"
             if(inp.value === ''){ span.textContent = '–'; return; } // blank records nothing
             if(isNaN(T) || T <= 0 || bad){ span.textContent = '?'; return; }
             var score = w * P / T; // attended / held x the weight

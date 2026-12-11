@@ -263,6 +263,17 @@ try {
     step('F', "each student's live score uses their own attendance weight (0 and 10)", preg_match('/name="presents\[' . $a->id . '\]"[^>]*data-weight="0"/s', $html) === 1
         && preg_match('/name="presents\[' . $b->id . '\]"[^>]*data-weight="10"/s', $html) === 1 && str_contains($html, 'value="0 or 10"'));
 
+    $progTitle = fn ($e) => DB::table('programs')->where('id', $e->program_id)->value('title');
+    step('F', 'the sheet says per programme whether attendance counts: 10% for B, not counted for A',
+        str_contains($html, 'Counts for 10% of the mark') && str_contains($html, 'Not counted in the mark') && str_contains($html, e($progTitle($b))) && str_contains($html, e($progTitle($a))));
+    step('F', "A's row says Not counted instead of a score, B's shows a score out of 10",
+        preg_match('/data-enroll="' . $a->id . '" data-counts="0"[^>]*>Not counted</s', $html) === 1 && preg_match('/att-score[^"]*" data-enroll="' . $b->id . '">0<\/span><span[^>]*> \/ 10</s', $html) === 1);
+    if (str_contains($html, 'id="attendance-unrecorded"')) {
+        step('F', 'the missing-attendance warning names the 10%, not A\'s 0%', str_contains($html, 'Attendance counts for 10% of their mark'));
+    }
+    $own = (string) $send('GET', '/admin/exam/exam-marking?' . http_build_query($sheetQ))->getContent();
+    step('F', "A's own sheet: attendance does not count toward the mark", str_contains($own, 'Attendance does not count toward the mark for this course.'));
+
     $att = fn ($e) => DB::table('student_attendances')->where('student_enroll_id', $e->id)->where('subject_id', $shared)->selectRaw('count(*) n, sum(attendance = 2) absent')->first();
     $range = ['start_date' => '2026-11-02', 'end_date' => '2026-11-30', 'total_classes' => 10];
     Exam::where('student_enroll_id', $b->id)->where('subject_id', $shared)->update(['marks_locked' => 0]);

@@ -377,6 +377,7 @@ class ExamMarkingController extends Controller
         $data['mig_total_classes'] = $request->total_classes;
         $data['mig_absences']      = [];
         $data['mig_presents']      = []; // what the sheet shows: classes attended
+        $data['attendance_counts'] = []; // [weight, students, programmes]: who gets marks for attendance
         $data['mig_weights']       = []; // each student's own attendance weight (programme + year)
         $data['mig_actual_marks']  = []; // true attendance mark across ALL dates for the subject
         $data['attendance_unrecorded'] = []; // students with no attendance at all on a course that weighs it
@@ -416,6 +417,12 @@ class ExamMarkingController extends Controller
                 ->get()
                 ->groupBy('student_enroll_id');
             $data['mig_weights'] = $weightOf;
+            // does attendance count toward the mark? said per programme, as each has its own distribution
+            $titles = \App\Models\Program::whereIn('id', $enrolOf->pluck('program_id')->unique())->pluck('title', 'id');
+            $data['attendance_counts'] = collect($weightOf)->map(fn ($w, $eid) => ['w' => round((float) $w, 2) + 0, 'p' => optional($enrolOf[$eid] ?? null)->program_id])
+                ->groupBy('w')->map(fn ($g, $w) => ['weight' => (float) $w, 'students' => $g->count(),
+                    'programs' => $g->pluck('p')->unique()->map(fn ($p) => $titles[$p] ?? null)->filter()->sort()->values()->all()])
+                ->sortByDesc('weight')->values()->all();
             foreach ($enrollIds as $eid) {
                 $weight  = $weightOf[$eid] ?? (float) $data['attendance_weight'];
                 $recs    = $grouped->get($eid)?->where('subject_id', $courseOf[$eid] ?? (int) $request->subject) ?? collect();

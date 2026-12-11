@@ -175,13 +175,22 @@
                            value="{{ old('presents.' . $row->student_enroll_id, $mig_presents[$row->student_enroll_id] ?? '') }}"
                            @if($is_closed) disabled @endif>
                 </td>
+                @php $attW = (float) ($mig_weights[$row->student_enroll_id] ?? ($attendance_weight ?? 0)); @endphp
+                @if($attW > 0)
                 <td class="n">
-                    <span class="att-score exm-tag exm-num" data-enroll="{{ $row->student_enroll_id }}">0</span>
+                    <span class="att-score exm-tag exm-num" data-enroll="{{ $row->student_enroll_id }}">0</span><span class="exm-num" style="color:var(--muted);font-size:.85em"> / {{ round($attW, 2) + 0 }}</span>
                 </td>
                 <td class="n">
                     <span class="att-actual exm-tag exm-num" data-enroll="{{ $row->student_enroll_id }}"
-                          title="{{ __('Actual graded attendance mark across all recorded dates') }}">{{ $mig_actual_marks[$row->student_enroll_id] ?? 0 }}</span>
+                          title="{{ __('Actual graded attendance mark across all recorded dates') }}">{{ $mig_actual_marks[$row->student_enroll_id] ?? 0 }}</span><span class="exm-num" style="color:var(--muted);font-size:.85em"> / {{ round($attW, 2) + 0 }}</span>
                 </td>
+                @else
+                {{-- this student's programme gives attendance no marks: recorded, not counted --}}
+                <td colspan="2" style="text-align:center">
+                    <span class="att-score exm-tag" data-enroll="{{ $row->student_enroll_id }}" data-counts="0"
+                          title="{{ __('Their mark distribution gives attendance 0%: it is recorded, not counted in the mark.') }}">{{ __('Not counted') }}</span>
+                </td>
+                @endif
                 @endif
 
                 <td>
