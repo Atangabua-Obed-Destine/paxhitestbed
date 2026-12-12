@@ -21,7 +21,7 @@
  *
  * Everything runs inside one transaction that is rolled back.
  *
- *   php scripts/payroll_hours_test.php
+ *   php scripts/payroll_hours_test.php [https://staff.example.org]
  */
 
 require __DIR__ . '/../vendor/autoload.php';
@@ -59,6 +59,9 @@ function section(string $title): void
 }
 
 $host = $argv[1] ?? 'http://localhost';
+
+// Nothing leaves the building: mail is kept in memory.
+config(['mail.default' => 'array', 'queue.default' => 'sync']);
 
 app('session.store')->start();
 $admin = App\User::whereHas('roles', fn ($q) => $q->where('name', 'Super Admin'))->first();
