@@ -51,6 +51,7 @@ class PayrollSettingController extends Controller
             'bank_file_decimals' => 'required|integer|between:0,2',
             'advance_account_id' => 'nullable|integer|exists:chart_of_accounts,id',
             'advance_payment_account_id' => 'nullable|integer|exists:chart_of_accounts,id|different:advance_account_id',
+            'hours_warning_threshold' => 'nullable|integer|between:0,744',
         ], [
             'bank_file_columns.required' => __('Choose at least one column for the bank file.'),
             'advance_payment_account_id.different' => __('The account loans are paid from must differ from the staff advances account.'),
@@ -78,6 +79,7 @@ class PayrollSettingController extends Controller
             'bank_file_decimals' => (int) $request->bank_file_decimals,
             'advance_account_id' => $request->advance_account_id ?: null,
             'advance_payment_account_id' => $request->advance_payment_account_id ?: null,
+            'hours_warning_threshold' => $request->filled('hours_warning_threshold') ? (int) $request->hours_warning_threshold : null,
             'updated_by' => Auth::guard('web')->user()->id,
         ])->save();
 

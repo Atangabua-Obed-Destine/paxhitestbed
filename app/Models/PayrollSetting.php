@@ -16,7 +16,7 @@ class PayrollSetting extends Model
         'require_approval', 'carry_over_lines', 'prorate_partial_months', 'proration_basis',
         'staff_payslips_enabled', 'email_payslip_on_pay',
         'bank_file_columns', 'bank_file_delimiter', 'bank_file_header', 'bank_file_reference', 'bank_file_decimals',
-        'advance_account_id', 'advance_payment_account_id', 'updated_by',
+        'advance_account_id', 'advance_payment_account_id', 'hours_warning_threshold', 'updated_by',
     ];
 
     protected $casts = [
@@ -28,6 +28,7 @@ class PayrollSetting extends Model
         'bank_file_header' => 'boolean',
         'bank_file_columns' => 'array',
         'bank_file_decimals' => 'integer',
+        'hours_warning_threshold' => 'integer',
     ];
 
     /** Columns the bank file can carry, in the order offered. */
@@ -88,6 +89,7 @@ class PayrollSetting extends Model
             'bank_file_header' => true,
             'bank_file_reference' => 'SALARY {MONTH} {YEAR}',
             'bank_file_decimals' => 0,
+            'hours_warning_threshold' => 120,
         ];
     }
 

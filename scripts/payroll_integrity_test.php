@@ -421,7 +421,7 @@ try {
         $hHtml = $call('GET', "/admin/staff/payroll-generate/{$hourly->id}/$month/$year")->getContent();
         $hEarning = (float) $input($hHtml, 'total_earning');
         check('the earning is the rate times the 22.5 hours present', $close($hEarning, round($rateHour * 22.5), 0.5), $m($hEarning) . ' vs ' . $m($rateHour * 22.5));
-        check('the page says how many hours at what rate', str_contains($hHtml, '22.5 hours present this month'));
+        check('the page says how many hours were taken from the register', str_contains($hHtml, 'The hours on the claim form (22.5 h)') && str_contains($hHtml, 'taken from the hourly attendance register'));
         check('and warns about the session with no times', str_contains($hHtml, 'has no start or end time'));
 
         $hForm = ['user_id' => $hourly->id, 'salary_month' => $salaryMonth, 'allowance_titles' => [], 'allowances' => []];

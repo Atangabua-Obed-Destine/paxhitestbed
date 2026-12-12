@@ -16,7 +16,7 @@ class Payroll extends Model
      * @var array
      */
     protected $fillable = [
-        'user_id', 'basic_salary', 'salary_type', 'total_earning', 'total_allowance', 'bonus', 'total_deduction', 'gross_salary', 'taxable_salary', 'hours_worked', 'paid_days', 'period_days', 'tax', 'employer_tax', 'net_salary', 'total_cost', 'salary_month', 'pay_date', 'payment_method', 'payment_account_id', 'bank_account_id', 'note', 'status', 'approved_by', 'approved_at', 'payslip_emailed_at', 'created_by', 'updated_by',
+        'user_id', 'basic_salary', 'salary_type', 'total_earning', 'total_allowance', 'bonus', 'total_deduction', 'gross_salary', 'taxable_salary', 'hours_worked', 'claim_reference', 'paid_days', 'period_days', 'tax', 'employer_tax', 'net_salary', 'total_cost', 'salary_month', 'pay_date', 'payment_method', 'payment_account_id', 'bank_account_id', 'note', 'status', 'approved_by', 'approved_at', 'payslip_emailed_at', 'created_by', 'updated_by',
     ];
 
     protected $casts = [
@@ -52,6 +52,12 @@ class Payroll extends Model
     public function isApproved(): bool
     {
         return !empty($this->approved_at);
+    }
+
+    /** The hours (and other units) this payroll pays, from the claim form. */
+    public function hourLines()
+    {
+        return $this->hasMany(PayrollHourLine::class, 'payroll_id', 'id')->orderBy('sort')->orderBy('id');
     }
 
     /** Each tax's share of this payroll, as it was charged. */

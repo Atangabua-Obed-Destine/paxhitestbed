@@ -180,7 +180,7 @@ check('income tax rates are in force for the month', $incomeTax !== null && $inc
 
 $printSetting = DB::table('print_settings')->where('slug', 'pay-slip')->first();
 if (!$printSetting) {
-    finding('No pay-slip print setting exists (Staff > Pay Slip Setting). The payslip print route needs one, and the print button on the payroll list is hidden until it exists.');
+    finding('No pay-slip print setting exists (Staff > Pay Slip Setting): payslips print in the default layout until one is saved.');
 }
 
 // ---------------------------------------------------------------------------
@@ -366,7 +366,7 @@ check('the staff member\'s row now offers Pay', $payroll && strpos($html, "#payM
 check('and not yet Unpay', $payroll && strpos($html, "#unpayModal-{$staff->id}") === false);
 check('and is marked Generated', strpos($html, __('status_generated')) !== false);
 if (!$printSetting) {
-    check('without a pay-slip setting the list has no print link at all (see finding)', strpos($html, '/admin/staff/payroll-print/') === false);
+    check('an unpaid payroll has no print link yet', strpos($html, '/admin/staff/payroll-print/') === false);
 }
 
 // ---------------------------------------------------------------------------
@@ -491,7 +491,7 @@ section('The payslip');
 
 $response = $call('GET', "/admin/staff/payroll-print/{$payroll->id}");
 if (!$printSetting) {
-    check('without a pay-slip setting the payslip cannot be printed (see finding)', $response->getStatusCode() === 404, 'status ' . $response->getStatusCode());
+    check('without a pay-slip setting the payslip still prints, in the default layout', $response->getStatusCode() === 200 && str_contains($response->getContent(), 'Earnings'), 'status ' . $response->getStatusCode());
 
     // Configure one through the real screen, as the admin would.
     $response = $call('POST', '/admin/staff/pay-slip-setting', [

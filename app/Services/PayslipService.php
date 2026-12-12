@@ -25,7 +25,7 @@ class PayslipService
      */
     public function data(Payroll $payroll): array
     {
-        $payroll->loadMissing(['user.department', 'user.designation', 'details', 'bankAccount', 'taxLines', 'approver']);
+        $payroll->loadMissing(['user.department', 'user.designation', 'details', 'hourLines.subject', 'hourLines.program', 'bankAccount', 'taxLines', 'approver']);
 
         $lines = $payroll->taxLines->map(fn ($l) => [
             'label' => $l->label,
@@ -46,7 +46,7 @@ class PayslipService
 
         return [
             'row' => $payroll,
-            'print' => PrintSetting::where('slug', 'pay-slip')->first(),
+            'print' => PrintSetting::payslip(),
             'path' => 'print-setting',
             'tax_lines' => $lines,
             'tax_lines_reconcile' => $reconcile,

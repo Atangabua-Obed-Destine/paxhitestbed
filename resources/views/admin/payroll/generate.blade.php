@@ -481,7 +481,7 @@
                                     </div>
                                     <div class="col-6">
                                         <div class="salary-highlight">
-                                            <div class="sal-label">{{ __('field_basic_salary') }}</div>
+                                            <div class="sal-label">{{ $is_hourly ? __('Hourly rate (staff record)') : __('field_basic_salary') }}</div>
                                             <div class="sal-value">
                                                 @if(isset($setting->decimal_place))
                                                 {{ format_amount((float)$basic_salary) }}
@@ -584,6 +584,81 @@
                 <input type="hidden" name="basic_salary" value="{{ round($basic_salary, 2) }}">
                 <input type="hidden" name="salary_type" value="{{ $row->salary_type }}">
                 <input type="hidden" name="salary_month" value="{{ date("Y-m-d", strtotime($selected_year.'-'.$selected_month.'-01')) }}">
+                <input type="hidden" name="hours_posted" value="1">
+
+                {{-- Hours from the signed claim form: the whole pay of staff
+                     paid by the hour, extra teaching for salaried staff. --}}
+                @php
+                    $hourRowsStart = count($start_hours) ? $start_hours : ($is_hourly ? [['activity' => 'lecture']] : []);
+                    $hourUnitColumn = fn ($activity) => __($hour_units[$hour_activities[$activity]['unit'] ?? 'hour']['column'] ?? 'Hours');
+                @endphp
+                <div class="card section-card mb-3" id="hoursCard">
+                    <div class="card-header">
+                        <div class="d-flex align-items-start justify-content-between flex-wrap w-100">
+                            <div>
+                                <h5><i class="fas fa-chalkboard-teacher text-primary mr-2"></i>{{ $is_hourly ? __('Hours taught this month') : __('Extra teaching hours') }}</h5>
+                                <p class="section-desc mb-0">
+                                    @if($is_hourly)
+                                        {{ __('Enter the hours from the signed claim form, one line per course and activity. The pay is the hours times the rate of each line.') }}
+                                    @else
+                                        {{ __('Only for hours paid on top of the salary, such as extra teaching. Leave empty otherwise.') }}
+                                    @endif
+                                    {{ __('Leave the rate blank to use the rate that applies; type one only if the claim form agrees a different rate.') }}
+                                </p>
+                            </div>
+                            <div class="mt-2 mt-md-0">
+                                @can('payroll-setting')
+                                <a href="{{ route('admin.hourly-rate.index') }}" target="_blank" class="btn btn-outline-secondary btn-sm mr-1"><i class="fas fa-tags mr-1"></i>{{ __('Hourly rate card') }}</a>
+                                @endcan
+                                <button type="button" id="addHourLine" class="btn btn-primary btn-sm"><i class="fas fa-plus mr-1"></i>{{ __('Add line') }}</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card-block">
+                        <div class="row mb-2">
+                            <div class="form-group col-md-5 mb-1">
+                                <label for="claim_reference" class="form-label" style="font-size: 12px;">{{ __('Claim form reference') }}</label>
+                                <input type="text" class="form-control form-control-sm" name="claim_reference" id="claim_reference" maxlength="100" value="{{ $claim_reference }}" placeholder="{{ __('e.g. form number, or "signed by HOD 28 Nov"') }}">
+                            </div>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table table-sm mb-1" id="hourLinesTable" style="font-size: 13px;">
+                                <thead>
+                                    <tr>
+                                        <th style="min-width: 150px;">{{ __('Activity') }}</th>
+                                        <th style="min-width: 220px;">{{ __('Course') }}</th>
+                                        <th style="min-width: 160px;">{{ __('Programme') }}</th>
+                                        <th style="width: 95px;" class="hour-qty-head">{{ __('Hours') }}</th>
+                                        <th style="width: 130px;">{{ __('Rate') }} ({!! $setting->currency_symbol !!})</th>
+                                        <th style="width: 110px;" class="text-right">{{ __('field_amount') }}</th>
+                                        <th style="min-width: 140px;">{{ __('Note') }}</th>
+                                        <th style="width: 40px;"></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="hourLines">
+                                    @foreach($hourRowsStart as $line)
+                                        @include('admin.payroll.partials.hour-line', ['line' => $line])
+                                    @endforeach
+                                </tbody>
+                                <tfoot>
+                                    <tr>
+                                        <th colspan="3" class="text-right">{{ __('Total') }}</th>
+                                        <th id="hourTotalQty">{{ rtrim(rtrim(number_format((float) ($calc['hours_worked'] ?? 0), 2), '0'), '.') ?: '0' }} h</th>
+                                        <th></th>
+                                        <th class="text-right" id="hourTotalAmount">{{ $money($calc['hours_amount']) }}</th>
+                                        <th colspan="2"></th>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                        <p class="text-muted mb-0" id="noHourLines" style="font-size: 12px; {{ count($hourRowsStart) ? 'display:none;' : '' }}">
+                            <i class="fas fa-info-circle"></i> {{ __('No extra hours. Click Add line to pay hours on top of the salary.') }}
+                        </p>
+                        <template id="hourLineTemplate">
+                            @include('admin.payroll.partials.hour-line', ['line' => ['activity' => 'lecture']])
+                        </template>
+                    </div>
+                </div>
 
                 <div class="row">
                     @if(!empty($carried_from))
@@ -721,16 +796,20 @@
                                 <div class="calc-field-group highlight-earning">
                                     <label for="total_earning"><i class="fas fa-wallet mr-1"></i>{{ __('field_total_earning') }} ({!! $setting->currency_symbol !!})</label>
                                     <input type="text" class="form-control" name="total_earning" id="total_earning" value="{{ round($total_earning, 0) }}" readonly required data_id="add-{{ $row->id }}" onkeyup="salaryCalculator('add', {{ $row->id }})">
-                                    <div class="field-desc">
+                                    <div class="field-desc" id="earningNote">
                                         @if($is_hourly)
-                                            {{ __(':hours hours present this month at :rate an hour.', ['hours' => rtrim(rtrim(number_format((float) $calc['hours_worked'], 2), '0'), '.'), 'rate' => $money($basic_salary)]) }}
+                                            {{ __('The hours on the claim form (:hours h) at their rates.', ['hours' => rtrim(rtrim(number_format((float) $calc['hours_worked'], 2), '0'), '.') ?: '0']) }}
+                                        @elseif($calc['hours_amount'] > 0)
+                                            {{ __('Salary :salary plus extra hours :hours.', ['salary' => $money($calc['base_earning']), 'hours' => $money($calc['hours_amount'])]) }}
                                         @else
                                             {{ __('Base salary before any allowances or deductions.') }}
                                         @endif
                                     </div>
+                                    <div id="payrollNotes">
                                     @foreach($calc['notes'] as $note)
                                     <div class="field-desc text-warning"><i class="fas fa-exclamation-triangle"></i> {{ $note }}</div>
                                     @endforeach
+                                    </div>
                                     <div class="invalid-feedback">{{ __('required_field') }} {{ __('field_total_earning') }}</div>
                                 </div>
 
@@ -879,6 +958,8 @@
                                     </div>
                                 </div>
 
+                                <div class="alert alert-light border py-2 mb-2" id="confirmHours" style="font-size: 13px; display: none;"></div>
+
                                 {{-- Summary Grid --}}
                                 <div class="confirm-summary-grid">
                                     <div class="confirm-summary-item item-earning">
@@ -938,7 +1019,7 @@
                         <div class="col text-center" style="border-right: 1px solid rgba(255,255,255,0.1);">
                             <div class="summary-item">
                                 <div class="sum-label">{{ __('field_total_earning') }}</div>
-                                <div class="sum-value text-info-light">{{ format_amount($total_earning) }}</div>
+                                <div class="sum-value text-info-light" id="summaryEarning">{{ format_amount($total_earning) }}</div>
                             </div>
                         </div>
                         <div class="col-auto summary-arrow"><i class="fas fa-plus"></i></div>
@@ -1067,7 +1148,7 @@
 
     function payrollPreview(type, id) {
         var $form = $('form.needs-validation');
-        var data = $form.find('input[name="_token"], input[name="user_id"], input[name="salary_month"], select[name="allowance_titles[]"], input[name="allowances[]"], select[name="deduction_titles[]"], input[name="deduction_titles[]"], input[name="deduction_loans[]"], input[name="deductions[]"]').serialize();
+        var data = $form.find('input[name="_token"], input[name="user_id"], input[name="salary_month"], select[name="allowance_titles[]"], input[name="allowances[]"], select[name="deduction_titles[]"], input[name="deduction_titles[]"], input[name="deduction_loans[]"], input[name="deductions[]"], input[name="hours_posted"], #hourLines select, #hourLines input').serialize();
 
         if (payrollPreviewRequest) { payrollPreviewRequest.abort(); }
         $('#btnShowConfirmModal').prop('disabled', true);
@@ -1117,6 +1198,29 @@
             $('#payrollProblems').toggle(c.problems.length > 0);
             $('#btnShowConfirmModal').prop('disabled', c.problems.length > 0);
 
+            // The hours: each row's rate, where it came from, and its amount.
+            var byRow = {};
+            $.each(c.hour_lines || [], function (_, l) { byRow[l.row] = l; });
+            $('#hourLines tr.hour-row').each(function (i) {
+                var l = byRow[i], $r = $(this);
+                $r.find('.hour-amount').text(l ? fmt(l.amount) : '');
+                $r.find('.hour-rate').attr('placeholder', l && l.card_rate !== null ? fmt(l.card_rate) : @json(__('auto')));
+                $r.find('.hour-rate-source').text(l ? l.rate_label : '');
+            });
+            $('#hourTotalQty').text((Math.round((parseFloat(c.hours_worked) || 0) * 100) / 100).toLocaleString() + ' h');
+            $('#hourTotalAmount').text(fmt(c.hours_amount));
+            var earningNote = c.salary_type === 2
+                ? @json(__('The hours on the claim form (:hours h) at their rates.')).replace(':hours', (Math.round((parseFloat(c.hours_worked) || 0) * 100) / 100).toLocaleString())
+                : (c.hours_amount > 0
+                    ? @json(__('Salary :salary plus extra hours :hours.')).replace(':salary', fmt(c.base_earning)).replace(':hours', fmt(c.hours_amount))
+                    : @json(__('Base salary before any allowances or deductions.')));
+            $('#earningNote').text(earningNote);
+            var notes = '';
+            $.each(c.notes || [], function (_, n) { notes += '<div class="field-desc text-warning"><i class="fas fa-exclamation-triangle"></i> ' + esc(n) + '</div>'; });
+            $('#payrollNotes').html(notes);
+            window.payrollHourLines = c.hour_lines || [];
+            $('#summaryEarning').text(fmt(c.total_earning));
+
             $('#summaryAllowance').text(fmt(c.total_allowance));
             $('#summaryDeduction').text(fmt(c.total_deduction));
             $('#summaryTax').text(fmt(c.tax));
@@ -1128,6 +1232,94 @@
             $('#payrollProblems').show();
         });
     }
+
+    // ===== Hours from the claim form =====
+    window.payrollHourLines = @json($calc['hour_lines']);
+    var hourSubjectPrograms = @json($hour_subject_programs);
+    var hourPrograms = @json($hour_programs->map(fn ($p) => ['id' => $p->id, 'label' => $p->shortcode ?: $p->title])->values());
+    var hourUnits = @json(collect($hour_units)->map(fn ($u) => __($u['column'])));
+
+    function hourRowsChanged() {
+        var rows = $('#hourLines tr.hour-row').length;
+        $('#hourLinesTable').toggle(rows > 0);
+        $('#noHourLines').toggle(rows === 0);
+        salaryCalculator('add', {{ $row->id }});
+    }
+
+    function hourUnitLabel($row) {
+        var unit = $row.find('.hour-activity option:selected').data('unit') || 'hour';
+        $row.find('.hour-qty').attr('title', hourUnits[unit] || '');
+    }
+
+    // The programmes a course is on, or all of them when it is on none.
+    function hourFillPrograms($row) {
+        var subject = $row.find('.hour-subject').val();
+        var $p = $row.find('.hour-program');
+        var current = $p.val();
+        var allowed = subject && hourSubjectPrograms[subject] ? hourSubjectPrograms[subject].map(String) : null;
+        var html = '<option value="">' + $('<div>').text(@json(__('Not specified'))).html() + '</option>';
+        $.each(hourPrograms, function (_, p) {
+            if (!allowed || allowed.indexOf(String(p.id)) !== -1 || String(p.id) === current) {
+                html += '<option value="' + p.id + '">' + $('<div>').text(p.label).html() + '</option>';
+            }
+        });
+        $p.html(html);
+        if (current && $p.find('option[value="' + current + '"]').length && (!allowed || allowed.indexOf(current) !== -1)) {
+            $p.val(current);
+        } else if (allowed && allowed.length === 1) {
+            $p.val(allowed[0]);
+        } else {
+            $p.val('');
+        }
+    }
+
+    function hourSelect2($row) {
+        if ($.fn.select2) {
+            $row.find('.hour-subject').select2({ width: '100%' });
+        }
+    }
+
+    $(function () {
+        // After the layout's own ready handler, which runs select2 on every
+        // ".select2" element, select2's containers included: run before it,
+        // each course box would get a second, empty box.
+        setTimeout(function () {
+            $('#hourLines tr.hour-row').each(function () { hourSelect2($(this)); hourUnitLabel($(this)); });
+        }, 0);
+        $('#hourLinesTable').toggle($('#hourLines tr.hour-row').length > 0);
+    });
+
+    $(document).on('click', '#addHourLine', function () {
+        var $row = $($('#hourLineTemplate').html().trim());
+        $('#hourLines').append($row);
+        hourSelect2($row);
+        hourUnitLabel($row);
+        hourRowsChanged();
+        $row.find('.hour-qty').trigger('focus');
+    });
+
+    $(document).on('click', '.removeHourLine', function () {
+        $(this).closest('tr.hour-row').remove();
+        hourRowsChanged();
+    });
+
+    $(document).on('change', '#hourLines .hour-subject', function () {
+        hourFillPrograms($(this).closest('tr.hour-row'));
+        salaryCalculator('add', {{ $row->id }});
+    });
+
+    $(document).on('change', '#hourLines .hour-activity', function () {
+        hourUnitLabel($(this).closest('tr.hour-row'));
+        salaryCalculator('add', {{ $row->id }});
+    });
+
+    $(document).on('change', '#hourLines .hour-program', function () {
+        salaryCalculator('add', {{ $row->id }});
+    });
+
+    $(document).on('input', '#hourLines .hour-qty, #hourLines .hour-rate, #hourLines .hour-note', function () {
+        salaryCalculator('add', {{ $row->id }});
+    });
 
     // Choosing a different allowance can change what is taxed.
     $(document).on('change', 'select[name="allowance_titles[]"], select[name="deduction_titles[]"]', function () {
@@ -1170,6 +1362,19 @@
             } else {
                 $('#confirmEmployerTaxRow').hide();
                 $('#confirmCostRow').hide();
+            }
+
+            var hl = window.payrollHourLines || [];
+            if (hl.length) {
+                var hHtml = '<strong>' + $('<div>').text(@json(__('Hours paid'))).html() + '</strong><ul class="mb-0 pl-3">';
+                $.each(hl, function (_, l) {
+                    hHtml += '<li>' + $('<div>').text(l.label + ': ' + (Math.round(l.quantity * 100) / 100).toLocaleString() + ' × ' + Math.round(l.rate).toLocaleString() + ' = ' + Math.round(l.amount).toLocaleString() + ' ' + currencySymbol).html() + '</li>';
+                });
+                var ref = $.trim($('#claim_reference').val());
+                hHtml += '</ul>' + (ref ? '<div class="mt-1 text-muted">' + $('<div>').text(@json(__('Claim form')) + ': ' + ref).html() + '</div>' : '');
+                $('#confirmHours').html(hHtml).show();
+            } else {
+                $('#confirmHours').hide();
             }
 
             $('#payrollConfirmModal').modal('show');

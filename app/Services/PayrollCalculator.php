@@ -3,13 +3,17 @@
 namespace App\Services;
 
 use App\Models\AllowanceType;
+use App\Models\HourlyRate;
 use App\Models\Payroll;
 use App\Models\PayrollSetting;
+use App\Models\Program;
+use App\Models\Subject;
 use App\Models\StaffLoan;
 use App\Models\StaffHourlyAttendance;
 use App\Models\TaxGroup;
 use App\User;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Every figure on a payroll, worked out on the server.
@@ -56,7 +60,7 @@ class PayrollCalculator
      *     effective_rate:float, problems:array<int,string>, notes:array<int,string>
      * }
      */
-    public function calculate(User $user, $salaryMonth, array $allowances = [], array $deductions = [], ?Payroll $existing = null): array
+    public function calculate(User $user, $salaryMonth, array $allowances = [], array $deductions = [], ?Payroll $existing = null, ?array $hourLines = null): array
     {
         $month = Carbon::parse($salaryMonth)->startOfMonth();
         $problems = [];
@@ -65,41 +69,80 @@ class PayrollCalculator
         // --- What the staff member earned this month --------------------------
         $salaryType = (int) $user->salary_type;
         $basic = round((float) ($user->basic_salary ?? 0), 2);
-        $hours = null;
         $withoutTimes = 0;
         $paidDays = null;
         $periodDays = null;
+        $fromAttendance = false;
+
+        // The hours paid this month, one line per course and activity, from
+        // the staff member's signed claim form. When the caller gives none
+        // (bulk generating, or an older caller), they come from the payroll
+        // already saved, or else from the hourly attendance register.
+        if ($hourLines === null) {
+            if ($existing && $existing->exists && $existing->hourLines()->exists()) {
+                $hourLines = $existing->hourLines()->get()->map(fn ($l) => [
+                    'subject_id' => $l->subject_id,
+                    'program_id' => $l->program_id,
+                    'activity' => $l->activity,
+                    'quantity' => $l->quantity,
+                    'rate' => $l->rate_source === 'typed' ? $l->rate : null,
+                    'note' => $l->note,
+                ])->all();
+            } elseif ($salaryType === 2) {
+                [$hourLines, $withoutTimes] = $this->attendanceLines($user->id, $month);
+                $fromAttendance = !empty($hourLines);
+            } else {
+                $hourLines = [];
+            }
+        }
+
+        $hours = $this->hourLines($user, $month, $hourLines, $problems, $notes);
+        $hoursAmount = round(array_sum(array_column($hours['lines'], 'amount')), 2);
+
+        if ($fromAttendance) {
+            $notes[] = __('The hours were taken from the hourly attendance register. Check them against the signed claim form.');
+        }
+
+        if ($withoutTimes > 0) {
+            $notes[] = trans_choice(
+                '{1} :count attended session has no start or end time, so it is not counted in the hours.|[2,*] :count attended sessions have no start or end time, so they are not counted in the hours.',
+                $withoutTimes,
+                ['count' => $withoutTimes]
+            );
+        }
 
         if ($salaryType === 2) {
-            // Hourly staff are paid for the hours they were present. The
-            // screen used to put the hourly rate itself down as the month's
-            // pay, so somebody on 2,000 an hour was paid 2,000 for the month.
-            [$hours, $withoutTimes] = $this->hoursWorked($user->id, $month);
-            $earning = round($basic * $hours, 2);
+            // Staff paid by the hour are paid for the hours on their claim
+            // form, each at its own rate. The screen used to put the hourly
+            // rate itself down as the month's pay, so somebody on 2,000 an
+            // hour was paid 2,000 for the month.
+            $baseEarning = 0.0;
+            $earning = $hoursAmount;
 
-            if ($withoutTimes > 0) {
-                $notes[] = trans_choice(
-                    '{1} :count attended session has no start or end time, so it is not counted in the hours.|[2,*] :count attended sessions have no start or end time, so they are not counted in the hours.',
-                    $withoutTimes,
-                    ['count' => $withoutTimes]
-                );
+            if (empty($hours['lines']) && !$hours['invalid']) {
+                $problems[] = __('No hours have been entered for :month. Add the hours from the signed claim form.', ['month' => $month->format('F Y')]);
             }
         } else {
-            $earning = $basic;
+            $baseEarning = $basic;
 
             // A fixed salary for a month the staff member only partly worked,
             // when the school prorates: the share of the month between the
             // joining date and the leaving date on the staff record.
             [$paidDays, $periodDays, $prorationNote] = $this->proration($user, $month);
             if ($paidDays !== null) {
-                $earning = $periodDays > 0 ? round($basic * $paidDays / $periodDays, 2) : 0.0;
+                $baseEarning = $periodDays > 0 ? round($basic * $paidDays / $periodDays, 2) : 0.0;
                 $notes[] = $prorationNote;
+            }
+
+            // Hours taught on top of the salary (extra teaching), if any.
+            $earning = round($baseEarning + $hoursAmount, 2);
+
+            if ($basic <= 0) {
+                $problems[] = __('This staff member has no salary set on their staff record. Set it before generating a payroll.');
             }
         }
 
-        if ($basic <= 0) {
-            $problems[] = __('This staff member has no salary set on their staff record. Set it before generating a payroll.');
-        }
+        $hoursWorked = ($salaryType === 2 || !empty($hours['lines'])) ? $hours['hours'] : null;
 
         // --- Allowances and deductions -----------------------------------------
         $knownTitles = AllowanceType::query()->get(['title', 'status', 'is_taxable'])->keyBy('title');
@@ -198,7 +241,10 @@ class PayrollCalculator
         return [
             'salary_type' => $salaryType,
             'basic_salary' => $basic,
-            'hours_worked' => $hours,
+            'hours_worked' => $hoursWorked,
+            'hour_lines' => $hours['lines'],
+            'hours_amount' => $hoursAmount,
+            'base_earning' => round($baseEarning, 2),
             'sessions_without_times' => $withoutTimes,
             'paid_days' => $paidDays,
             'period_days' => $periodDays,
@@ -254,6 +300,204 @@ class PayrollCalculator
             'employer' => round(array_sum(array_column($lines, 'employer')), 2),
             'untaxed' => false,
         ];
+    }
+
+    /**
+     * The hour lines of a payroll, checked and priced.
+     *
+     * Each line is a quantity (hours, scripts marked, ...) of one activity,
+     * optionally for a course and programme, at a rate. A rate typed on the
+     * line is used as it is; otherwise HourlyRateResolver finds one. Blank
+     * rows are dropped. Anything else that is wrong is a problem that stops
+     * the payroll, said in words that point at the line.
+     *
+     * @param  array<int, array>  $rows
+     * @return array{lines: array, hours: float, invalid: bool}
+     */
+    public function hourLines(User $user, Carbon $month, array $rows, array &$problems, array &$notes): array
+    {
+        $resolver = app(HourlyRateResolver::class);
+        $lines = [];
+        $invalid = false;
+        $seen = [];
+
+        $num = function ($raw) {
+            $raw = str_replace([',', ' '], '', trim((string) $raw));
+
+            return $raw === '' ? null : (is_numeric($raw) ? (float) $raw : false);
+        };
+
+        foreach (array_values($rows) as $rowIndex => $row) {
+            $subjectId = (int) ($row['subject_id'] ?? 0) ?: null;
+            $programId = (int) ($row['program_id'] ?? 0) ?: null;
+            $activity = trim((string) ($row['activity'] ?? '')) ?: 'lecture';
+            $quantity = $num($row['quantity'] ?? '');
+            $typed = $num($row['rate'] ?? '');
+            $note = mb_substr(trim((string) ($row['note'] ?? '')), 0, 255) ?: null;
+
+            // A row with nothing typed in it is a row the form left blank.
+            if ($quantity === null && $typed === null && !$subjectId && !$note) {
+                continue;
+            }
+
+            $where = __('Hours line :n', ['n' => $rowIndex + 1]);
+            $bad = function (string $msg) use (&$problems, &$invalid, $where) {
+                $problems[] = $where . ': ' . $msg;
+                $invalid = true;
+            };
+
+            if (!isset(HourlyRate::ACTIVITIES[$activity])) {
+                $bad(__('choose what the hours were for.'));
+                continue;
+            }
+            $unit = HourlyRate::unitOf($activity);
+            $unitWords = HourlyRate::UNITS[$unit];
+
+            if ($quantity === null || $quantity === false || $quantity <= 0) {
+                $bad(__('enter the number of :units, more than 0.', ['units' => __($unitWords['many'])]));
+                continue;
+            }
+            if ($unit === 'hour' && $quantity > 744) {
+                $bad(__(':q hours is more than there are in a month.', ['q' => $quantity]));
+                continue;
+            }
+            if ($quantity > 100000) {
+                $bad(__(':q is too many.', ['q' => $quantity]));
+                continue;
+            }
+            $quantity = round($quantity, 2);
+
+            $subject = $subjectId ? Subject::find($subjectId) : null;
+            if ($subjectId && !$subject) {
+                $bad(__('the course chosen no longer exists.'));
+                continue;
+            }
+            $program = $programId ? Program::find($programId) : null;
+            if ($programId && !$program) {
+                $bad(__('the programme chosen no longer exists.'));
+                continue;
+            }
+
+            $found = $resolver->resolve($user, $subjectId, $programId, $activity, $month);
+
+            if ($typed === false || ($typed !== null && $typed <= 0)) {
+                $bad(__('the rate must be an amount more than 0.'));
+                continue;
+            }
+
+            if ($typed !== null) {
+                $rate = round($typed, 2);
+                $sameAsFound = $found['rate'] !== null && abs($found['rate'] - $rate) < 0.005;
+                $source = $sameAsFound ? $found['source'] : 'typed';
+            } elseif ($found['rate'] !== null) {
+                $rate = $found['rate'];
+                $source = $found['source'];
+            } else {
+                $bad(__('no rate applies to it. Type the rate on the line, or add one to the hourly rate card.'));
+                continue;
+            }
+
+            $label = HourlyRate::activityLabel($activity)
+                . ($subject ? ' · ' . trim(($subject->code ? $subject->code . ' ' : '') . $subject->title) : '')
+                . ($program ? ' (' . ($program->shortcode ?: $program->title) . ')' : '');
+
+            if ($source === 'typed' && $found['rate'] !== null) {
+                $notes[] = __(':line: the rate typed (:typed) differs from the rate that applies (:found, :from).', [
+                    'line' => $label,
+                    'typed' => number_format($rate),
+                    'found' => number_format($found['rate']),
+                    'from' => $found['label'],
+                ]);
+            }
+
+            if ($subject && $program && !DB::table('program_subject')->where('program_id', $program->id)->where('subject_id', $subject->id)->exists()) {
+                $notes[] = __(':line: :course is not on the course list of :programme.', [
+                    'line' => $where,
+                    'course' => $subject->code ?: $subject->title,
+                    'programme' => $program->shortcode ?: $program->title,
+                ]);
+            }
+
+            $key = $subjectId . '|' . $programId . '|' . $activity;
+            if ($subjectId && isset($seen[$key])) {
+                $notes[] = __(':line appears more than once. Check the claim form was not entered twice.', ['line' => $label]);
+            }
+            $seen[$key] = true;
+
+            $lines[] = [
+                'row' => $rowIndex,
+                'subject_id' => $subjectId,
+                'program_id' => $programId,
+                'activity' => $activity,
+                'unit' => $unit,
+                'quantity' => $quantity,
+                'rate' => $rate,
+                'amount' => round($quantity * $rate, 2),
+                'rate_source' => $source,
+                'hourly_rate_id' => $source === 'card' && $found['rule'] ? $found['rule']->id : null,
+                'card_rate' => $found['rate'],
+                'rate_label' => $source === 'typed' ? __('Typed on the payroll') : $found['label'],
+                'note' => $note,
+                'label' => $label,
+            ];
+        }
+
+        $hours = round(array_sum(array_map(fn ($l) => $l['unit'] === 'hour' ? $l['quantity'] : 0, $lines)), 2);
+
+        $limit = (int) (PayrollSetting::current()->hours_warning_threshold ?? 0);
+        if ($limit > 0 && $hours > $limit) {
+            $notes[] = __(':hours hours is more than the :limit a month set in the payroll settings. Check the claim form.', ['hours' => $hours + 0, 'limit' => $limit]);
+        }
+
+        return ['lines' => $lines, 'hours' => $hours, 'invalid' => $invalid];
+    }
+
+    /**
+     * Hour lines from the hourly attendance register: one line per course and
+     * programme, with the hours present. Sessions without times cannot be
+     * counted and are reported.
+     *
+     * @return array{0: array, 1: int}
+     */
+    public function attendanceLines(int $userId, Carbon $month): array
+    {
+        $sessions = StaffHourlyAttendance::where('user_id', $userId)
+            ->whereBetween('date', [$month->copy()->startOfMonth()->toDateString(), $month->copy()->endOfMonth()->toDateString()])
+            ->where('attendance', 1)
+            ->get(['subject_id', 'program_id', 'start_time', 'end_time']);
+
+        $minutes = [];
+        $withoutTimes = 0;
+
+        foreach ($sessions as $session) {
+            if (!$session->start_time || !$session->end_time) {
+                $withoutTimes++;
+                continue;
+            }
+            $start = Carbon::parse($session->start_time);
+            $end = Carbon::parse($session->end_time);
+            if ($end->lessThanOrEqualTo($start)) {
+                $withoutTimes++;
+                continue;
+            }
+            $key = (int) $session->subject_id . '|' . (int) $session->program_id;
+            $minutes[$key] = ($minutes[$key] ?? 0) + $start->diffInMinutes($end);
+        }
+
+        $lines = [];
+        foreach ($minutes as $key => $m) {
+            [$subjectId, $programId] = explode('|', $key);
+            $lines[] = [
+                'subject_id' => (int) $subjectId ?: null,
+                'program_id' => (int) $programId ?: null,
+                'activity' => 'lecture',
+                'quantity' => round($m / 60, 2),
+                'rate' => null,
+                'note' => __('From the hourly attendance register'),
+            ];
+        }
+
+        return [$lines, $withoutTimes];
     }
 
     /**

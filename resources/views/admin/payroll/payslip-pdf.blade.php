@@ -67,7 +67,7 @@
 <table class="info">
     <tr><td class="lbl">Employee name</td><td class="val"><strong>{{ $row->user->first_name ?? '' }} {{ $row->user->last_name ?? '' }}</strong></td><td class="lbl">Staff ID</td><td class="val">{{ $row->user->staff_id ?? '-' }}</td></tr>
     <tr><td class="lbl">Department</td><td class="val">{{ $row->user->department->title ?? '-' }}</td><td class="lbl">Designation</td><td class="val">{{ $row->user->designation->title ?? '-' }}</td></tr>
-    <tr><td class="lbl">Salary type</td><td class="val">{{ $row->salary_type == 2 ? 'Hourly' : 'Fixed salary' }}</td><td class="lbl">Basic salary</td><td class="val">{{ $money($row->basic_salary) }} {{ $cs }}{{ $row->salary_type == 2 ? ' / hour' : '' }}</td></tr>
+    <tr><td class="lbl">Salary type</td><td class="val">{{ $row->salary_type == 2 ? 'Hourly' : 'Fixed salary' }}</td><td class="lbl">{{ $row->salary_type == 2 ? 'Hourly rate' : 'Basic salary' }}</td><td class="val">@if($row->salary_type == 2 && (float) $row->basic_salary <= 0) Rate card @else{{ $money($row->basic_salary) }} {{ $cs }}{{ $row->salary_type == 2 ? ' / hour' : '' }}@endif</td></tr>
     <tr><td class="lbl">Pay date</td><td class="val">{{ $row->pay_date ? date($setting->date_format ?? 'd M Y', strtotime($row->pay_date)) : '-' }}</td><td class="lbl">Payment method</td><td class="val">{{ $methods[$row->payment_method] ?? '-' }}</td></tr>
     <tr><td class="lbl">Bank account</td><td class="val" colspan="3">{{ $row->bankAccount ? $row->bankAccount->bank_name . ' - ' . $row->bankAccount->account_number : '-' }}</td></tr>
 </table>
@@ -76,6 +76,8 @@
     <td style="border-right: 1px solid #e6e9ee;">
         <table class="lines">
             <tr><td colspan="2" class="bar earn-h">Earnings</td></tr>
+            @php $hourLines = $row->hourLines; @endphp
+            @if($hourLines->isEmpty() || $row->salary_type != 2)
             <tr>
                 <td>
                     @if($row->salary_type == 2 && $row->hours_worked !== null)
@@ -86,8 +88,15 @@
                         Basic salary
                     @endif
                 </td>
-                <td class="amt">{{ $money($row->total_earning) }}</td>
+                <td class="amt">{{ $money((float) $row->total_earning - (float) $hourLines->sum('amount')) }}</td>
             </tr>
+            @endif
+            @foreach($hourLines as $hl)
+            <tr><td>{{ $hl->label() }} <span class="small">({{ $hl->quantityLabel($dp) }})</span></td><td class="amt">{{ $money($hl->amount) }}</td></tr>
+            @endforeach
+            @if($hourLines->isNotEmpty() && $row->claim_reference)
+            <tr><td colspan="2" class="small">Claim form: {{ $row->claim_reference }}</td></tr>
+            @endif
             @foreach($allowances as $d)
             <tr><td>{{ $d->title }}@if($d->is_taxable) <span class="small">(taxed)</span>@endif</td><td class="amt">{{ $money($d->amount) }}</td></tr>
             @endforeach

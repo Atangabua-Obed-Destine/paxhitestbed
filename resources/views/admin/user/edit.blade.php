@@ -509,6 +509,8 @@
                                 <label for="basic_salary">{{ __('salary_type_hourly') }} / {{ __('salary_type_fixed') }} {{ __('field_salary') }} ({!! $setting->currency_symbol !!}) <span>*</span></label>
                                 <input type="text" class="form-control autonumber" name="basic_salary" id="basic_salary" value="{{ $row->basic_salary }}" required>
 
+                                <small class="form-text text-muted">{{ __('Fixed salary: the monthly salary. Paid by the hour: the rate per hour, or 0 to use the hourly rate card.') }}</small>
+
                                 <div class="invalid-feedback">
                                   {{ __('required_field') }} {{ __('salary_type_hourly') }} / {{ __('salary_type_fixed') }} {{ __('field_salary') }}
                                 </div>

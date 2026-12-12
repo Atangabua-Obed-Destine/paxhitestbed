@@ -460,8 +460,8 @@
             </div>
         </div>
         <div class="info-block">
-            <div class="lbl">Basic Salary</div>
-            <div class="val"><strong>{{ number_format($stored_basic, $dp) }} {{ $cs }}</strong></div>
+            <div class="lbl">{{ $row->salary_type == 2 ? 'Hourly Rate' : 'Basic Salary' }}</div>
+            <div class="val"><strong>@if($row->salary_type == 2 && $stored_basic <= 0) Rate card @else{{ number_format($stored_basic, $dp) }} {{ $cs }}{{ $row->salary_type == 2 ? ' / hour' : '' }}@endif</strong></div>
         </div>
         <div class="info-block">
             <div class="lbl">Pay Date</div>
@@ -508,18 +508,38 @@
         <!-- Earnings Column -->
         <div class="salary-col">
             <div class="salary-col-header">&#9650; Earnings</div>
+            @php
+                $hour_lines = $row->hourLines;
+                $salary_part = round($base_earning - (float) $hour_lines->sum('amount'), 2);
+            @endphp
+            @if($hour_lines->isEmpty() || $row->salary_type != 2)
             <div class="sal-row">
                 <div class="sal-label">
                     @if($row->salary_type == 2 && $row->hours_worked !== null)
                         Hours Worked ({{ rtrim(rtrim(number_format((float) $row->hours_worked, 2), '0'), '.') }} h &times; {{ number_format((float) $row->basic_salary, $dp) }})
                     @elseif($row->paid_days !== null)
                         Basic Salary ({{ rtrim(rtrim(number_format((float) $row->paid_days, 2), '0'), '.') }} of {{ rtrim(rtrim(number_format((float) $row->period_days, 2), '0'), '.') }} days)
+                    @elseif($hour_lines->isNotEmpty())
+                        Basic Salary
                     @else
                         Basic Salary (Total Earning)
                     @endif
                 </div>
-                <div class="sal-amount earn-amount">{{ number_format($base_earning, $dp) }}</div>
+                <div class="sal-amount earn-amount">{{ number_format($hour_lines->isEmpty() ? $base_earning : $salary_part, $dp) }}</div>
             </div>
+            @endif
+            @foreach($hour_lines as $hl)
+            <div class="sal-row">
+                <div class="sal-label">{{ $hl->label() }} <small style="color:#999;">({{ $hl->quantityLabel($dp) }})</small></div>
+                <div class="sal-amount earn-amount">{{ number_format((float) $hl->amount, $dp) }}</div>
+            </div>
+            @endforeach
+            @if($hour_lines->isNotEmpty() && $row->claim_reference)
+            <div class="sal-row">
+                <div class="sal-label" style="color:#999; font-size: 11px;">Claim form: {{ $row->claim_reference }}</div>
+                <div class="sal-amount"></div>
+            </div>
+            @endif
             @foreach($row->details->where('status', 1) as $detail)
             <div class="sal-row">
                 <div class="sal-label">{{ $detail->title }}@if($detail->is_taxable) <small style="color:#999;">(taxed)</small>@endif</div>

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Payroll;
 use App\Models\PayrollDetail;
+use App\Models\PayrollHourLine;
 use App\Models\PayrollSetting;
 use App\Models\StaffLoan;
 use App\User;
@@ -28,13 +29,13 @@ class PayrollWriter
      * Saving new figures clears any approval: what was approved is no longer
      * what would be paid.
      */
-    public function save(User $user, string $salaryMonth, array $calc, int $byUserId): Payroll
+    public function save(User $user, string $salaryMonth, array $calc, int $byUserId, ?string $claimReference = null): Payroll
     {
         if (!empty($calc['problems'])) {
             throw new \RuntimeException(implode(' ', $calc['problems']));
         }
 
-        return DB::transaction(function () use ($user, $salaryMonth, $calc, $byUserId) {
+        return DB::transaction(function () use ($user, $salaryMonth, $calc, $byUserId, $claimReference) {
             $existing = Payroll::where('user_id', $user->id)->where('salary_month', $salaryMonth)->lockForUpdate()->first();
 
             if ($existing && (int) $existing->status === 1) {
@@ -48,6 +49,7 @@ class PayrollWriter
                     'salary_type' => $calc['salary_type'],
                     'total_earning' => $calc['total_earning'],
                     'hours_worked' => $calc['hours_worked'],
+                    'claim_reference' => $claimReference !== null ? (mb_substr(trim($claimReference), 0, 100) ?: null) : null,
                     'paid_days' => $calc['paid_days'] ?? null,
                     'period_days' => $calc['period_days'] ?? null,
                     'total_allowance' => $calc['total_allowance'],
@@ -67,6 +69,24 @@ class PayrollWriter
             );
 
             PayrollDetail::where('payroll_id', $payroll->id)->delete();
+            PayrollHourLine::where('payroll_id', $payroll->id)->delete();
+
+            foreach (array_values($calc['hour_lines'] ?? []) as $i => $line) {
+                PayrollHourLine::create([
+                    'payroll_id' => $payroll->id,
+                    'subject_id' => $line['subject_id'],
+                    'program_id' => $line['program_id'],
+                    'activity' => $line['activity'],
+                    'quantity' => $line['quantity'],
+                    'rate' => $line['rate'],
+                    'amount' => $line['amount'],
+                    'rate_source' => $line['rate_source'],
+                    'hourly_rate_id' => $line['hourly_rate_id'],
+                    'card_rate' => $line['card_rate'],
+                    'note' => $line['note'],
+                    'sort' => $i,
+                ]);
+            }
 
             foreach ($calc['allowances'] as $line) {
                 PayrollDetail::create([

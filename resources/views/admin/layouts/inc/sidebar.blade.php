@@ -727,6 +727,10 @@
                 <li class="{{ Request::is('admin/staff/payroll-report*') ? 'active' : '' }}"><a href="{{ route('admin.payroll.report') }}" class="">{{ trans_choice('module_payroll_report', 2) }}</a></li>
                 @endcanany
 
+                @can('payroll-report')
+                <li class="{{ Request::is('admin/staff/payroll-hours-report*') ? 'active' : '' }}"><a href="{{ route('admin.payroll-hours-report.index') }}" class="">{{ __('Hours Paid') }}</a></li>
+                @endcan
+
                 @can('staff-loan-view')
                 <li class="{{ Request::is('admin/staff/staff-loan*') ? 'active' : '' }}"><a href="{{ route('admin.staff-loan.index') }}" class="">{{ __('Loans and Advances') }}</a></li>
                 @endcan
@@ -752,7 +756,7 @@
                 @endcanany
 
                 @canany(['tax-setting-create', 'tax-setting-view', 'pay-slip-setting-view', 'tax-remittance-view', 'payroll-setting'])
-                <li class="nav-item pcoded-hasmenu {{ Request::is('admin/staff/tax-setting*') ? 'pcoded-trigger active' : '' }} {{ Request::is('admin/staff/tax-group*') ? 'pcoded-trigger active' : '' }} {{ Request::is('admin/staff/pay-slip-setting*') ? 'pcoded-trigger active' : '' }} {{ Request::is('admin/staff/payroll-setting*') ? 'pcoded-trigger active' : '' }} {{ Request::is('admin/staff/tax-report*') ? 'pcoded-trigger active' : '' }} {{ Request::is('admin/staff/tax-remittance*') ? 'pcoded-trigger active' : '' }}">
+                <li class="nav-item pcoded-hasmenu {{ Request::is('admin/staff/tax-setting*') ? 'pcoded-trigger active' : '' }} {{ Request::is('admin/staff/tax-group*') ? 'pcoded-trigger active' : '' }} {{ Request::is('admin/staff/pay-slip-setting*') ? 'pcoded-trigger active' : '' }} {{ Request::is('admin/staff/payroll-setting*') ? 'pcoded-trigger active' : '' }} {{ Request::is('admin/staff/hourly-rate*') ? 'pcoded-trigger active' : '' }} {{ Request::is('admin/staff/tax-report*') ? 'pcoded-trigger active' : '' }} {{ Request::is('admin/staff/tax-remittance*') ? 'pcoded-trigger active' : '' }}">
                     <a href="#!" class="nav-link">
                         <span class="pcoded-mtext">{{ trans_choice('module_setting', 2) }}</span>
                     </a>
@@ -780,6 +784,10 @@
 
                         @can('payroll-setting')
                         <li class="{{ Request::is('admin/staff/payroll-setting*') ? 'active' : '' }}"><a href="{{ route('admin.payroll-setting.index') }}" class="">{{ __('Payroll Settings') }}</a></li>
+                        @endcan
+
+                        @can('payroll-setting')
+                        <li class="{{ Request::is('admin/staff/hourly-rate*') ? 'active' : '' }}"><a href="{{ route('admin.hourly-rate.index') }}" class="">{{ __('Hourly Rate Card') }}</a></li>
                         @endcan
                     </ul>
                 </li>

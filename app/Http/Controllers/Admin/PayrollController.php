@@ -116,7 +116,7 @@ class PayrollController extends Controller
 
         $data['departments'] = Department::where('status', '1')->orderBy('title', 'asc')->get();
         $data['designations'] = Designation::where('status', '1')->orderBy('title', 'asc')->get();
-        $data['print'] = PrintSetting::where('slug', 'pay-slip')->first();
+        $data['print'] = PrintSetting::payslip();
         $data['settings'] = PayrollSetting::current();
 
 
@@ -236,7 +236,15 @@ class PayrollController extends Controller
             $data['carried_from'] = $start['from'];
         }
 
-        $data['calc'] = app(PayrollCalculator::class)->calculate($user, $salaryMonth, $allowances, $deductions, $payroll);
+        // Hours typed before a save that was refused come back as typed.
+        $oldHours = session()->hasOldInput('hours_posted')
+            ? $this->postedHours(new Request(session()->getOldInput()))
+            : null;
+
+        $data['calc'] = app(PayrollCalculator::class)->calculate($user, $salaryMonth, $allowances, $deductions, $payroll, $oldHours);
+        $data['start_hours'] = $data['calc']['hour_lines'];
+        $data['claim_reference'] = session()->hasOldInput('claim_reference') ? session()->getOldInput('claim_reference') : $payroll?->claim_reference;
+        $data += $this->hourOptions($user);
         $data['start_allowances'] = $allowances;
         $data['start_deductions'] = $deductions;
         $data['open_loans'] = StaffLoan::where('user_id', $user->id)->where('status', 'active')->get()
@@ -272,7 +280,8 @@ class PayrollController extends Controller
             $request->salary_month,
             $this->postedLines($request, 'allowance_titles', 'allowances'),
             $this->postedLines($request, 'deduction_titles', 'deductions', 'deduction_loans'),
-            $existing
+            $existing,
+            $this->postedHours($request)
         );
 
         return response()->json($calc);
@@ -311,6 +320,13 @@ class PayrollController extends Controller
             'tax' => 'nullable|numeric',
             'employer_tax' => 'nullable|numeric',
             'net_salary' => 'nullable|numeric',
+            'claim_reference' => 'nullable|string|max:100',
+            'hour_subject' => 'nullable|array',
+            'hour_program' => 'nullable|array',
+            'hour_activity' => 'nullable|array',
+            'hour_quantity' => 'nullable|array',
+            'hour_rate' => 'nullable|array',
+            'hour_note' => 'nullable|array',
         ]);
 
         $user = User::where('id', $request->user_id)->where('status', '1')->firstOrFail();
@@ -329,7 +345,8 @@ class PayrollController extends Controller
             $salaryMonth,
             $this->postedLines($request, 'allowance_titles', 'allowances'),
             $this->postedLines($request, 'deduction_titles', 'deductions', 'deduction_loans'),
-            $existing
+            $existing,
+            $this->postedHours($request)
         );
 
         if (!empty($calc['problems'])) {
@@ -369,7 +386,13 @@ class PayrollController extends Controller
         }
 
         try {
-            app(PayrollWriter::class)->save($user, $salaryMonth, $calc, Auth::guard('web')->user()->id);
+            app(PayrollWriter::class)->save(
+                $user,
+                $salaryMonth,
+                $calc,
+                Auth::guard('web')->user()->id,
+                $request->has('claim_reference') ? (string) $request->input('claim_reference') : $existing?->claim_reference
+            );
 
             Flasher::addSuccess(__('msg_created_successfully'), __('msg_success'));
 
@@ -413,6 +436,67 @@ class PayrollController extends Controller
             ])
             ->values()
             ->all();
+    }
+
+    /**
+     * The hour lines as the form posts them: parallel arrays, one entry per
+     * line. Null when the form had no hours section, so the calculator falls
+     * back to the saved lines or the attendance register.
+     *
+     * @return array<int, array>|null
+     */
+    protected function postedHours(Request $request): ?array
+    {
+        if (!$request->has('hours_posted')) {
+            return null;
+        }
+
+        $get = fn ($name) => (array) $request->input($name, []);
+        [$subjects, $programs, $activities, $quantities, $rates, $notes] = [
+            $get('hour_subject'), $get('hour_program'), $get('hour_activity'),
+            $get('hour_quantity'), $get('hour_rate'), $get('hour_note'),
+        ];
+
+        $lines = [];
+        foreach (array_keys($quantities + $activities + $subjects) as $key) {
+            $lines[] = [
+                'subject_id' => $subjects[$key] ?? null,
+                'program_id' => $programs[$key] ?? null,
+                'activity' => $activities[$key] ?? null,
+                'quantity' => $quantities[$key] ?? null,
+                'rate' => $rates[$key] ?? null,
+                'note' => $notes[$key] ?? null,
+            ];
+        }
+
+        return $lines;
+    }
+
+    /**
+     * What the hours section of the payroll screen offers: the activities,
+     * the courses (the staff member's own timetabled courses first) and, for
+     * each course, the programmes it is on.
+     */
+    protected function hourOptions(User $user): array
+    {
+        $own = \App\Models\ClassRoutine::where('teacher_id', $user->id)->distinct()->pluck('subject_id')->filter()->all();
+
+        $subjects = \App\Models\Subject::where('status', 1)->orderBy('code')->orderBy('title')->get(['id', 'code', 'title']);
+        $programs = \App\Models\Program::where('status', 1)->orderBy('title')->get(['id', 'title', 'shortcode']);
+
+        $map = DB::table('program_subject')->get(['program_id', 'subject_id'])
+            ->groupBy('subject_id')
+            ->map(fn ($rows) => $rows->pluck('program_id')->map(fn ($id) => (int) $id)->values())
+            ->all();
+
+        return [
+            'hour_activities' => \App\Models\HourlyRate::ACTIVITIES,
+            'hour_units' => \App\Models\HourlyRate::UNITS,
+            'hour_subjects_own' => $subjects->whereIn('id', $own)->values(),
+            'hour_subjects_other' => $subjects->whereNotIn('id', $own)->values(),
+            'hour_programs' => $programs,
+            'hour_subject_programs' => $map,
+        ];
     }
 
     /**
@@ -620,7 +704,7 @@ class PayrollController extends Controller
         $data['departments'] = Department::where('status', '1')->orderBy('title', 'asc')->get();
         $data['designations'] = Designation::where('status', '1')->orderBy('title', 'asc')->get();
         $data['work_shifts'] = WorkShiftType::where('status', '1')->orderBy('title', 'asc')->get();
-        $data['print'] = PrintSetting::where('slug', 'pay-slip')->first();
+        $data['print'] = PrintSetting::payslip();
 
 
         // Filter Payrolls

@@ -1067,6 +1067,12 @@ Route::middleware(['auth:web', 'XSS', 'license'])->name('admin.')->namespace('Ad
     Route::post('staff/payroll-email/{id}', 'PayrollController@emailPayslip')->name('payroll.email');
     Route::get('staff/payroll-setting', 'PayrollSettingController@index')->name('payroll-setting.index');
     Route::post('staff/payroll-setting', 'PayrollSettingController@update')->name('payroll-setting.update');
+    Route::get('staff/hourly-rate', 'HourlyRateController@index')->name('hourly-rate.index');
+    Route::post('staff/hourly-rate', 'HourlyRateController@store')->name('hourly-rate.store');
+    Route::put('staff/hourly-rate/{id}', 'HourlyRateController@update')->name('hourly-rate.update');
+    Route::post('staff/hourly-rate/{id}/toggle', 'HourlyRateController@toggle')->name('hourly-rate.toggle');
+    Route::delete('staff/hourly-rate/{id}', 'HourlyRateController@destroy')->name('hourly-rate.destroy');
+    Route::get('staff/payroll-hours-report', 'PayrollHoursReportController@index')->name('payroll-hours-report.index');
     Route::get('staff/staff-loan', 'StaffLoanController@index')->name('staff-loan.index');
     Route::post('staff/staff-loan', 'StaffLoanController@store')->name('staff-loan.store');
     Route::post('staff/staff-loan/{id}/cancel', 'StaffLoanController@cancel')->name('staff-loan.cancel');

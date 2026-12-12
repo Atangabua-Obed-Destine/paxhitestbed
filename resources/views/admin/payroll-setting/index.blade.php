@@ -47,6 +47,12 @@
                             <small class="form-text text-muted">{{ __('Uses the joining date and ending date on the staff record.') }}</small>
                         </div>
                         <div class="form-group">
+                            <label for="hours_warning_threshold" class="form-label">{{ __('Warn when a month\'s hours are more than') }}</label>
+                            <input type="number" min="0" max="744" class="form-control" name="hours_warning_threshold" id="hours_warning_threshold" value="{{ $settings->hours_warning_threshold }}">
+                            <small class="form-text text-muted">{{ __('For staff paid by the hour: a payroll with more hours shows a warning to check the claim form. 0 or empty: no warning.') }}
+                                <a href="{{ route('admin.hourly-rate.index') }}">{{ __('Hourly rate card') }}</a></small>
+                        </div>
+                        <div class="form-group">
                             <label for="proration_basis" class="form-label">{{ __('Count part months in') }}</label>
                             <select class="form-control" name="proration_basis" id="proration_basis">
                                 @foreach($bases as $key => $label)
