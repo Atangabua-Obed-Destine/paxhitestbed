@@ -22,11 +22,20 @@ use Spatie\Permission\PermissionRegistrar;
  * every role's grants are compared before and after, and anything that went
  * missing fails the command loudly — because a sync that quietly took a
  * permission away from a role would lock somebody out of their work.
+ *
+ * Skipped when nothing could have changed. Each seeder's grant by name makes
+ * Spatie clear and rebuild its whole permission cache (806 permissions and
+ * 10,000+ grants on the live sites), so the full run had grown to 3-5 minutes
+ * of CPU on every deploy. After a successful run a fingerprint is kept of the
+ * seeder code, the roles, the permissions and every grant; when all of those
+ * are exactly as they were, running the seeders again cannot add anything and
+ * is skipped. --force runs them anyway.
  */
 class PermissionsSync extends Command
 {
     protected $signature = 'permissions:sync
-                            {--show-output : Also print each seeder\'s own output}';
+                            {--show-output : Also print each seeder\'s own output}
+                            {--force : Run the seeders even when nothing changed since the last sync}';
 
     protected $description = 'Create any permission the code defines that this database lacks. Adds only; never removes.';
 
@@ -41,6 +50,12 @@ class PermissionsSync extends Command
         $before = $this->snapshot();
         $seeders = PermissionSync::seeders();
         $failed = [];
+
+        if (!$this->option('force') && $this->lastFingerprint() === $this->fingerprint($before)) {
+            $this->info('Nothing to add — the seeders, roles and permissions are unchanged since the last sync, so the seeders were skipped (--force runs them).');
+
+            return self::SUCCESS;
+        }
 
         foreach ($seeders as $class) {
             $arguments = ['--class' => $class, '--force' => true];
@@ -103,6 +118,8 @@ class PermissionsSync extends Command
             return self::FAILURE;
         }
 
+        $this->rememberFingerprint($this->fingerprint($after));
+
         $this->info(($added || $newGrants) ? 'Permissions are up to date.' : 'Nothing to add — permissions were already up to date.');
 
         return self::SUCCESS;
@@ -125,5 +142,44 @@ class PermissionsSync extends Command
                 ->pluck('grant_label')
                 ->all(),
         ];
+    }
+
+    /**
+     * Everything a sync's outcome depends on: the seeder code, the roles, the
+     * permissions and every grant. Same fingerprint, same result: nothing to add.
+     */
+    private function fingerprint(array $snapshot): string
+    {
+        $code = [];
+        foreach (glob(database_path('seeders') . '/*.php') ?: [] as $file) {
+            $code[basename($file)] = sha1_file($file);
+        }
+        ksort($code);
+
+        return sha1(json_encode([
+            $code,
+            DB::table('roles')->orderBy('name')->pluck('name')->all(),
+            $snapshot,
+        ]));
+    }
+
+    private function stampPath(): string
+    {
+        return storage_path('app/permissions-sync.json');
+    }
+
+    private function lastFingerprint(): ?string
+    {
+        $data = is_file($this->stampPath()) ? json_decode((string) file_get_contents($this->stampPath()), true) : null;
+
+        return is_array($data) ? ($data['fingerprint'] ?? null) : null;
+    }
+
+    private function rememberFingerprint(string $fingerprint): void
+    {
+        // A sync inside a transaction that is later rolled back leaves a
+        // fingerprint the database no longer matches, so the next run simply
+        // syncs again: the fingerprint can only ever cause an extra run.
+        @file_put_contents($this->stampPath(), json_encode(['fingerprint' => $fingerprint, 'at' => now()->toDateTimeString()]));
     }
 }

@@ -250,9 +250,10 @@ foreach ($files as $file) {
     }
 }
 
-// A name ending in "-" is a prefix that code completes at runtime, not a
-// permission; the literal names it builds are checked where they are written.
-$referenced = array_filter($referenced, fn ($paths, $name) => $name !== '' && !str_ends_with($name, '-'), ARRAY_FILTER_USE_BOTH);
+// A name ending in "-" is a prefix that code completes at runtime, and one
+// starting with "-" a suffix (@can($access . '-view')): neither is a
+// permission; the literal names they build are checked where they are written.
+$referenced = array_filter($referenced, fn ($paths, $name) => $name !== '' && !str_ends_with($name, '-') && !str_starts_with($name, '-'), ARRAY_FILTER_USE_BOTH);
 
 DB::beginTransaction();
 
