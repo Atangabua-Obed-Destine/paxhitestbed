@@ -89,6 +89,15 @@ class ManualPaymentController extends Controller
             ->whereIn('status', [0, 2]) // Allow unpaid (0) or partially paid (2)
             ->firstOrFail();
 
+        // The year's First Instalment is paid before its Second: opening the
+        // Second while the First still owes takes the student to the First.
+        $order = app(\App\Services\InstalmentOrder::class);
+        $owing = $order->earlierOwing($data['fee']);
+        if ($owing->isNotEmpty()) {
+            Flasher::addInfo($order->refusal($data['fee'], true));
+            return redirect()->route($this->route . '.create', $owing->first()->id);
+        }
+
         // If this is a resit fee, load the student's marks for the failed course
         $data['resitMarking'] = null;
         if ($data['fee']->resitRequest) {

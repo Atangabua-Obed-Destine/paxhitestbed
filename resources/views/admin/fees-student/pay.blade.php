@@ -8,7 +8,20 @@
                     <h5 class="modal-title" id="myModalLabel">{{ $title }}</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
                 </div>
+                @php
+                    // The year's First Instalment is paid before its Second
+                    // (App\Services\InstalmentOrder). Worked out once for the
+                    // page by the controller; asked here only if it did not.
+                    $instalmentBlock = isset($instalmentBlocks)
+                        ? ($instalmentBlocks[$row->id] ?? null)
+                        : app(\App\Services\InstalmentOrder::class)->refusal($row);
+                @endphp
                 <div class="modal-body">
+                    @if($instalmentBlock)
+                    <div class="alert alert-warning" id="instalment-order-{{ $row->id }}">
+                        <i class="fas fa-exclamation-triangle"></i> {{ $instalmentBlock }}
+                    </div>
+                    @endif
                     <!-- Student Info Section -->
                     <div class="card mb-3 border-primary">
                         <div class="card-header bg-light">
@@ -481,7 +494,7 @@
                     <button type="button" class="btn btn-secondary d-none" id="pay-back-{{ $row->id }}"><i class="fas fa-arrow-left"></i> {{ __('btn_back') }}</button>
                     {{-- type="button": nothing is recorded until the figures have
                          been read back. --}}
-                    <button type="button" class="btn btn-success" id="submit-btn-{{ $row->id }}"><i class="fas fa-money-check"></i> {{ __('btn_received') }}</button>
+                    <button type="button" class="btn btn-success" id="submit-btn-{{ $row->id }}" @if($instalmentBlock) disabled title="{{ $instalmentBlock }}" @endif><i class="fas fa-money-check"></i> {{ __('btn_received') }}</button>
                     {{-- Disabled while hidden, so Enter in a field cannot submit
                          the form past the confirmation. --}}
                     <button type="submit" class="btn btn-success d-none" id="pay-confirm-btn-{{ $row->id }}" disabled>

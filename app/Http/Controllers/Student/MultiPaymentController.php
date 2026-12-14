@@ -165,9 +165,16 @@ class MultiPaymentController extends Controller
             } else {
                 // Fallback: Auto-distribute payment across fees (prioritize by due date - oldest first)
                 $remainingAmount = $paymentAmount;
-                
-                // Sort fees by due date
+
+                // Sort fees by due date - except that within one academic year
+                // the First Instalment always comes before the Second.
                 uasort($feeBalances, function($a, $b) {
+                    $rank = fn ($fee) => optional($fee->category)->is_first_installment ? 2
+                        : (optional($fee->category)->is_second_installment ? 1 : 0);
+                    $sameYear = optional($a['fee']->studentEnroll)->session_id === optional($b['fee']->studentEnroll)->session_id;
+                    if ($sameYear && $rank($a['fee']) > 0 && $rank($b['fee']) > 0 && $rank($a['fee']) !== $rank($b['fee'])) {
+                        return $rank($b['fee']) <=> $rank($a['fee']);
+                    }
                     return strtotime($a['due_date']) - strtotime($b['due_date']);
                 });
 
@@ -200,6 +207,14 @@ class MultiPaymentController extends Controller
 
                     $remainingAmount -= $amountToApply;
                 }
+            }
+
+            // Whichever way it was spread: nothing on a Second Instalment
+            // while the same year's First is still short after this payment.
+            $legs = MultiPaymentDistribution::where('multi_payment_id', $multiPayment->id)->get()
+                ->map(fn ($d) => ['fee_id' => (int) $d->fee_id, 'applied' => (float) $d->amount_applied])->all();
+            if ($why = app(\App\Services\InstalmentOrder::class)->splitRefusals($legs)) {
+                throw new \Exception(implode(' ', $why));
             }
 
             DB::commit();

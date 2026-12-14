@@ -57,6 +57,11 @@ class StudentReceiptSubmission
             return ['flash' => 'error', 'go' => 'index', 'message' => 'This fee has a pending multi-payment verification. Cannot submit another payment.'];
         }
 
+        // The year's First Instalment is paid before its Second.
+        if ($why = app(InstalmentOrder::class)->refusal($fee, true)) {
+            return ['flash' => 'error', 'go' => 'index', 'message' => $why];
+        }
+
         // Check if payment amount exceeds remaining balance
         $remainingBalance = $fee->remaining_balance;
         if ($amount > $remainingBalance) {

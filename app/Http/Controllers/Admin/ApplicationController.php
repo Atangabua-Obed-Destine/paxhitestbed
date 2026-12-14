@@ -1714,8 +1714,13 @@ class ApplicationController extends Controller
 
                     // Calculate due date based on configured due_month/due_day or default based on semester type
                     if ($feeConfig->due_month && $feeConfig->due_day) {
-                        $year = $semester->year ?? date('Y');
-                        $dueDate = \Carbon\Carbon::createFromDate($year, $feeConfig->due_month, $feeConfig->due_day)->format('Y-m-d');
+                        // In the academic year the student is enrolled in. This
+                        // used to take $semester->year - the programme year,
+                        // "1", "2" or "3" - as the calendar year, so the fee fell
+                        // due in year 0001 (68 fees at SAHIK, Oct-Nov 2026).
+                        $dueDate = \App\Support\FeeDueDate::inAcademicYear(
+                            optional($enrollment)->session, (int) $feeConfig->due_month, (int) $feeConfig->due_day
+                        );
                     } else {
                         // Default: First semester: 30 days, Second semester: 60 days (to give more time)
                         $daysToAdd = ($yearSemester->semester_type == 1) ? 30 : 60;

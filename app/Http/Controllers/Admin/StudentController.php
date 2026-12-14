@@ -1427,14 +1427,9 @@ class StudentController extends Controller
                         // year the student is enrolled in. This used to take
                         // $semester->year - the programme year, "1", "2" or "3" -
                         // as the calendar year, so the fee fell due in year 0001.
-                        $yearStart = optional($enrollment->session)->start_date
-                            ? \Carbon\Carbon::parse($enrollment->session->start_date)->startOfDay()
-                            : now()->startOfDay();
-                        $due = \Carbon\Carbon::createFromDate($yearStart->year, $feeConfig->due_month, $feeConfig->due_day)->startOfDay();
-                        if ($due->lt($yearStart)) {
-                            $due->addYear();
-                        }
-                        $dueDate = $due->format('Y-m-d');
+                        $dueDate = \App\Support\FeeDueDate::inAcademicYear(
+                            $enrollment->session, (int) $feeConfig->due_month, (int) $feeConfig->due_day
+                        );
                     } else {
                         // Default: First semester: 30 days, Second semester: 60 days (to give more time)
                         $daysToAdd = ($yearSemester->semester_type == 1) ? 30 : 60;

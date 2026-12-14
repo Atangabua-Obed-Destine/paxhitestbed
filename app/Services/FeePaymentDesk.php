@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\DefaultAccountMapping;
 use App\Models\Fee;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -49,7 +50,45 @@ class FeePaymentDesk
             return __('Partial payment is not allowed for resit fees. You must pay the full remaining balance.');
         }
 
+        // The year's First Instalment is paid before its Second.
+        if ($why = app(InstalmentOrder::class)->refusal($fee)) {
+            return $why;
+        }
+
         return null;
+    }
+
+    /**
+     * The fee types among these fees that have no active account mapping:
+     * money taken on them is recorded on the fee but never reaches the books
+     * (FeeLedgerPosting skips it). SAHIK's First Installment went unmapped for
+     * three months that way, 15.8 million unposted, because nothing said so.
+     *
+     * @param iterable<int> $feeIds
+     * @return array<int, string> category titles
+     */
+    public static function unmappedTypes(iterable $feeIds): array
+    {
+        $ids = collect($feeIds)->map(fn ($id) => (int) $id)->filter()->unique()->values();
+        if ($ids->isEmpty()) {
+            return [];
+        }
+
+        $mapped = DefaultAccountMapping::where('mapping_type', 'fee_category')->where('status', 'active')
+            ->pluck('category_id')->map(fn ($id) => (int) $id)->all();
+
+        return Fee::with('category')->whereIn('id', $ids)->get()
+            ->reject(fn (Fee $f) => in_array((int) $f->category_id, $mapped, true))
+            ->map(fn (Fee $f) => optional($f->category)->title ?? ('#' . $f->category_id))
+            ->unique()->values()->all();
+    }
+
+    /** What the bursar is told when unmappedTypes() is not empty. */
+    public static function unmappedWarning(array $types): string
+    {
+        return __('This payment is recorded on the student\'s fees, but it is not in the accounting books: the fee type ":types" has no account mapping. Ask the accountant to map it under Accounting → Transaction Mappings, then post what is waiting from Accounting → Ledger health.', [
+            'types' => implode('", "', $types),
+        ]);
     }
 
     /**
@@ -189,6 +228,7 @@ class FeePaymentDesk
                 'credit' => (float) $overpayment_amount,
                 'credit_id' => $creditId,
                 'fee' => $fee,
+                'unposted' => self::unmappedTypes(array_column($legs, 'fee_id')),
             ];
         } catch (\Throwable $e) {
             DB::rollBack();

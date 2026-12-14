@@ -83,6 +83,13 @@ class PaymentReceiptDecision
             return $this->answer(false, 'error', __('This fee is on a payment plan agreement that is awaiting the Vice Chancellor\'s approval. No payment can be taken on it until it is approved or rejected.'));
         }
 
+        // A receipt sent against a Second Instalment while the same year's
+        // First still owes (students can no longer send one; this catches any
+        // sent before). It stays waiting, untouched.
+        if ($receipt->fee && ($why = app(InstalmentOrder::class)->refusal($receipt->fee))) {
+            return $this->answer(false, 'error', $why . ' ' . __('This receipt was sent against the second one: reject it and ask the student to send it again against the first, or take the money on the Pay screen of the first.'));
+        }
+
         try {
             DB::beginTransaction();
 

@@ -226,7 +226,8 @@ class FeesStudentController extends Controller
             $data['rows'] = $rows->sortBy(function($row){
                 return $row->studentEnroll->matricule ?? $row->studentEnroll->student->student_id;
             });
-            
+            $data['instalmentBlocks'] = app(\App\Services\InstalmentOrder::class)->blocksFor($rows);
+
             // Calculate statistics
             $all_due_fees = clone $fees;
             $all_due_fees = $all_due_fees->get();
@@ -304,6 +305,10 @@ class FeesStudentController extends Controller
 
         if ($result['credit'] > 0) {
             Flasher::addInfo(__('overpayment_credit_created', ['amount' => number_format($result['credit'], 2)]));
+        }
+
+        if (!empty($result['unposted'])) {
+            Flasher::addWarning(\App\Services\FeePaymentDesk::unmappedWarning($result['unposted']));
         }
 
         Flasher::addSuccess(__('msg_updated_successfully'), __('msg_success'));
@@ -494,6 +499,9 @@ class FeesStudentController extends Controller
 
             $data['rows'] = $rows;
             $data['resitMarkings'] = $this->resitMarkingsFor($rows);
+            // Second Instalments that may not take money while the year's First
+            // still owes: the Pay window says so instead of taking it.
+            $data['instalmentBlocks'] = app(\App\Services\InstalmentOrder::class)->blocksFor($rows);
 
             // A fee on an active plan is paid from here through the plan's own
             // modal, which shows the schedule. Loaded once for the page rather
@@ -918,6 +926,22 @@ class FeesStudentController extends Controller
                 ->orderBy('due_date')->orderBy('id')
                 ->lockForUpdate()->first();
 
+            // The year's First Instalment is paid before its Second, here as on
+            // the Pay screen. Asked of the fee about to be paid, or of the one
+            // about to be created when the student has none of this type.
+            $probe = $existing;
+            if (!$probe) {
+                $probe = new Fee;
+                $probe->student_enroll_id = $request->student;
+                $probe->category_id = $request->category;
+            }
+            if ($why = app(\App\Services\InstalmentOrder::class)->refusal($probe)) {
+                DB::rollBack();
+                Flasher::addError($why, __('msg_error'));
+
+                return redirect()->back()->withInput();
+            }
+
             if ($existing) {
                 $owed = $recorder->outstanding($existing);
                 if ($amount > $owed + 0.005) {
@@ -937,6 +961,10 @@ class FeesStudentController extends Controller
                     'fee' => optional($existing->category)->title, 'id' => $existing->id,
                     'state' => $result['status'] === '1' ? __('fully paid') : __('part paid'),
                 ]), __('msg_success'));
+
+                if ($types = \App\Services\FeePaymentDesk::unmappedTypes([$existing->id])) {
+                    Flasher::addWarning(\App\Services\FeePaymentDesk::unmappedWarning($types));
+                }
 
                 return redirect()->back();
             }
@@ -1042,6 +1070,10 @@ class FeesStudentController extends Controller
             DB::commit();
 
             Flasher::addSuccess(__('msg_created_successfully'), __('msg_success'));
+
+            if ($types = \App\Services\FeePaymentDesk::unmappedTypes([$fee->id])) {
+                Flasher::addWarning(\App\Services\FeePaymentDesk::unmappedWarning($types));
+            }
 
             return redirect()->back();
         }

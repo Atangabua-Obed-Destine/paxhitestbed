@@ -372,6 +372,9 @@ if (!$admin) {
     }
 
     // --- the bursar moves money between the instalments --------------------
+    // Since 14 Dec 2026 the First Instalment is paid in full before anything
+    // goes on the Second (InstalmentOrder): a split that leaves the first
+    // short and puts money on the second is refused (SAHIK's 24 Oct case).
     DB::beginTransaction();
 
     try {
@@ -388,15 +391,28 @@ if (!$admin) {
             ],
         ]);
 
-        check('an edited split is honoured as the bursar entered it',
-            abs((float) Fee::find($first->id)->paid_amount - 100000) < 0.005
-                && abs((float) Fee::find($second->id)->paid_amount - ($spill - 100000)) < 0.005,
+        check('an edited split that leaves the first instalment short is refused',
+            (float) Fee::find($first->id)->paid_amount < 0.005
+                && (float) Fee::find($second->id)->paid_amount < 0.005,
             'first ' . Fee::find($first->id)->paid_amount
                 . ', second ' . Fee::find($second->id)->paid_amount);
 
+        // An edit within the first instalment alone is still the bursar's call.
+        $pay([
+            'fee_id' => $first->id,
+            'paid_amount' => 100000,
+            'pay_date' => date('Y-m-d'),
+            'payment_method' => '1',
+            'note' => 'distribution suite, edited split',
+            'allocation' => [
+                ['fee_id' => $first->id, 'applied' => 100000],
+            ],
+        ]);
+
         check('and a part-paid instalment is left partly paid, not settled',
-            (string) Fee::find($first->id)->status === '2',
-            'status ' . Fee::find($first->id)->status);
+            abs((float) Fee::find($first->id)->paid_amount - 100000) < 0.005
+                && (string) Fee::find($first->id)->status === '2',
+            'paid ' . Fee::find($first->id)->paid_amount . ', status ' . Fee::find($first->id)->status);
     } finally {
         DB::rollBack();
     }

@@ -209,6 +209,15 @@ class FeePaymentDistribution
             ]);
         }
 
+        // Money moved by hand onto a Second Instalment while the same year's
+        // First is still short once the split is applied (the 24 Oct 2026
+        // 150,000 / 100,000 split at SAHIK).
+        if ($reasons === []) {
+            foreach (app(InstalmentOrder::class)->splitRefusals($legs) as $why) {
+                $reasons[] = $why;
+            }
+        }
+
         return $reasons;
     }
 

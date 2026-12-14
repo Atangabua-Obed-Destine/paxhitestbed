@@ -114,6 +114,9 @@ class ReceivePayment
                 $blocked = __('On a payment plan waiting for approval: no payment until it is decided.');
             } elseif ($fee->hasActivePaymentPlan()) {
                 $blocked = __('On a payment plan: paid through the plan.');
+            } elseif ($why = app(\App\Services\InstalmentOrder::class)->refusal($fee)) {
+                // The year's First Instalment is paid before its Second.
+                $blocked = $why;
             }
 
             $category = $fee->category;

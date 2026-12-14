@@ -280,6 +280,19 @@ class PlanPaymentDistribution
             ]);
         }
 
+        // What is carried beyond the plan onto the student's other fees keeps
+        // the year's First Instalment before its Second, as at the Pay screen.
+        // The plan's own instalments are paid on the plan's agreed schedule.
+        if ($reasons === []) {
+            $carried = collect($legs)->filter(fn ($leg) => ($leg['type'] ?? '') === 'fee')
+                ->map(fn ($leg) => ['fee_id' => (int) ($leg['id'] ?? 0), 'applied' => (float) ($leg['applied'] ?? 0)])
+                ->values()->all();
+
+            foreach (app(InstalmentOrder::class)->splitRefusals($carried) as $why) {
+                $reasons[] = $why;
+            }
+        }
+
         // Every franc handed over has to land on something the student owes.
         $unplaced = round($amount - $sum, 2);
 

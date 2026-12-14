@@ -380,10 +380,15 @@ class FeeCreditReconciliation
             ->whereNotNull('source_fee_id')
             ->selectRaw('source_fee_id, SUM(original_amount) as amount')->groupBy('source_fee_id')->pluck('amount', 'source_fee_id');
 
-        return Fee::with(['category', 'studentEnroll.student'])->where('paid_amount', '>', 0)->get()
-            ->map(function (Fee $fee) use ($receipts, $creditIn, $transferredOut) {
+        $fees = Fee::with(['category', 'studentEnroll.student'])->where('paid_amount', '>', 0)->get();
+        // Money taken through a payment plan is evidenced by the plan's payments.
+        $plans = $fees->isEmpty() ? collect() : $this->paidThroughPlans($fees->pluck('id'));
+
+        return $fees
+            ->map(function (Fee $fee) use ($receipts, $creditIn, $transferredOut, $plans) {
                 $evidenced = (float) ($receipts[$fee->id] ?? 0)
                     + (float) ($creditIn[$fee->id] ?? 0)
+                    + (float) ($plans[$fee->id] ?? 0)
                     - (float) ($transferredOut[$fee->id] ?? 0);
 
                 return [
