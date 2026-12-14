@@ -37,6 +37,12 @@ use Illuminate\Support\Facades\DB;
 
 config(['mail.default' => 'array', 'queue.default' => 'sync']);
 
+// The portal's platform-fee gate is not what is tested here: let the test
+// student through it, for this run's requests only.
+app()->instance(App\Services\PlatformFeeAccess::class, new class extends App\Services\PlatformFeeAccess {
+    public function grantsAccess(App\Models\Student $student): bool { return true; }
+});
+
 $host = rtrim($argv[1] ?? '', '/');
 $studentHost = preg_replace('#//staff\.#', '//student.', $host);
 
