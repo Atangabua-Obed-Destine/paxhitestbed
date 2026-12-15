@@ -731,6 +731,17 @@
                                 </button>
                             </div>
                             <div class="card-block">
+                                @unless($is_hourly)
+                                <div class="border rounded p-2 mb-3" id="netToPayBox">
+                                    <label for="netToPay" class="form-label mb-1" style="font-size: 12px;">{{ __('Net to pay') }} ({!! $setting->currency_symbol !!})</label>
+                                    <div class="input-group input-group-sm">
+                                        <input type="text" inputmode="decimal" autocomplete="off" class="form-control form-control-sm" id="netToPay" placeholder="{{ __('e.g. 120,000') }}">
+                                        <button type="button" class="btn btn-danger btn-sm" id="applyNetToPay">{{ __('Set as deduction') }}</button>
+                                    </div>
+                                    <div class="field-desc" id="netToPayHelp">{{ __('To pay less than the calculated net: type the amount the staff member should receive. The difference is added below as ":title". CNPS and taxes stay worked out on the full salary.', ['title' => \App\Models\DeductionType::AGREED_REDUCTION]) }}</div>
+                                    <div class="text-danger" id="netToPayError" role="alert" style="font-size: 12px; display: none;"></div>
+                                </div>
+                                @endunless
                                 @foreach($start_deductions as $detail)
                                 <div id="deductionFormField" class="row entry-row align-items-end">
                                     <div class="form-group col-md-5 mb-1">
@@ -755,7 +766,7 @@
                                     </div>
                                     <div class="form-group col-md-5 mb-1">
                                         <label for="deduction" class="form-label" style="font-size: 12px;">{{ __('field_amount') }} ({!! $setting->currency_symbol !!}) <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control form-control-sm deduction" name="deductions[]" id="deduction" value="{{ round((float) $detail['amount']) }}" data_id="add-{{ $row->id }}" onkeyup="salaryCalculator('add', {{ $row->id }})" required>
+                                        <input type="text" class="form-control form-control-sm deduction" name="deductions[]" id="deduction" value="{{ round((float) $detail['amount'], 2) }}" data_id="add-{{ $row->id }}" onkeyup="salaryCalculator('add', {{ $row->id }})" required>
                                         <div class="invalid-feedback">{{ __('required_field') }} {{ __('field_amount') }}</div>
                                     </div>
                                     <div class="form-group col-md-2 mb-1 text-center">
@@ -1143,6 +1154,8 @@
 
     function salaryCalculator(type, id) {
         clearTimeout(payrollPreviewTimer);
+        // Until the new figures are back, the ones held here are out of date.
+        $('#applyNetToPay').prop('disabled', true);
         payrollPreviewTimer = setTimeout(function () { payrollPreview(type, id); }, 250);
     }
 
@@ -1151,7 +1164,7 @@
         var data = $form.find('input[name="_token"], input[name="user_id"], input[name="salary_month"], select[name="allowance_titles[]"], input[name="allowances[]"], select[name="deduction_titles[]"], input[name="deduction_titles[]"], input[name="deduction_loans[]"], input[name="deductions[]"], input[name="hours_posted"], #hourLines select, #hourLines input').serialize();
 
         if (payrollPreviewRequest) { payrollPreviewRequest.abort(); }
-        $('#btnShowConfirmModal').prop('disabled', true);
+        $('#btnShowConfirmModal, #applyNetToPay').prop('disabled', true);
 
         payrollPreviewRequest = $.ajax({
             url: '{{ route($route.'.preview') }}',
@@ -1159,6 +1172,8 @@
             data: data,
             dataType: 'json'
         }).done(function (c) {
+            window.payrollCalc = c;
+            $('#applyNetToPay').prop('disabled', false);
             var cs = ' {!! $setting->currency_symbol !!}';
             var fmt = function (v) { return Math.round(parseFloat(v) || 0).toLocaleString(); };
             var set = function (name, v) { $("input[name='" + name + "'][data_id='" + type + "-" + id + "']").val(Math.round(parseFloat(v) || 0)); };
@@ -1232,6 +1247,75 @@
             $('#payrollProblems').show();
         });
     }
+
+    // ===== Net to pay =====
+    // The school may pay less than the calculated net for now. The accountant
+    // types what the person should receive and the difference becomes an
+    // ordinary deduction line. Deductions are taken off after the taxes are
+    // worked out, so CNPS and the taxes do not move.
+    window.payrollCalc = @json($calc);
+    var agreedReduction = @json(\App\Models\DeductionType::AGREED_REDUCTION);
+
+    function agreedReductionRows() {
+        return $('.entry-row').filter(function () {
+            return $(this).find('select[name="deduction_titles[]"]').val() === agreedReduction;
+        });
+    }
+
+    function applyNetToPay() {
+        var $error = $('#netToPayError').hide();
+        var refuse = function (message) { $error.text(message).show(); };
+        var c = window.payrollCalc;
+        var raw = $('#netToPay').val().replace(/[\s,]/g, '');
+        var target = Number(raw);
+
+        if (raw === '' || !isFinite(target) || target <= 0) {
+            return refuse(@json(__('Type the amount the staff member should receive.')));
+        }
+
+        // The net as it would be without this line.
+        var already = 0;
+        $.each(c.deductions || [], function (_, d) {
+            if (d.title === agreedReduction && !d.loan_id) { already += parseFloat(d.amount) || 0; }
+        });
+        var full = Math.round((parseFloat(c.net_salary) + already) * 100) / 100;
+        var difference = Math.round((full - target) * 100) / 100;
+
+        // The page shows whole francs, so the shown net may be typed back.
+        if (difference < -1) {
+            return refuse(@json(__('The calculated net is :net. To pay more than that, add an allowance.')).replace(':net', full.toLocaleString()));
+        }
+
+        var $rows = agreedReductionRows();
+        $rows.slice(1).find('#removeDeduction').trigger('click');
+
+        if (difference < 1) {
+            $rows.first().find('#removeDeduction').trigger('click');
+            return salaryCalculator('add', {{ $row->id }});
+        }
+
+        var $line = $rows.first();
+        if (!$line.length) {
+            $('#addDeduction').trigger('click');
+            $line = $('#newDeduction .entry-row').last();
+            var $title = $line.find('select[name="deduction_titles[]"]');
+            if (!$title.find('option').filter(function () { return this.value === agreedReduction; }).length) {
+                $title.append($('<option>').val(agreedReduction).text(agreedReduction));
+            }
+            $title.val(agreedReduction);
+        }
+        $line.find('input[name="deductions[]"]').val(difference);
+        salaryCalculator('add', {{ $row->id }});
+    }
+
+    $(document).on('click', '#applyNetToPay', applyNetToPay);
+    // Enter in the box fills the line; it must not submit the payroll.
+    $(document).on('keydown', '#netToPay', function (e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            if (!$('#applyNetToPay').prop('disabled')) { applyNetToPay(); }
+        }
+    });
 
     // ===== Hours from the claim form =====
     window.payrollHourLines = @json($calc['hour_lines']);

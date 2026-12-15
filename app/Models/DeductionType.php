@@ -9,6 +9,9 @@ class DeductionType extends Model
 {
     use HasFactory;
 
+    /** The line the payroll screen's "Net to pay" box writes. */
+    public const AGREED_REDUCTION = 'Agreed salary reduction';
+
     /**
      * The attributes that are mass assignable.
      *
