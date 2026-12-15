@@ -53,6 +53,11 @@
                                 <a href="{{ route('admin.hourly-rate.index') }}">{{ __('Hourly rate card') }}</a></small>
                         </div>
                         <div class="form-group">
+                            <label for="tax_hourly_staff" class="form-label">{{ __('Tax staff who are paid by the hour') }}</label>
+                            {!! $yesNo('tax_hourly_staff', !$settings->hourlyStaffUntaxed(), __('Yes, same taxes as salaried staff'), __('No, pay them without tax or CNPS')) !!}
+                            <small class="form-text text-muted">{{ __('"No" takes nothing from them and the school pays no share for them. Salaried staff, including any extra hours they teach, are still taxed. Payrolls already generated do not change.') }}</small>
+                        </div>
+                        <div class="form-group">
                             <label for="proration_basis" class="form-label">{{ __('Count part months in') }}</label>
                             <select class="form-control" name="proration_basis" id="proration_basis">
                                 @foreach($bases as $key => $label)

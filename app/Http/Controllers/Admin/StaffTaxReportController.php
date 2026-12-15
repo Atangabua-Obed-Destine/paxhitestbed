@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use App\User;
 use App\Models\TaxGroup;
 use App\Models\TaxSetting;
+use App\Models\PayrollSetting;
 use App\Models\StaffTaxExemption;
 use App\Models\Payroll;
 use App\Models\Department;
@@ -93,6 +94,7 @@ class StaffTaxReportController extends Controller
         $staffQuery = User::where('status', '1')
             ->whereNotNull('basic_salary')
             ->where('basic_salary', '>', 0)
+            ->when(PayrollSetting::current()->hourlyStaffUntaxed(), fn ($q) => $q->where(fn ($w) => $w->where('salary_type', '!=', 2)->orWhereNull('salary_type')))
             ->with(['exemptTaxes']);
 
         if ($request->department_id) {
@@ -289,6 +291,7 @@ class StaffTaxReportController extends Controller
         $staffQuery = User::where('status', '1')
             ->whereNotNull('basic_salary')
             ->where('basic_salary', '>', 0)
+            ->when(PayrollSetting::current()->hourlyStaffUntaxed(), fn ($q) => $q->where(fn ($w) => $w->where('salary_type', '!=', 2)->orWhereNull('salary_type')))
             ->with(['exemptTaxes', 'department', 'designation']);
 
         if ($request->department_id) {
@@ -517,6 +520,7 @@ class StaffTaxReportController extends Controller
         $staffQuery = User::where('status', '1')
             ->whereNotNull('basic_salary')
             ->where('basic_salary', '>', 0)
+            ->when(PayrollSetting::current()->hourlyStaffUntaxed(), fn ($q) => $q->where(fn ($w) => $w->where('salary_type', '!=', 2)->orWhereNull('salary_type')))
             ->with(['exemptTaxes', 'department', 'designation']);
 
         if ($request->department_id) {

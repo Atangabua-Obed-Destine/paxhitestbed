@@ -861,7 +861,7 @@
                                          allowance whose type is set as taxable. --}}
                                     <div class="field-desc text-muted">
                                         <i class="fas fa-info-circle"></i>
-                                        <span id="taxBaseNote">{{ __('Taxed on :amount: the :basic plus taxable allowances (:taxable).', ['amount' => $money($calc['taxable_salary']), 'basic' => $is_hourly ? __('hours worked') : __('basic salary'), 'taxable' => $money($calc['taxable_allowance'])]) }}</span>
+                                        <span id="taxBaseNote">{{ $calc['hourly_untaxed'] ? __('Tax is switched off for staff paid by the hour, in Payroll Settings.') : __('Taxed on :amount: the :basic plus taxable allowances (:taxable).', ['amount' => $money($calc['taxable_salary']), 'basic' => $is_hourly ? __('hours worked') : __('basic salary'), 'taxable' => $money($calc['taxable_allowance'])]) }}</span>
                                         @can('allowance-type-view')
                                         <a href="{{ route('admin.allowance-type.index') }}" target="_blank">{{ __('Which allowances are taxed?') }}</a>
                                         @endcan
@@ -1191,7 +1191,7 @@
             $('#total_cost_display').val(Math.round(c.total_cost));
             $('#employerTaxGroup, #totalCostGroup').toggle(c.employer_tax > 0);
             $('#effectiveRate').text(c.effective_rate + '%');
-            $('#taxBaseNote').text(@json(__('Taxed on :amount: the :basic plus taxable allowances (:taxable).'))
+            $('#taxBaseNote').text(c.hourly_untaxed ? @json(__('Tax is switched off for staff paid by the hour, in Payroll Settings.')) : @json(__('Taxed on :amount: the :basic plus taxable allowances (:taxable).'))
                 .replace(':amount', fmt(c.taxable_salary))
                 .replace(':basic', @json($is_hourly ? __('hours worked') : __('basic salary')))
                 .replace(':taxable', fmt(c.taxable_allowance)));

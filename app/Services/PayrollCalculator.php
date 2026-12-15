@@ -205,14 +205,20 @@ class PayrollCalculator
         $totalDeduction = round(array_sum(array_column($deductionLines, 'amount')), 2);
 
         // --- Tax -----------------------------------------------------------------
-        $taxableSalary = round($earning + $taxableAllowance, 2);
+        // The school can leave staff paid by the hour untaxed altogether. Then
+        // none of the pay is taxable, and that is what the payroll stores, so
+        // paying it later charges nothing whatever the setting says by then.
+        $hourlyUntaxed = $salaryType === 2 && PayrollSetting::current()->hourlyStaffUntaxed();
+        $taxableSalary = $hourlyUntaxed ? 0.0 : round($earning + $taxableAllowance, 2);
         $taxLines = [];
 
         $tax = 0.0;
         $employerTax = 0.0;
 
         try {
-            $taxResult = $this->taxFor($user->id, $taxableSalary, $month);
+            $taxResult = $hourlyUntaxed
+                ? ['lines' => [], 'employee' => 0.0, 'employer' => 0.0, 'untaxed' => false]
+                : $this->taxFor($user->id, $taxableSalary, $month);
             $taxLines = $taxResult['lines'];
             $tax = $taxResult['employee'];
             $employerTax = $taxResult['employer'];
@@ -255,6 +261,7 @@ class PayrollCalculator
             'taxable_allowance' => $taxableAllowance,
             'total_deduction' => $totalDeduction,
             'taxable_salary' => $taxableSalary,
+            'hourly_untaxed' => $hourlyUntaxed,
             'gross_salary' => $gross,
             'tax_lines' => $taxLines,
             'tax' => $tax,

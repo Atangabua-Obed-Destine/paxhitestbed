@@ -49,6 +49,12 @@ class PayrollTaxBreakdownService
      */
     public function forPayroll(Payroll $payroll): array
     {
+        // Saved while staff paid by the hour were left untaxed. Without this a
+        // flat-amount tax whose band starts at zero would still be charged.
+        if ((int) $payroll->salary_type === 2 && $payroll->taxable_salary !== null && (float) $payroll->taxable_salary <= 0) {
+            return [];
+        }
+
         // taxable_salary is what the payroll was actually taxed on: the basic
         // pay plus any allowance whose type is set as taxable. Payrolls from
         // before that setting existed have none, and were taxed on the basic.
