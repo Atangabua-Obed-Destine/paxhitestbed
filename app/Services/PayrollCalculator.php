@@ -273,17 +273,18 @@ class PayrollCalculator
      * Refuses (RuntimeException) rather than answering zero when the rates do
      * not cover the month or the pay; see assertRatesCover().
      *
-     * @return array{lines: array, employee: float, employer: float}
+     * @return array{lines: array, employee: float, employer: float, untaxed: bool}
      */
     public function taxFor(int $userId, float $taxableSalary, $salaryMonth): array
     {
         $month = Carbon::parse($salaryMonth)->startOfMonth();
 
         // false means: no income tax is in force and the institution has opted
-        // in to running payroll untaxed. Charge no income tax and say so.
-        if ($this->assertRatesCover($taxableSalary, $month) === false) {
-            return ['lines' => [], 'employee' => 0.0, 'employer' => 0.0, 'untaxed' => true];
-        }
+        // in to running payroll without it. Only the income tax is left out:
+        // CNPS and any other tax in force are still charged. This used to
+        // return no taxes at all, so a school with CNPS active and income tax
+        // off withheld no CNPS either.
+        $untaxed = $this->assertRatesCover($taxableSalary, $month) === false;
 
         $lines = array_map(function ($line) {
             $line['employee'] = round((float) $line['employee'], 2);
@@ -298,7 +299,7 @@ class PayrollCalculator
             'lines' => $lines,
             'employee' => round(array_sum(array_column($lines, 'employee')), 2),
             'employer' => round(array_sum(array_column($lines, 'employer')), 2),
-            'untaxed' => false,
+            'untaxed' => $untaxed,
         ];
     }
 
@@ -685,7 +686,7 @@ class PayrollCalculator
             // By default this is an error: "no rates in force" must never quietly
             // become "no tax due". An institution that deliberately withholds no
             // income tax opts in with PAYROLL_ALLOW_UNTAXED=true, and payroll then
-            // runs untaxed (the caller adds a visible note).
+            // runs without income tax (the caller adds a visible note).
             if (config('payroll.allow_untaxed')) {
                 return false;
             }
