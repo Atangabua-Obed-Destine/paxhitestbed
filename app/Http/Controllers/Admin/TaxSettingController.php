@@ -29,7 +29,7 @@ class TaxSettingController extends Controller
 
         $this->middleware('permission:'.$this->access.'-view|'.$this->access.'-create|'.$this->access.'-edit|'.$this->access.'-delete', ['only' => ['index','show']]);
         $this->middleware('permission:'.$this->access.'-create', ['only' => ['create','store']]);
-        $this->middleware('permission:'.$this->access.'-edit', ['only' => ['edit','update']]);
+        $this->middleware('permission:'.$this->access.'-edit', ['only' => ['edit','update','storeExemption','destroyExemption']]);
         $this->middleware('permission:'.$this->access.'-delete', ['only' => ['destroy']]);
     }
 
@@ -398,6 +398,7 @@ class TaxSettingController extends Controller
         ]);
 
         Flasher::addSuccess(__('exemption_added_successfully'), __('msg_success'));
+        $this->warnOfUnpaidPayrolls((int) $request->user_id);
 
         return redirect()->back();
     }
@@ -419,10 +420,30 @@ class TaxSettingController extends Controller
         if ($exemption) {
             $exemption->delete();
             Flasher::addSuccess(__('exemption_removed_successfully'), __('msg_success'));
+            $this->warnOfUnpaidPayrolls((int) $user_id);
         } else {
             Flasher::addError(__('msg_data_not_found'), __('msg_error'));
         }
 
         return redirect()->back();
+    }
+
+    /**
+     * A payroll generated before the exemption changed keeps the tax it was
+     * saved with, and would be paid that way. Say which ones to redo.
+     */
+    private function warnOfUnpaidPayrolls(int $userId): void
+    {
+        $months = \App\Models\Payroll::where('user_id', $userId)
+            ->where('status', '!=', 1)
+            ->orderBy('salary_month')
+            ->pluck('salary_month')
+            ->map(fn ($month) => \Carbon\Carbon::parse($month)->format('F Y'));
+
+        if ($months->isNotEmpty()) {
+            Flasher::addWarning(__('The payroll for :months was generated before this change and still has the old tax. Generate it again before paying it.', [
+                'months' => $months->implode(', '),
+            ]), __('msg_info'));
+        }
     }
 }

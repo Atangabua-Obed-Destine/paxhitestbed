@@ -112,7 +112,7 @@ class TaxGroup extends Model
      * @param \Illuminate\Support\Collection|null $exemptions Staff exemptions keyed by tax_setting_id
      * @return array ['amount' => float, 'breakdown' => array]
      */
-    public function calculateTax($salary, $exemptions = null)
+    public function calculateTax($salary, $exemptions = null, $date = null)
     {
         $breakdown = [];
 
@@ -145,7 +145,7 @@ class TaxGroup extends Model
         // Check for exemption (expired exemptions do not apply)
         $isExempt = $exemptions && $exemptions->has($bracket->id);
         $exemption = $isExempt ? $exemptions->get($bracket->id) : null;
-        if ($exemption && $exemption->isExpired()) {
+        if ($exemption && $exemption->isExpired($date)) {
             $isExempt = false;
             $exemption = null;
         }

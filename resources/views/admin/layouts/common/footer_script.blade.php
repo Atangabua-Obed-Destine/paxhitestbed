@@ -69,10 +69,13 @@
         'use strict';
         $(document).ready(function() {
             // [ Single Select ] start
-            $(".select2").select2();
+            // Only the <select> itself, and only if the page has not already set
+            // it up: select2 gives the box it draws the class "select2" too, so
+            // a plain ".select2" put a second, empty box over the first.
+            $("select.select2:not(.select2-hidden-accessible)").select2();
 
             // [ Multi Select ] start
-            $(".select2-multiple").select2({
+            $("select.select2-multiple:not(.select2-hidden-accessible)").select2({
                 placeholder: "{{ __('select') }}"
             });
 

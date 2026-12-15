@@ -63,7 +63,7 @@ class PayrollTaxBreakdownService
     public function exemptionsFor($userId, $salaryMonth)
     {
         return StaffTaxExemption::where('user_id', $userId)
-            ->notExpired(Carbon::parse($salaryMonth))
+            ->notExpired(Carbon::parse($salaryMonth)->startOfMonth())
             ->get()
             ->keyBy('tax_setting_id');
     }
@@ -79,7 +79,11 @@ class PayrollTaxBreakdownService
      */
     public function forSalary(float $salary, Carbon $date, $exemptions = null): array
     {
-        $exemptions = $exemptions ?: collect();
+        // An exemption is judged as of the payroll's month, not of today: a
+        // November payroll prepared in December still honours one that ran to
+        // the end of November.
+        $exemptions = ($exemptions ?: collect())
+            ->reject(fn ($exemption) => $exemption->isExpired($date->copy()->startOfMonth()));
         $lines = [];
 
         // --- Grouped taxes: income tax, local development, housing, CRTV ----
@@ -90,7 +94,7 @@ class PayrollTaxBreakdownService
         $groupResults = [];
 
         foreach (TaxGroup::getEffectiveGroups($date) as $group) {
-            $result = $group->calculateTax($salary, $exemptions);
+            $result = $group->calculateTax($salary, $exemptions, $date->copy()->startOfMonth());
             $bracket = $group->applicableBracket($salary);
 
             $employer = 0.0;
@@ -230,16 +234,10 @@ class PayrollTaxBreakdownService
         return [$employee, $employer];
     }
 
-    /** An exemption counts only while it has not expired. */
+    /** forSalary() has already dropped the ones expired by the payroll's month. */
     private function isExempt($taxSettingId, $exemptions): bool
     {
-        if (!$exemptions || !$exemptions->has($taxSettingId)) {
-            return false;
-        }
-
-        $exemption = $exemptions->get($taxSettingId);
-
-        return !($exemption && method_exists($exemption, 'isExpired') && $exemption->isExpired());
+        return $exemptions && $exemptions->has($taxSettingId);
     }
 
     /**

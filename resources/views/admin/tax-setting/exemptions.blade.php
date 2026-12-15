@@ -7,6 +7,7 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
                 </div>
                 <div class="modal-body">
+                    @can($access.'-edit')
                     <!-- Add Exemption Form -->
                     <form action="{{ route('admin.tax-exemptions.store') }}" method="post" class="mb-4">
                         @csrf
@@ -43,7 +44,10 @@
                         <div class="row mt-3">
                             <div class="col-md-12">
                                 <div class="alert alert-info">
-                                    <i class="fas fa-info-circle"></i> <strong>Optional:</strong> Set a custom tax rate for this staff member. If left blank, they will be fully exempt from this tax.
+                                    <i class="fas fa-info-circle"></i> {{ __('Leave the rate blank to exempt this person fully, or set their own rate. Either way, the school\'s own share of this tax is not charged for them.') }}
+                                    @if($row->tax_group_id)
+                                    <br>{{ __('This is one band of ":group": the exemption only applies while the salary falls in this band.', ['group' => $row->taxGroup->title ?? '']) }}
+                                    @endif
                                 </div>
                             </div>
                             
@@ -82,6 +86,7 @@
                     </form>
 
                     <hr>
+                    @endcan
 
                     <!-- Existing Exemptions List -->
                     <h6>{{ __('exempt_staff_list') }}</h6>
@@ -130,6 +135,7 @@
                                     </td>
                                     <td>{{ $staff->pivot->reason ?? '-' }}</td>
                                     <td>
+                                        @can($access.'-edit')
                                         <form action="{{ route('admin.tax-exemptions.destroy', ['tax_setting_id' => $row->id, 'user_id' => $staff->id]) }}" method="post" style="display: inline;">
                                             @csrf
                                             @method('DELETE')
@@ -137,6 +143,7 @@
                                                 <i class="fas fa-times"></i>
                                             </button>
                                         </form>
+                                        @endcan
                                     </td>
                                 </tr>
                                 @endforeach
