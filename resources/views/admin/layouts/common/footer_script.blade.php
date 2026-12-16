@@ -365,6 +365,7 @@
             formData = new FormData();
             formData.append('file', blobInfo.blob(), blobInfo.filename());
             formData.append('_token', '{{ csrf_token() }}');
+            if (window.paxEditorPrivatePictures) { formData.append('private', '1'); }
             xhr.send(formData);
         },
         
@@ -451,6 +452,7 @@
             formData = new FormData();
             formData.append('file', blobInfo.blob(), blobInfo.filename());
             formData.append('_token', '{{ csrf_token() }}');
+            if (window.paxEditorPrivatePictures) { formData.append('private', '1'); }
             xhr.send(formData);
         },
         

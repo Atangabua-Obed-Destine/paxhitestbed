@@ -226,6 +226,8 @@
                                         </div>
                                         <div class="form-group col-md-12">
                                             <label>{{ __('Letter Body') }}</label>
+                                            {{-- Pictures added here may be signatures or stamps: kept where the public cannot open them. --}}
+                                            <script>window.paxEditorPrivatePictures = true;</script>
                                             <textarea class="form-control texteditor" name="acceptance_letter_html" rows="12">{{ optional($settings)->acceptance_letter_html }}</textarea>
                                             <div class="alert bg-white border mt-2 mb-0">
                                                 <strong>{{ __('Placeholders') }}:</strong>

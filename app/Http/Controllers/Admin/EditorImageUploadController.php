@@ -25,18 +25,23 @@ class EditorImageUploadController extends Controller
             $file = $request->file('file');
             
             // Generate unique filename
-            $filename = 'editor_' . time() . '_' . Str::random(10) . '.' . $file->getClientOriginalExtension();
+            $filename = 'editor_' . time() . '_' . Str::random(10) . '.' . $file->extension();
             
             // Define upload path
             $uploadPath = 'uploads/editor';
             
             // Ensure directory exists
-            $fullPath = public_path($uploadPath);
+            // A letter's pictures include signatures and stamps, so its editor
+            // asks for them to be kept private (App\Support\PrivatePictures).
+            // The address is the same either way.
+            $fullPath = $request->boolean('private')
+                ? \App\Support\PrivatePictures::folder()
+                : public_path($uploadPath);
             if (!file_exists($fullPath)) {
                 mkdir($fullPath, 0755, true);
             }
             
-            // Move file to public uploads folder
+            // Move file to the uploads folder
             $file->move($fullPath, $filename);
             
             // Return the URL for TinyMCE

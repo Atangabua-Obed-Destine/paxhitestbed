@@ -166,6 +166,11 @@ Route::get('locale/language/{locale}', function ($locale) {
 })->name('version');
 
 
+// A letter's signature or stamp. It is not under public/, so the web server
+// passes its address here; only staff who may open the letters get it.
+Route::get('uploads/editor/{file}', [\App\Http\Controllers\Admin\PrivatePictureController::class, 'show'])
+    ->where('file', '[A-Za-z0-9_-]+\.[A-Za-z]{3,4}')->name('private-picture');
+
 // Auth Routes
 Route::middleware(['XSS'])->prefix('admin')->group(function () {
     // The staff portal as an installable app (App\Http\Controllers\Admin\StaffPwaController).

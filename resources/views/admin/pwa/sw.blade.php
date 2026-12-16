@@ -25,6 +25,8 @@ self.addEventListener('activate', function (event) {
 @else
 @verbatim
 function isStaticAsset(url) {
+  // May be a signature or stamp (App\Support\PrivatePictures): never kept on the device.
+  if (/\/uploads\/editor\//.test(url.pathname)) { return false; }
   return /\/dashboard\//.test(url.pathname)
       || /\/pwa\//.test(url.pathname)
       || /\/uploads\/setting\//.test(url.pathname)

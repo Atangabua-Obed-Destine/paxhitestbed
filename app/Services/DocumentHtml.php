@@ -127,6 +127,11 @@ class DocumentHtml
             $relative = substr($relative, strlen($basePath) + 1);
         }
 
+        // A signature or stamp: kept out of public/, at the same address.
+        if (!is_file(public_path($relative)) && ($private = \App\Support\PrivatePictures::find($relative))) {
+            return $forPdf ? $private : asset($relative);
+        }
+
         if ($relative === '' || !is_file(public_path($relative))) {
             if ($isUrl) {
                 return $src;
