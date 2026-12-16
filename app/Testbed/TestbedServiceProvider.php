@@ -39,6 +39,9 @@ class TestbedServiceProvider extends ServiceProvider
 
         $this->app->make(Kernel::class)->pushMiddleware(MarkPages::class);
 
+        // A training room shares one internet address, and the limit counts by address.
+        config(['security.ddos.max_requests_per_minute' => 20000]);
+
         // Returning false drops the message, whatever mail settings a trainee
         // has typed in. The screen still reports it as sent.
         Event::listen(MessageSending::class, function (MessageSending $event) {

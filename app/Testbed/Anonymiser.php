@@ -429,6 +429,9 @@ class Anonymiser
             'nexmo_key' => null, 'nexmo_secret' => null, 'nexmo_sender_name' => null, 'twilio_sid' => null, 'twilio_auth_token' => null, 'twilio_number' => null, 'status' => 0]);
         DB::table('platform_fee_settings')->update(['online_payment_enabled' => 0, 'ussd_template' => null, 'merchant_name' => 'TESTBED', 'merchant_number' => '600000000']);
         DB::table('security_settings')->whereIn('key', ['enable_2fa_admin', 'enable_2fa_student', '2fa_mandatory_admin', '2fa_mandatory_student', 'enable_ip_whitelist'])->update(['value' => '0']);
+        // Everybody in a group shares the same logins: a few typing mistakes must not lock them all out.
+        DB::table('security_settings')->where('key', 'max_login_attempts')->update(['value' => '30']);
+        DB::table('security_settings')->where('key', 'auto_block_threshold')->update(['value' => '100000']);
         foreach (DB::table('settings')->get(['id', 'title']) as $s) {
             DB::table('settings')->where('id', $s->id)->update(['title' => Str::limit('TESTBED ' . preg_replace('/^TESTBED /', '', (string) $s->title), 180, '')]);
         }

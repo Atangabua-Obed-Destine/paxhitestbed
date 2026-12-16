@@ -4,7 +4,7 @@
 #   sudo bash /var/www/paxhi-testbed/scripts/testbed/reset.sh
 #
 # Everything trainees entered is thrown away and everybody is signed out.
-# paxhi.org is not touched. Takes under a minute.
+# paxhi.org is not touched. Takes about three minutes.
 set -euo pipefail
 
 APP=/var/www/paxhi-testbed

@@ -298,7 +298,7 @@ class EdutrustPayController extends Controller
         $ini = php_ini_loaded_file();
         $candidate = $ini ? dirname($ini) . DIRECTORY_SEPARATOR . ($windows ? 'php.exe' : 'php') : null;
 
-        if ($candidate && is_file($candidate)) {
+        if ($candidate && @is_file($candidate)) {
             return $candidate;
         }
 
