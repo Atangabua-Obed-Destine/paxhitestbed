@@ -22,7 +22,10 @@ trap 'sudo -u $WEB php8.2 artisan up' EXIT
 mysql -e "drop database if exists $LIVE; create database $LIVE character set utf8mb4 collate utf8mb4_unicode_ci"
 zcat "$KEEP/clean.sql.gz" | mysql "$LIVE"
 rsync -a --delete "$KEEP/uploads/" "$APP/public/uploads/"
-find storage/framework/sessions storage/framework/cache/data -type f ! -name .gitignore -delete
+# Attachments, sessions and half-made PDFs.
+find storage/app storage/tmp storage/framework/sessions storage/framework/cache/data -type f ! -name .gitignore -delete
+# The resit and admission fee screens write to .env.
+[ -f "$KEEP/env" ] && cat "$KEEP/env" > .env
 : > storage/logs/laravel.log || true
 
 # The clean copy may be older than the code.
