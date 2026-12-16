@@ -182,6 +182,8 @@ return [
         // App\Providers\BroadcastServiceProvider::class,
         App\Providers\EventServiceProvider::class,
         App\Providers\RouteServiceProvider::class,
+        // The training copy's marks and blocks; idle unless TESTBED is true.
+        App\Testbed\TestbedServiceProvider::class,
 
     ],
 

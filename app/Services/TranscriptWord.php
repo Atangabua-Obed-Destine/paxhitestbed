@@ -64,8 +64,13 @@ class TranscriptWord
             $contentTw = (int) round($contentMm * 56.7);
             $letterhead = null;
             $watermarks = [];
+            $testbed = (bool) config('testbed.enabled');
 
             foreach ($pages as $p) {
+                if ($testbed) {
+                    $p['watermark'] = 'Testbed not valid';
+                    $p['watermarkPx'] = 72;
+                }
                 if ($p['letterhead'] && $letterhead === null) {
                     $letterhead = $this->letterheadImage((int) round($contentMm * 3.78));
                 }
@@ -82,6 +87,9 @@ class TranscriptWord
                 ]);
 
                 $header = $section->addHeader();
+                if ($testbed) {
+                    $header->addText('TESTBED: for training only. This document is not valid.', ['bold' => true, 'size' => 8, 'color' => 'B91C1C'], ['alignment' => Jc::CENTER]);
+                }
                 if ($p['letterhead'] && $letterhead) {
                     [$file, $w, $h] = $letterhead;
                     // Shrink to one page takes a quarter off the letterhead too:
@@ -347,7 +355,8 @@ class TranscriptWord
             . 'html,body{margin:0;background:transparent}'
             . 'div{width:' . $w . 'px;height:794px;display:flex;align-items:center;justify-content:center}'
             . 'span{transform:rotate(-32deg);font-family:Georgia,"Liberation Serif",serif;font-weight:900;text-transform:uppercase;'
-            . 'letter-spacing:6px;text-align:center;line-height:1.15;width:150mm;font-size:' . $px . 'px;color:rgba(26,26,26,0.04)}'
+            . 'letter-spacing:6px;text-align:center;line-height:1.15;width:150mm;font-size:' . $px . 'px;color:'
+            . (config('testbed.enabled') ? 'rgba(185,28,28,0.28)' : 'rgba(26,26,26,0.04)') . '}'
             . '</style></head><body><div><span>' . e($text) . '</span></div></body></html>';
 
         return $this->save('watermark-' . md5($text) . '.png', $this->chrome->screenshot($html, $w, 794));

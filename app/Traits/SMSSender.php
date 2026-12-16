@@ -15,6 +15,10 @@ trait SMSSender {
      */
     public function nexmo($message, $recipients)
     {
+        if (config('testbed.enabled')) {
+            return; // the training copy sends nothing
+        }
+
         $sms = SMSSetting::first();
 
         $basic  = new \Nexmo\Client\Credentials\Basic(env("NEXMO_KEY", $sms->nexmo_key), env("NEXMO_SECRET", $sms->nexmo_secret));
@@ -37,6 +41,10 @@ trait SMSSender {
      */
     public function twilio($message, $recipients)
     {
+        if (config('testbed.enabled')) {
+            return; // the training copy sends nothing
+        }
+
         $sms = SMSSetting::first();
 
         $account_sid = env("TWILIO_SID", $sms->twilio_sid);
@@ -61,6 +69,10 @@ trait SMSSender {
      */
     public function sender($row, $message, $recipients)
     {
+        if (config('testbed.enabled')) {
+            return; // the training copy sends nothing
+        }
+
         $sms = SMSSetting::first();
 
         // Shortcode Replace

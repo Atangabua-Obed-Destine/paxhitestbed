@@ -45,6 +45,11 @@ class TranscriptPdf
     /** The PDF's bytes. Throws if Chrome fails or produces nothing. */
     public function render(string $html): string
     {
+        // Printed here rather than by a browser, so it is marked here too.
+        if (config('testbed.enabled')) {
+            $html = \App\Testbed\MarkPages::mark($html);
+        }
+
         $dir = storage_path('app/transcript-pdf/' . Str::random(24));
         File::ensureDirectoryExists($dir);
         $page = $dir . '/transcripts.html';

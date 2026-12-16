@@ -90,6 +90,14 @@ class MailSettingTester
 
         $steps[0]['state'] = 'passed';
 
+        if (config('testbed.enabled')) {
+            $steps[1]['state'] = $steps[2]['state'] = 'skipped';
+
+            return $this->result(false, self::STAGE_CONNECTION,
+                __('The testbed does not send email.'),
+                __('The settings look complete. On the real system this would now try the mail server.'), $steps);
+        }
+
         // --- Stage 2: will the server talk to us? ----------------------------
         try {
             $transport = $this->transport($config, $isSmtp);
