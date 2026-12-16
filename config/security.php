@@ -14,8 +14,10 @@ return [
     'ddos' => [
         'enabled' => true,
         
-        // Rate limiting - requests per minute before blocking
-        'max_requests_per_minute' => 500,  // Increased from 100 to allow normal browsing
+        // Rate limiting - requests in one minute from one address before blocking.
+        // A whole office shares one address. Measured December 2026: the busiest
+        // office minute was 75; the floods from outside were 500 to 1,465.
+        'max_requests_per_minute' => 500,
         'block_duration_minutes' => 10,     // Reduced from 15 for shorter lockouts
         
         // Suspicious activity detection

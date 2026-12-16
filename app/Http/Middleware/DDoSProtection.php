@@ -38,9 +38,16 @@ class DDoSProtection
             return $next($request);
         }
         
+        // Check if IP is currently blocked
+        if (Cache::has('ddos_blocked:' . $ip)) {
+            return response()->json([
+                'error' => 'Your IP is temporarily blocked due to suspicious activity.',
+                'message' => 'Please try again later or contact support.',
+            ], 403);
+        }
+        
         // Rate limiting - use config value
-        $key = 'ddos_protection:' . $ip;
-        $requests = Cache::get($key, 0);
+        $requests = $this->countWithin('ddos_protection:' . $ip, 60);
         $maxRequests = config('security.ddos.max_requests_per_minute', 500);
         
         if ($requests > $maxRequests) {
@@ -80,21 +87,35 @@ class DDoSProtection
             ], 429);
         }
         
-        // Check if IP is currently blocked
-        if (Cache::has('ddos_blocked:' . $ip)) {
-            return response()->json([
-                'error' => 'Your IP is temporarily blocked due to suspicious activity.',
-                'message' => 'Please try again later or contact support.',
-            ], 403);
-        }
-        
-        // Increment request counter
-        Cache::put($key, $requests + 1, now()->addMinute());
-        
         // Detect suspicious patterns
         $this->detectSuspiciousActivity($request);
         
         return $next($request);
+    }
+    
+    /**
+     * Count this request, and say how many there have been in the current
+     * window of $seconds.
+     *
+     * The window starts with its first request and ends on time, however many
+     * follow. The count used to be stored with a fresh expiry on every request,
+     * so it only went back to nothing after a full minute of silence: an office
+     * sharing one connection, opening 20 pages a minute, added up to the limit
+     * in half an hour and the whole office was locked out.
+     */
+    private function countWithin(string $key, int $seconds): int
+    {
+        $now = now()->getTimestamp();
+        $seen = Cache::get($key);
+        
+        if (!is_array($seen) || $now - $seen['since'] >= $seconds) {
+            $seen = ['since' => $now, 'count' => 0];
+        }
+        
+        $seen['count']++;
+        Cache::put($key, $seen, $seconds);
+        
+        return $seen['count'];
     }
     
     /**
@@ -229,8 +250,7 @@ class DDoSProtection
         }
         
         if ($isBot) {
-            $botKey = 'bot_requests:' . $ip;
-            $botRequests = Cache::get($botKey, 0);
+            $botRequests = $this->countWithin('bot_requests:' . $ip, 600);
             $botLimit = config('security.ddos.bot_request_limit', 150);
             
             if ($botRequests > $botLimit) {
@@ -244,8 +264,6 @@ class DDoSProtection
                     'limit' => $botLimit,
                 ]);
             }
-            
-            Cache::put($botKey, $botRequests + 1, now()->addMinutes(10));
         }
     }
 }
