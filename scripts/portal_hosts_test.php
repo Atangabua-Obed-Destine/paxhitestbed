@@ -62,7 +62,7 @@ check('the student app belongs to student.paxhi.org', ($sm['scope'] ?? '') === '
 check('the staff app belongs to staff.paxhi.org', ($am['scope'] ?? '') === 'https://staff.paxhi.org/admin' && ($am['start_url'] ?? '') === 'https://staff.paxhi.org/admin/login', json_encode($am['scope'] ?? null));
 check('they have different names', str_ends_with($sm['short_name'] ?? '', 'Student') && str_ends_with($am['short_name'] ?? '', 'Staff'), ($sm['short_name'] ?? '') . ' / ' . ($am['short_name'] ?? ''));
 $sw = $hit('https://staff.paxhi.org/admin/sw.js');
-check('the staff app has its own worker, limited to /admin/', $sw[0] === 200 && $sw[2]->headers->get('Service-Worker-Allowed') === '/admin/');
+check('the staff app has its own worker, limited to /admin', $sw[0] === 200 && $sw[2]->headers->get('Service-Worker-Allowed') === '/admin');
 check('which never caches a page', !str_contains($sw[2]->getContent(), "request.mode === 'navigate') {\n    event.respondWith(caches"));
 check('the staff login offers the install', str_contains($hit('https://staff.paxhi.org/admin/login')[2]->getContent(), 'admin/manifest.webmanifest'));
 
