@@ -26,7 +26,7 @@ rsync -a --delete "$KEEP/uploads/" "$APP/public/uploads/"
 find storage/app storage/tmp storage/framework/sessions storage/framework/cache/data -type f ! -name .gitignore -delete
 # The resit and admission fee screens write to .env.
 [ -f "$KEEP/env" ] && cat "$KEEP/env" > .env
-: > storage/logs/laravel.log || true
+find storage/logs -name '*.log' -delete
 
 # The clean copy may be older than the code.
 sudo -u $WEB php8.2 artisan migrate --force --no-interaction

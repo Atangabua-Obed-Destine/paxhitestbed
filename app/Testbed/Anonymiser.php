@@ -381,6 +381,22 @@ class Anonymiser
         foreach (DB::table('form_a3_records')->whereNotNull('verification_code')->pluck('id') as $id) {
             DB::table('form_a3_records')->where('id', $id)->update(['verification_code' => 'TB' . Str::random(30)]);
         }
+        // HND26CAE4D87C keeps its prefix and length; the rest is drawn again.
+        foreach (DB::table('student_exam_codes')->get(['id', 'code']) as $r) {
+            $head = preg_match('/^[A-Za-z]+\d{2}/', $r->code, $m) ? $m[0] : 'TB';
+            $length = max(8, strlen($r->code) - strlen($head));
+            DB::table('student_exam_codes')->where('id', $r->id)->update(['code' => $head . strtoupper(substr(bin2hex(random_bytes($length)), 0, $length))]);
+        }
+        // The code on an exam paper (ACC112-07) goes to another paper of the
+        // same course, so a real paper cannot be looked up here.
+        $papers = DB::table('exam_script_codes')->pluck('anonymous_code', 'id')
+            ->groupBy(fn ($code) => preg_replace('/\d+(?=\D*$)/', '', $code), true);
+        DB::table('exam_script_codes')->update(['anonymous_code' => DB::raw("concat('tmp-', id)")]);
+        foreach ($papers as $codes) {
+            foreach ($codes->keys()->combine($codes->values()->shuffle()) as $id => $code) {
+                DB::table('exam_script_codes')->where('id', $id)->update(['anonymous_code' => $code]);
+            }
+        }
         DB::table('student_graduations')->whereNotNull('certificate_number')->update(['certificate_number' => DB::raw("concat('TB-', id)")]);
 
         foreach ([
