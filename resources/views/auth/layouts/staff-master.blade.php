@@ -3,23 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    {{-- The staff portal installs as its own app (App\Http\Controllers\Admin\StaffPwaController);
-         on its own host (staff.paxhi.org) separately from the student app. --}}
-    @if(config('pwa.enabled'))
-        <link rel="manifest" href="{{ route('admin.pwa.manifest') }}">
-        <meta name="theme-color" content="{{ config('pwa.staff_theme_color', '#1a1a1a') }}">
-        <meta name="mobile-web-app-capable" content="yes">
-        <meta name="apple-mobile-web-app-capable" content="yes">
-        <meta name="apple-mobile-web-app-title" content="{{ __(':school Staff', ['school' => config('pwa.short_name') ?: config('app.name')]) }}">
-        <link rel="apple-touch-icon" href="{{ asset('pwa/icon-192.png') }}">
-        <script>
-            if ('serviceWorker' in navigator) {
-                window.addEventListener('load', function () {
-                    navigator.serviceWorker.register(@json(route('admin.pwa.sw')), { scope: @json(rtrim(url('admin'), '/') . '/') }).catch(function () {});
-                });
-            }
-        </script>
-    @endif
+    @include('admin.pwa.head')
     <meta name="robots" content="noindex">
     <title>@yield('title') - {{ institution_name() }}</title>
 
@@ -159,6 +143,10 @@
         .sl-foot + .sl-foot { margin-top: 8px; }
         .sl-foot a { font-weight: 600; color: var(--navy); text-decoration: none; }
         .sl-foot a:hover { text-decoration: underline; }
+        .sl-install { display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 12px;
+            background: #fff; color: var(--navy); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+        .sl-install:hover { border-color: var(--navy); }
+        .sl-install:focus-visible { outline: 2px solid rgba(31,58,95,.5); outline-offset: 2px; }
 
         @keyframes sl-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
         .rise { animation: sl-rise .7s ease-out both; }

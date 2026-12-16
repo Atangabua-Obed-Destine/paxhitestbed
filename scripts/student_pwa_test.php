@@ -138,6 +138,12 @@ check('a portal page is inside it',
     str_starts_with(url('student/dashboard'), rtrim($scope, '/') . '/'),
     url('student/dashboard') . ' falls outside ' . $scope);
 
+// The dashboard is /student itself. With a scope of "/student/" it opened
+// outside its own app, with the browser's address bar over it.
+check('the dashboard, at /student itself, is inside it too',
+    str_starts_with(route('student.dashboard.index'), $scope),
+    route('student.dashboard.index') . ' falls outside ' . $scope);
+
 // ---------------------------------------------------------------------------
 section('The worker itself is served correctly');
 // ---------------------------------------------------------------------------

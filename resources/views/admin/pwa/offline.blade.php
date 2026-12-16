@@ -20,7 +20,7 @@
 </head>
 <body>
     <div class="sheet">
-        <img src="{{ asset('pwa/icon-192.png') }}" alt="">
+        <img src="{{ \App\Support\AppIcons::url(192) }}" alt="">
         <h1>{{ __('No connection') }}</h1>
         <p>{{ __('The staff portal needs the internet: every page is loaded fresh, so nothing you see is out of date. Check your connection and try again.') }}</p>
         <button type="button" onclick="location.reload()">{{ __('Try again') }}</button>

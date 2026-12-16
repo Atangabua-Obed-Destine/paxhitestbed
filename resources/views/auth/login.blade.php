@@ -150,6 +150,13 @@
                 </button>
             </form>
 
+            {{-- Shown only when this device can install the app (admin.pwa.head). --}}
+            <p class="sl-foot" data-app-install hidden>
+                <button type="button" class="sl-install" data-app-install-btn>
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg>
+                    {{ __('Install the app on this device') }}
+                </button>
+            </p>
             @if (Route::has('register'))
                 <p class="sl-foot">{{ __('auth_dont_have_account') }} <a href="{{ route('register') }}">{{ __('auth_register') }}</a></p>
             @endif

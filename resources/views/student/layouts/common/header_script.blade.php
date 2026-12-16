@@ -20,7 +20,7 @@
         <meta name="apple-mobile-web-app-capable" content="yes">
         <meta name="apple-mobile-web-app-status-bar-style" content="default">
         <meta name="apple-mobile-web-app-title" content="{{ $setting->title ?? config('app.name') }}">
-        <link rel="apple-touch-icon" href="{{ asset('pwa/icon-192.png') }}">
+        <link rel="apple-touch-icon" href="{{ \App\Support\AppIcons::url(192) }}">
         {{-- beforeinstallprompt can fire before the card's own script has
              run, and an event that is not captured is gone for the life of
              the page. This holds it until the card is ready. --}}

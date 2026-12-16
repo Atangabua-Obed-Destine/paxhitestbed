@@ -29,7 +29,7 @@ return [
     |
     */
 
-    'version' => env('PWA_VERSION', '1'),
+    'version' => env('PWA_VERSION', '2'),
 
     /*
     |--------------------------------------------------------------------------
@@ -46,5 +46,9 @@ return [
     'background_color' => env('PWA_BACKGROUND_COLOR', '#ffffff'),
 
     'short_name' => env('PWA_SHORT_NAME', null),
+
+    // Which set of icons in public/pwa: a folder name (sahik), or nothing for
+    // the default set. See App\Support\AppIcons.
+    'icons' => env('PWA_ICONS'),
 
 ];

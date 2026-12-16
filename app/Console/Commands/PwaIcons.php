@@ -19,7 +19,10 @@ use Illuminate\Console\Command;
  */
 class PwaIcons extends Command
 {
-    protected $signature = 'pwa:icons {--source= : Use this image instead of the school logo}';
+    protected $signature = 'pwa:icons
+        {--source= : Use this image instead of the school logo}
+        {--set= : Write to public/pwa/<set>, for a school with a crest of its own (then PWA_ICONS=<set> in its .env)}
+        {--label= : A word on a red band across the icon, e.g. TESTBED}';
 
     protected $description = 'Generate the student portal app icons from the school logo.';
 
@@ -56,7 +59,15 @@ class PwaIcons extends Command
             $this->line('  It will work. Replacing public/pwa/icon-512.png later needs no code change.');
         }
 
-        $directory = public_path('pwa');
+        $set = (string) $this->option('set');
+
+        if ($set !== '' && !preg_match('/^[a-z0-9_-]+$/', $set)) {
+            $this->error('A set is named in small letters and digits only.');
+
+            return self::FAILURE;
+        }
+
+        $directory = public_path('pwa' . ($set !== '' ? '/' . $set : ''));
 
         if (!is_dir($directory) && !mkdir($directory, 0775, true) && !is_dir($directory)) {
             $this->error('Could not create ' . $directory);
@@ -69,16 +80,16 @@ class PwaIcons extends Command
         foreach ([192, 512] as $target) {
             $path = $directory . DIRECTORY_SEPARATOR . 'icon-' . $target . '.png';
 
-            if ($this->render($source, $path, $target, 0)) {
+            if ($this->render($source, $path, $target, 0.04)) {
                 $written[] = basename($path);
             }
         }
 
-        // Android masks the icon into a circle and eats roughly the outer fifth,
-        // so the maskable one is the logo shrunk into the middle.
+        // Android masks the icon into a circle, and promises to keep only what
+        // is within 40% of the centre; a round crest at this padding just fits.
         $maskable = $directory . DIRECTORY_SEPARATOR . 'icon-maskable-512.png';
 
-        if ($this->render($source, $maskable, 512, 0.2)) {
+        if ($this->render($source, $maskable, 512, 0.11)) {
             $written[] = basename($maskable);
         }
 
@@ -88,7 +99,7 @@ class PwaIcons extends Command
             return self::FAILURE;
         }
 
-        $this->info('  Wrote ' . implode(', ', $written) . ' into public/pwa');
+        $this->info('  Wrote ' . implode(', ', $written) . ' into ' . $directory);
 
         return self::SUCCESS;
     }
@@ -139,6 +150,9 @@ class PwaIcons extends Command
             return false;
         }
 
+        // Uploaded crests come with empty edges, which would shrink them on the icon.
+        $image = $this->trim($image);
+
         $canvas = imagecreatetruecolor($side, $side);
         imagealphablending($canvas, false);
         imagesavealpha($canvas, true);
@@ -166,12 +180,75 @@ class PwaIcons extends Command
             $width, $height
         );
 
+        $this->label($canvas, $side);
+
         $ok = imagepng($canvas, $destination, 9);
 
         imagedestroy($canvas);
         imagedestroy($image);
 
         return (bool) $ok;
+    }
+
+    /** The image without its empty (transparent or white) edges. */
+    protected function trim(\GdImage $image): \GdImage
+    {
+        $w = imagesx($image);
+        $h = imagesy($image);
+        imagepalettetotruecolor($image);
+
+        $inked = function (int $x, int $y) use ($image): bool {
+            $c = imagecolorat($image, $x, $y);
+
+            return (($c >> 24) & 127) < 110 && min(($c >> 16) & 255, ($c >> 8) & 255, $c & 255) < 235;
+        };
+        $step = max(1, intdiv(max($w, $h), 400));
+        $left = $w; $top = $h; $right = $bottom = -1;
+        for ($y = 0; $y < $h; $y += $step) {
+            for ($x = 0; $x < $w; $x += $step) {
+                if ($inked($x, $y)) {
+                    $left = min($left, $x); $right = max($right, $x);
+                    $top = min($top, $y); $bottom = max($bottom, $y);
+                }
+            }
+        }
+        if ($right < 0) {
+            return $image;
+        }
+        $left = max(0, $left - $step); $top = max(0, $top - $step);
+
+        return imagecrop($image, [
+            'x' => $left, 'y' => $top,
+            'width' => min($w, $right + $step + 1) - $left, 'height' => min($h, $bottom + $step + 1) - $top,
+        ]) ?: $image;
+    }
+
+    /** --label: a red band with a word on it, so a training copy is not taken for the real app. */
+    protected function label(\GdImage $canvas, int $side): void
+    {
+        $text = (string) $this->option('label');
+        $font = base_path('vendor/dompdf/dompdf/lib/fonts/DejaVuSans-Bold.ttf');
+        if ($text === '' || !is_file($font)) {
+            return;
+        }
+
+        $top = (int) round($side * 0.60);
+        $bottom = (int) round($side * 0.78);
+        imagefilledrectangle($canvas, 0, $top, $side, $bottom, imagecolorallocate($canvas, 185, 28, 28));
+
+        // As large as fits the width Android's circle leaves at this height.
+        $size = $side * 0.11;
+        do {
+            $box = imagettfbbox($size, 0, $font, $text);
+            $width = $box[2] - $box[0];
+            $size *= 0.96;
+        } while ($width > $side * 0.66);
+        $size /= 0.96;
+        $height = $box[1] - $box[7];
+        imagettftext($canvas, $size, 0,
+            (int) round(($side - $width) / 2 - $box[0]),
+            (int) round(($top + $bottom + $height) / 2 - $box[1]),
+            imagecolorallocate($canvas, 255, 255, 255), $font, $text);
     }
 
     protected function open(string $path)

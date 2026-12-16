@@ -4,13 +4,15 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Setting;
+use App\Support\AppIcons;
 use Illuminate\Http\Response;
 
 /**
  * Making the staff portal installable, as its own app.
  *
- * Served from under /admin, so the worker's scope is the staff portal and
- * nothing else. On its own host (config/portals.php, staff.paxhi.org) it
+ * The scope is /admin, so it is the staff portal and nothing else: without a
+ * closing slash, because the dashboard is /admin itself and "/admin/" would
+ * leave it outside its own app. On its own host (config/portals.php, staff.paxhi.org) it
  * installs separately from the student app, with its own name, and keeps
  * its own login.
  *
@@ -30,7 +32,8 @@ class StaffPwaController extends Controller
         $short = config('pwa.short_name') ?: (mb_strlen($appName) <= 12 ? $appName : mb_substr($name, 0, 12));
 
         return response()->json([
-            'id' => $this->scope(),
+            // What an installed copy is known by: kept as it was when the scope had the slash.
+            'id' => $this->scope() . '/',
             'name' => __(':school Staff', ['school' => $name]),
             'short_name' => __(':school Staff', ['school' => $short]),
             'description' => __('The staff portal for :school', ['school' => $name]),
@@ -39,7 +42,7 @@ class StaffPwaController extends Controller
             'display' => 'standalone',
             'theme_color' => config('pwa.staff_theme_color', '#1a1a1a'),
             'background_color' => config('pwa.background_color'),
-            'icons' => $this->icons(),
+            'icons' => AppIcons::manifest(),
         ])->header('Content-Type', 'application/manifest+json');
     }
 
@@ -49,13 +52,13 @@ class StaffPwaController extends Controller
             'enabled' => (bool) config('pwa.enabled'),
             'version' => (string) config('pwa.version'),
             'offlineUrl' => route('admin.pwa.offline'),
-            'precache' => [route('admin.pwa.offline'), asset('pwa/icon-192.png')],
+            'precache' => array_values(array_filter([route('admin.pwa.offline'), AppIcons::url(192)])),
         ])->render();
 
         return response($body, 200, [
             'Content-Type' => 'application/javascript; charset=utf-8',
             'Cache-Control' => 'no-cache, no-store, must-revalidate',
-            'Service-Worker-Allowed' => parse_url($this->scope(), PHP_URL_PATH) ?: '/admin/',
+            'Service-Worker-Allowed' => parse_url($this->scope(), PHP_URL_PATH) ?: '/admin',
         ]);
     }
 
@@ -66,21 +69,6 @@ class StaffPwaController extends Controller
 
     protected function scope(): string
     {
-        return rtrim(url('admin'), '/') . '/';
-    }
-
-    protected function icons(): array
-    {
-        $icons = [];
-        foreach ([192, 512] as $size) {
-            if (file_exists(public_path('pwa/icon-' . $size . '.png'))) {
-                $icons[] = ['src' => asset('pwa/icon-' . $size . '.png'), 'sizes' => $size . 'x' . $size, 'type' => 'image/png', 'purpose' => 'any'];
-            }
-        }
-        if (file_exists(public_path('pwa/icon-maskable-512.png'))) {
-            $icons[] = ['src' => asset('pwa/icon-maskable-512.png'), 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable'];
-        }
-
-        return $icons;
+        return rtrim(url('admin'), '/');
     }
 }

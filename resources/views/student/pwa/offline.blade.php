@@ -75,8 +75,8 @@
         <div class="top">
             @if($setting && $setting->logo_path && file_exists(public_path('uploads/setting/'.$setting->logo_path)))
                 <img class="logo" src="{{ asset('uploads/setting/'.$setting->logo_path) }}" alt="">
-            @elseif(file_exists(public_path('pwa/icon-192.png')))
-                <img class="logo" src="{{ asset('pwa/icon-192.png') }}" alt="">
+            @elseif(\App\Support\AppIcons::url(192))
+                <img class="logo" src="{{ \App\Support\AppIcons::url(192) }}" alt="">
             @endif
 
             <h1>{{ __('You are offline') }}</h1>

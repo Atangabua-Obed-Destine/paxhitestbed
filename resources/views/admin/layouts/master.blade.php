@@ -255,6 +255,13 @@
                     </li>
                     <li><hr class="dropdown-divider"></li>
                     @endcan
+                    {{-- Shown only when this device can install the app (admin.pwa.head). --}}
+                    <li data-app-install hidden>
+                        <a href="#" class="dropdown-item" data-app-install-btn>
+                            <i class="feather icon-download me-2"></i>{{ __('Install the app') }}
+                        </a>
+                    </li>
+                    <li data-app-install hidden><hr class="dropdown-divider"></li>
                     <li>
                         <a href="{{ route('logout') }}" class="dropdown-item text-danger"
                            onclick="event.preventDefault(); document.getElementById('logout-form').submit();">

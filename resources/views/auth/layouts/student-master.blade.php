@@ -16,7 +16,7 @@
         <meta name="apple-mobile-web-app-capable" content="yes">
         <meta name="apple-mobile-web-app-status-bar-style" content="default">
         <meta name="apple-mobile-web-app-title" content="{{ $setting->title ?? config('app.name') }}">
-        <link rel="apple-touch-icon" href="{{ asset('pwa/icon-192.png') }}">
+        <link rel="apple-touch-icon" href="{{ \App\Support\AppIcons::url(192) }}">
         {{-- beforeinstallprompt can fire before the card's own script has
              run, and an event that is not captured is gone for the life of
              the page. This holds it until the card is ready. --}}
@@ -636,20 +636,7 @@
     </script>
 
 @if(config('pwa.enabled'))
-<script>
-    // Registered from the login page and the portal only. The worker is served
-    // from under /student, so its scope is the student portal and it can never
-    // see an admin request.
-    if ('serviceWorker' in navigator) {
-        window.addEventListener('load', function () {
-            navigator.serviceWorker.register({!! json_encode(route('student.pwa.sw')) !!})
-                .catch(function (error) {
-                    // Never block the login page over this.
-                    console.warn('Portal install unavailable:', error);
-                });
-        });
-    }
-</script>
+    @include('common.inc.pwa_register', ['sw' => route('student.pwa.sw'), 'scope' => rtrim(url('student'), '/')])
 @endif
 </body>
 </html>

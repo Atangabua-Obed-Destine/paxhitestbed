@@ -58,8 +58,8 @@ check('transcript verification stays put', !str_contains($hit('https://paxhi.org
 echo "\n=== the two apps ===\n";
 $sm = json_decode($hit('https://student.paxhi.org/student/manifest.webmanifest')[2]->getContent(), true);
 $am = json_decode($hit('https://staff.paxhi.org/admin/manifest.webmanifest')[2]->getContent(), true);
-check('the student app belongs to student.paxhi.org', ($sm['scope'] ?? '') === 'https://student.paxhi.org/student/' && str_starts_with($sm['start_url'] ?? '', 'https://student.paxhi.org/'), json_encode($sm['scope'] ?? null));
-check('the staff app belongs to staff.paxhi.org', ($am['scope'] ?? '') === 'https://staff.paxhi.org/admin/' && ($am['start_url'] ?? '') === 'https://staff.paxhi.org/admin/login', json_encode($am['scope'] ?? null));
+check('the student app belongs to student.paxhi.org', ($sm['scope'] ?? '') === 'https://student.paxhi.org/student' && str_starts_with($sm['start_url'] ?? '', 'https://student.paxhi.org/'), json_encode($sm['scope'] ?? null));
+check('the staff app belongs to staff.paxhi.org', ($am['scope'] ?? '') === 'https://staff.paxhi.org/admin' && ($am['start_url'] ?? '') === 'https://staff.paxhi.org/admin/login', json_encode($am['scope'] ?? null));
 check('they have different names', str_ends_with($sm['short_name'] ?? '', 'Student') && str_ends_with($am['short_name'] ?? '', 'Staff'), ($sm['short_name'] ?? '') . ' / ' . ($am['short_name'] ?? ''));
 $sw = $hit('https://staff.paxhi.org/admin/sw.js');
 check('the staff app has its own worker, limited to /admin/', $sw[0] === 200 && $sw[2]->headers->get('Service-Worker-Allowed') === '/admin/');

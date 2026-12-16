@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Student;
 
 use App\Http\Controllers\Controller;
 use App\Models\Setting;
+use App\Support\AppIcons;
 use Illuminate\Http\Response;
 
 /**
@@ -31,7 +32,8 @@ class PwaController extends Controller
         $name = $setting->title ?? config('app.name');
 
         $manifest = [
-            'id' => $this->scope(),
+            // What an installed copy is known by: kept as it was when the scope had the slash.
+            'id' => $this->scope() . '/',
             // "Student" in the name, so beside the staff app (Admin\StaffPwaController)
             // on one phone the two are told apart; the short name is the
             // school's own (PWA_SHORT_NAME, else the app name, e.g. PAXHI),
@@ -46,7 +48,7 @@ class PwaController extends Controller
             'orientation' => 'portrait',
             'theme_color' => config('pwa.theme_color'),
             'background_color' => config('pwa.background_color'),
-            'icons' => $this->icons(),
+            'icons' => AppIcons::manifest(),
         ];
 
         return response()->json($manifest)
@@ -69,8 +71,8 @@ class PwaController extends Controller
             'offlineUrl' => route('student.pwa.offline'),
             'precache' => array_values(array_filter([
                 route('student.pwa.offline'),
-                asset('pwa/icon-192.png'),
-                asset('pwa/icon-512.png'),
+                AppIcons::url(192),
+                AppIcons::url(512),
             ])),
         ])->render();
 
@@ -79,8 +81,8 @@ class PwaController extends Controller
             // Never let a proxy or the browser hold on to the worker itself, or
             // the kill switch could not reach a phone that already has it.
             'Cache-Control' => 'no-cache, no-store, must-revalidate',
-            // Belt and braces: the scope is already the directory this is served
-            // from, but saying so makes the intent explicit.
+            // Without this a worker may only take the directory it is served
+            // from, /student/, which leaves out the dashboard at /student.
             'Service-Worker-Allowed' => $this->scopePath(),
         ]);
     }
@@ -99,11 +101,12 @@ class PwaController extends Controller
     }
 
     /**
-     * The absolute scope: everything under the student prefix, and nothing else.
+     * The absolute scope: the student portal, and nothing else. No closing
+     * slash: the dashboard is /student itself, and "/student/" leaves it out.
      */
     protected function scope(): string
     {
-        return rtrim(url('student'), '/') . '/';
+        return rtrim(url('student'), '/');
     }
 
     /**
@@ -113,39 +116,7 @@ class PwaController extends Controller
     {
         $path = parse_url($this->scope(), PHP_URL_PATH);
 
-        return $path ?: '/student/';
-    }
-
-    /**
-     * @return array<int, array<string, string>>
-     */
-    protected function icons(): array
-    {
-        $icons = [];
-
-        foreach ([192, 512] as $size) {
-            if (file_exists(public_path('pwa/icon-' . $size . '.png'))) {
-                $icons[] = [
-                    'src' => asset('pwa/icon-' . $size . '.png'),
-                    'sizes' => $size . 'x' . $size,
-                    'type' => 'image/png',
-                    'purpose' => 'any',
-                ];
-            }
-        }
-
-        // Android masks icons into a circle; without a maskable one it crops the
-        // logo's edges off.
-        if (file_exists(public_path('pwa/icon-maskable-512.png'))) {
-            $icons[] = [
-                'src' => asset('pwa/icon-maskable-512.png'),
-                'sizes' => '512x512',
-                'type' => 'image/png',
-                'purpose' => 'maskable',
-            ];
-        }
-
-        return $icons;
+        return $path ?: '/student';
     }
 
     protected function shorten(string $name): string
