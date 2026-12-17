@@ -460,7 +460,7 @@
     var labelFor = function (href) {
         var k = keyOf(href);
         var s = screens.filter(function (x) { return keyOf(x.href) === k; })[0];
-        return s ? s.text : (T.loading || '…');
+        return named[href] ? named[href] : s ? s.text : (T.loading || '…');
     };
     var confirmClose = function (victim, nextTitle, ok) {
         var d = make('dialog', 'ws-confirm');
@@ -699,13 +699,14 @@
     var MAX_SCREENS = 8, RECENT = 'ws.recent';
     var pal = make('dialog'); pal.id = 'ws-palette'; pal.setAttribute('aria-label', T.goto || 'Search');
     var box = make('form', 'ws-pal'); box.setAttribute('method', 'dialog'); box.setAttribute('target', '_self');
-    var input = make('input'); input.type = 'search'; input.placeholder = T.goto_placeholder || 'Search'; input.setAttribute('aria-label', T.goto || 'Search');
+    var input = make('input'); input.type = 'search'; input.placeholder = (isDesk() && T.goto_placeholder) || T.goto || 'Search'; input.setAttribute('aria-label', T.goto || 'Search');
     input.autocomplete = 'off'; input.spellcheck = false; input.setAttribute('enterkeyhint', 'go');
     var shut = make('button', 'ws-shut', T.close || 'Close'); shut.type = 'button';
     var palTop = make('div', 'ws-pal-top'); palTop.append(input, shut);
     var list = make('div', 'ws-found'); list.setAttribute('aria-live', 'polite');
     box.append(palTop, list); pal.appendChild(box); document.body.appendChild(pal);
-    var sel = 0, links = [], records = [], asking = false, enter = false, turn = 0, wait = null;
+    var named = {};   // what the search called each record it found, by address
+    var sel = -1, links = [], records = [], asking = false, enter = false, turn = 0, wait = null;
 
     // The screens opened from here lately, offered before anything is typed.
     var recent = function () {
@@ -750,13 +751,15 @@
             g.items.forEach(function (item) {
                 var a = make('a'); a.href = item.url;
                 a.append(make('span', null, item.label)); if (item.note) a.append(make('small', null, item.note));
+                if (said) named[a.href] = item.label;
                 links.push(a); list.appendChild(a);
             });
         });
         if (said && asking) list.appendChild(make('p', 'ws-empty', T.looking || 'Looking…'));
         else if (said && !links.length) list.appendChild(make('p', 'ws-empty', fill(T.nothing || 'Nothing found for “:said”.', { said: said })));
         else if (!said && T.goto_tip) list.appendChild(make('p', 'ws-empty', T.goto_tip));
-        sel = Math.min(sel, Math.max(0, links.length - 1));
+        // The first is the one Enter opens; with nothing typed, none is.
+        sel = !links.length ? -1 : said ? Math.min(Math.max(sel, 0), links.length - 1) : -1;
         mark();
     };
     var openFirst = function () {
@@ -765,7 +768,7 @@
     };
     var look = function () {
         var said = input.value.trim(), mine = ++turn;
-        clearTimeout(wait); sel = 0; enter = false; records = [];
+        clearTimeout(wait); sel = -1; enter = false; records = [];
         asking = !!T.search_url && said.length >= 2;
         draw(); list.scrollTop = 0;
         if (!asking) return;
@@ -787,8 +790,8 @@
     var closePalette = function () { if (pal.open) pal.close(); };
     input.addEventListener('input', look);
     pal.addEventListener('keydown', function (e) {
-        if (e.key === 'ArrowDown') { sel = Math.min(sel + 1, Math.max(0, links.length - 1)); mark(true); e.preventDefault(); }
-        else if (e.key === 'ArrowUp') { sel = Math.max(sel - 1, 0); mark(true); e.preventDefault(); }
+        if (e.key === 'ArrowDown') { sel = Math.min(sel + 1, links.length - 1); mark(true); e.preventDefault(); }
+        else if (e.key === 'ArrowUp') { sel = Math.max(sel - 1, links.length ? 0 : -1); mark(true); e.preventDefault(); }
     });
     box.addEventListener('submit', function (e) {
         e.preventDefault();

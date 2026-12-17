@@ -14,7 +14,7 @@ window.PAX_SCREEN_WORDS = {
     'admission/student/create': 'add new student register admit enrol create inscription nouveau etudiant',
     'admission/student': 'students all find matricule number profile record learners etudiants eleves liste',
     'admission/data-migration': 'import excel upload old students records',
-    'admission/student-transfer-in': 'transfer from another school credits evaluation previous marks',
+    'admission/student-transfer-in': 'transfer from another school credits evaluation previous results',
     'admission/student-transfer-out': 'leave school transfer to another',
     'admission/id-card': 'identity card badge print student carte etudiant',
     'admission/id-card-setting': 'identity card badge design',

@@ -1142,3 +1142,21 @@
         justify-content: flex-start;
     }
 }
+
+/* ----------------------------------------
+   Phones: the header's buttons are a finger wide, in a row that fits
+   ---------------------------------------- */
+@media only screen and (max-width: 991px) {
+    .pcoded-header .m-header { flex: 1 1 0 !important; width: auto !important; min-width: 0; }
+    .pcoded-header .header-right { flex: none; margin-left: auto !important; padding-right: 8px; }
+    .pcoded-header .header-right .header-find > a,
+    .pcoded-header .header-right .header-mailbox > a,
+    .pcoded-header .header-right .header-notif > a,
+    .pcoded-header .header-right .header-profile > a {
+        display: flex !important; align-items: center; justify-content: center;
+        width: 42px; height: 42px; margin: 0; padding: 0 !important; border-radius: 10px;
+    }
+    .pcoded-header .header-right .header-find .icon,
+    .pcoded-header .header-right .header-mailbox .icon,
+    .pcoded-header .header-right .header-notif .icon { position: relative; font-size: 19px; line-height: 1; }
+}

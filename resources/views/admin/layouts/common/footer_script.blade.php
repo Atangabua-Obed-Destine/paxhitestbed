@@ -669,7 +669,7 @@
             'goto_hint' => __('Search screens, people and courses'),
             'goto_placeholder' => $find_kinds ? __('Search screens, :kinds…', ['kinds' => mb_strtolower(implode(', ', $find_kinds))]) : __('Search the menu…'),
             'goto_tip' => $find_kinds
-                ? __('Type what you want to do, such as “receive payment” or “timetable”, or a name, a matricule or a course code.')
+                ? __('Type what you want to do, such as “timetable” or “payslip”, or a name, a matricule or a course code.')
                 : __('Type what you want to do, such as “enter marks”, “timetable” or “payslip”.'),
             'search_url' => $find_kinds ? route('admin.search') : null,
             'screens' => __('Screens'),
