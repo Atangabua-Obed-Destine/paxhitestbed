@@ -104,7 +104,11 @@ if ($made) {
     $check('a page opened before somebody else saved changes nothing', $idsOf($made->id) === $want);
 
     $other = Role::where('id', '!=', $made->id)->value('name');
-    $send($admin, 'PUT', "/{$made->id}", ['name' => $other, 'seen' => $print($want), 'rights' => '']);
+    $keep = implode(',', array_slice($some, 0, 2));
+    $send($admin, 'PUT', "/{$made->id}", ['name' => $other, 'about' => $made->id, 'seen' => $print($want), 'rights' => $keep]);
+    $check('a refused name keeps the ticks', str_contains($send($admin, 'GET', "/{$made->id}/edit")->getContent(), 'name="rights" value="' . $keep . '"'));
+    $send($admin, 'PUT', "/{$made->id}", ['name' => $other, 'about' => $made->id, 'seen' => $print($want), 'rights' => $keep]);
+    $check('and never on another role', !str_contains($send($admin, 'GET', '/' . Role::where('name', 'Admin')->value('id') . '/edit')->getContent(), 'name="rights" value="' . $keep . '"'));
     $check('two roles cannot have one name', Role::find($made->id)->name === 'Zz Trial Role' && $idsOf($made->id) === $want);
 
     $send($admin, 'PUT', "/{$made->id}", ['name' => 'Zz Renamed', 'seen' => $print($want), 'rights' => '']);

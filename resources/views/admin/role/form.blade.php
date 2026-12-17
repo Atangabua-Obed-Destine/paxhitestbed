@@ -13,7 +13,10 @@
     $working = $people->where('status', 1);
     $mine = $role && $people->contains('id', auth()->id());
     // A refused name comes back with the ticks as they were made, not as saved.
-    $ticked = session()->hasOldInput('name') ? (string) old('rights') : implode(',', $has);
+    // Only on the role they were made for: never one role's ticks on another.
+    $about = $role->id ?? 'new';
+    $again = $can && (string) old('about') === (string) $about;
+    $ticked = $again ? (string) old('rights') : implode(',', $has);
     // "checked" when the role has everything the tick stands for.
     $on = fn (array $ids) => count(array_filter($ids, fn ($id) => isset($have[$id]))) === count($ids);
 @endphp
@@ -23,6 +26,7 @@
               action="{{ $mode === 'create' ? route($route.'.store') : ($role ? route($route.'.update', $role->id) : '') }}">
             @csrf
             @if($mode === 'edit') @method('PUT') <input type="hidden" name="seen" value="{{ $seen }}"> @endif
+            <input type="hidden" name="about" value="{{ $about }}">
             <input type="hidden" name="rights" value="{{ $ticked }}">
 
             <div class="rl-top">
@@ -32,7 +36,7 @@
                 <div class="rl-name">
                     <label for="roleName">{{ __('Name of the role') }}</label>
                     <input class="form-control @error('name') is-invalid @enderror" type="text" name="name" id="roleName" maxlength="100" required
-                           value="{{ old('name', $role->name ?? '') }}" @readonly($nameFixed) @if($mode === 'create') autofocus @endif>
+                           value="{{ $again ? old('name') : ($role->name ?? '') }}" @readonly($nameFixed) @if($mode === 'create') autofocus @endif>
                     @error('name')<div class="rl-error" role="alert">{{ $message }}</div>@enderror
                     @if($nameFixed)<small>{{ __('The program looks for this role by its name, so it stays.') }}</small>@endif
                 </div>
