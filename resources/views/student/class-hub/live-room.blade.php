@@ -670,16 +670,8 @@
             <!-- Main Content -->
             <div class="main-content-area">
                 <!-- Attendance Status -->
-                <div class="attendance-status-card {{ $attendance && $attendance->clock_in_time ? 'clocked-in' : 'not-clocked' }}">
-                    @if($attendance && $attendance->clock_in_time)
-                        <h5 class="mb-1"><i class="fas fa-check-circle text-success mr-2"></i>You're Clocked In!</h5>
-                        <p class="mb-0">Clocked in at {{ $attendance->clock_in_time->format('H:i') }}
-                            @if($attendance->is_late) <span class="badge badge-warning">Late</span> @endif
-                        </p>
-                    @else
-                        <h5 class="mb-1"><i class="fas fa-exclamation-triangle text-warning mr-2"></i>Not Clocked In</h5>
-                        <p class="mb-0">Please scan your QR code at the kiosk to register your attendance!</p>
-                    @endif
+                <div class="attendance-status-card {{ $attendance && $attendance->clock_in_time ? 'clocked-in' : 'not-clocked' }}" id="roomStatus">
+                    @include('student.class-hub._room_status')
                 </div>
 
                 @if($isLogbookDelegate ?? false)
@@ -787,6 +779,7 @@
                             </button>
                             <button class="live-tab" data-tab="questions">
                                 <i class="fas fa-question-circle mr-1"></i> Questions
+                                <span class="badge badge-danger ml-1" id="newAnswers" style="display: none;">New answer</span>
                             </button>
                         </div>
 
@@ -857,27 +850,8 @@
                                     <label class="custom-control-label" for="questionAnonymous">Ask anonymously</label>
                                 </div>
                             </div>
-                            <div class="questions-list">
-                                @forelse($session->questions as $q)
-                                <div class="alert-item">
-                                    <div class="alert-item-header">
-                                        <span class="alert-item-title">{{ $q->question }}</span>
-                                        <span class="badge {{ $q->status == 'answered' ? 'badge-success' : 'badge-secondary' }}">
-                                            {{ ucfirst($q->status) }}
-                                        </span>
-                                    </div>
-                                    <div class="alert-item-meta">
-                                        Asked by {{ $q->display_name }} • {{ $q->created_at->diffForHumans() }}
-                                    </div>
-                                    @if($q->answer)
-                                    <div class="mt-2 p-2 bg-light rounded">
-                                        <strong>Answer:</strong> {{ $q->answer }}
-                                    </div>
-                                    @endif
-                                </div>
-                                @empty
-                                <p class="text-muted text-center">No questions yet. Be the first to ask!</p>
-                                @endforelse
+                            <div class="questions-list" id="roomQuestions">
+                                @include('student.class-hub._room_questions', $board)
                             </div>
                         </div>
                     </div>
@@ -888,7 +862,7 @@
             <div class="sidebar-area">
                 <!-- Participants -->
                 <div class="participants-count">
-                    <div class="number">{{ $presentCount }}</div>
+                    <div class="number" id="roomPresent">{{ $presentCount }}</div>
                     <div>
                         <strong>Students Present</strong><br>
                         <small>out of {{ $totalEnrolled }} enrolled</small>
@@ -904,41 +878,8 @@
                         </button>
                     </div>
                     <div class="live-card-body">
-                        <div class="alerts-list">
-                            @forelse($session->alerts as $alert)
-                            <div class="alert-item {{ $alert->alert_type }}">
-                                <div class="alert-item-header">
-                                    <div>
-                                        <span class="alert-item-title">
-                                            <i class="{{ $alert->type_info['icon'] }} mr-1"></i>
-                                            {{ $alert->title }}
-                                        </span>
-                                        @if($alert->is_verified_by_lecturer)
-                                        <span class="alert-verified">
-                                            <i class="fas fa-check"></i> Verified
-                                        </span>
-                                        @endif
-                                    </div>
-                                    <button class="alert-upvote-btn {{ $alert->hasUpvotedBy($student->id) ? 'upvoted' : '' }}"
-                                            data-alert-id="{{ $alert->id }}">
-                                        <i class="fas fa-thumbs-up"></i> {{ $alert->upvotes }}
-                                    </button>
-                                </div>
-                                @if($alert->content)
-                                <p class="mb-1 small">{{ $alert->content }}</p>
-                                @endif
-                                <div class="alert-item-meta">
-                                    @if($alert->due_date)
-                                    <span class="text-danger">
-                                        <i class="fas fa-calendar mr-1"></i>Due: {{ $alert->due_date->format('d/m/Y') }}
-                                    </span>
-                                    @endif
-                                    <span class="ml-2">by {{ $alert->student->first_name ?? 'Unknown' }}</span>
-                                </div>
-                            </div>
-                            @empty
-                            <p class="text-muted text-center small">No alerts yet. Add one if the lecturer mentions something important!</p>
-                            @endforelse
+                        <div class="alerts-list" id="roomAlerts">
+                            @include('student.class-hub._room_alerts', $board)
                         </div>
                     </div>
                 </div>
@@ -1009,6 +950,8 @@ const sessionId = {{ $session->id }};
 const studentId = {{ $student->id }};
 let lastMessageId = {{ $messages->last()?->id ?? 0 }};
 let notesSaveTimer = null;
+let boardStamp = @json($board['stamp']);
+let answersSeen = {{ $board['questions']->where('status', 'answered')->count() }};
 
 // Tab switching
 document.querySelectorAll('.live-tab').forEach(tab => {
@@ -1018,6 +961,7 @@ document.querySelectorAll('.live-tab').forEach(tab => {
         
         this.classList.add('active');
         document.getElementById('tab-' + this.dataset.tab).classList.add('active');
+        if (this.dataset.tab === 'questions') document.getElementById('newAnswers').style.display = 'none';
     });
 });
 
@@ -1317,6 +1261,7 @@ function escapeText(value) {
 
 function appendMessage(msg, isOwn = false) {
     const container = document.getElementById('chatMessages');
+    if (!container) return;   // the lecturer has switched the chat off
     const div = document.createElement('div');
     div.className = 'chat-message' + (isOwn ? ' own' : '');
     div.innerHTML = `
@@ -1337,13 +1282,14 @@ function scrollChatToBottom() {
     }
 }
 
-// Look for new messages every 10 seconds, and not while the page is hidden. At
-// every 3 seconds, one class on the campus Wi-Fi made enough requests to have
-// the whole campus locked out by the flood limit.
-setInterval(function() {
-    if (document.hidden) return;
+// What is new in the room: messages, answers, alerts, and whether the student
+// has been scanned in. One request brings it all.
+let asking = false;
+function refreshRoom() {
+    if (asking) return;
+    asking = true;
 
-    fetch(`{{ route('student.class-hub.get-messages', $session->id) }}?last_id=${lastMessageId}`, { headers: { 'Accept': 'application/json' } })
+    fetch(`{{ route('student.class-hub.get-messages', $session->id) }}?last_id=${lastMessageId}&board=${boardStamp}`, { headers: { 'Accept': 'application/json' } })
     .then(response => response.json())
     .then(data => {
         if (data.messages && data.messages.length > 0) {
@@ -1357,9 +1303,38 @@ setInterval(function() {
             });
             scrollChatToBottom();
         }
+        if (data.present !== undefined) {
+            document.getElementById('roomPresent').textContent = data.present;
+        }
+        if (data.board) showBoard(data.board);
     })
-    .catch(error => console.error('Poll messages error:', error));
-}, 10000);
+    .catch(error => console.error('Refresh room error:', error))
+    .finally(() => { asking = false; });
+}
+
+// The pieces come from the same templates the page was made with, which escape
+// what students typed.
+function showBoard(board) {
+    boardStamp = board.stamp;
+    const status = document.getElementById('roomStatus');
+    status.innerHTML = board.status;
+    status.classList.toggle('clocked-in', board.clocked_in);
+    status.classList.toggle('not-clocked', !board.clocked_in);
+    document.getElementById('roomQuestions').innerHTML = board.questions;
+    document.getElementById('roomAlerts').innerHTML = board.alerts;
+
+    // Somebody on the chat or their notes is told that an answer has come.
+    if (board.answered > answersSeen && !document.getElementById('tab-questions').classList.contains('active')) {
+        document.getElementById('newAnswers').style.display = '';
+    }
+    answersSeen = board.answered;
+}
+
+// Every 10 seconds, and not while the page is hidden. At every 3 seconds, one
+// class on the campus Wi-Fi made enough requests to have the whole campus
+// locked out by the flood limit.
+setInterval(() => { if (!document.hidden) refreshRoom(); }, 10000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshRoom(); });
 
 // Auto-save notes
 document.getElementById('noteContent')?.addEventListener('input', function() {
@@ -1422,7 +1397,9 @@ document.getElementById('submitQuestionBtn')?.addEventListener('click', function
     .then(data => {
         if (data.status === 'success') {
             document.getElementById('questionInput').value = '';
-            location.reload(); // Simple refresh for now
+            refreshRoom();
+        } else {
+            alert(data.message || 'Your question was not sent');
         }
     })
     .catch(error => console.error('Submit question error:', error));
@@ -1456,7 +1433,8 @@ document.getElementById('saveAlertBtn')?.addEventListener('click', function() {
     .then(data => {
         if (data.status === 'success') {
             $('#addAlertModal').modal('hide');
-            location.reload();
+            document.getElementById('alertForm').reset();
+            refreshRoom();
         } else {
             alert(data.message || 'Failed to add alert');
         }
@@ -1464,27 +1442,21 @@ document.getElementById('saveAlertBtn')?.addEventListener('click', function() {
     .catch(error => console.error('Create alert error:', error));
 });
 
-// Upvote alert
-document.querySelectorAll('.alert-upvote-btn').forEach(btn => {
-    btn.addEventListener('click', function() {
-        const alertId = this.dataset.alertId;
-        
-        fetch(`{{ url('student/class-hub/alert') }}/${alertId}/upvote`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': '{{ csrf_token() }}'
-            }
-        })
-        .then(response => response.json())
-        .then(data => {
-            if (data.status === 'success') {
-                this.classList.toggle('upvoted', data.upvoted);
-                this.innerHTML = `<i class="fas fa-thumbs-up"></i> ${data.upvotes}`;
-            }
-        })
-        .catch(error => console.error('Upvote error:', error));
-    });
+// Upvote alert. Listened for on the list, whose alerts come and go.
+document.getElementById('roomAlerts').addEventListener('click', function(e) {
+    const btn = e.target.closest('.alert-upvote-btn');
+    if (!btn) return;
+
+    fetch(`{{ url('student/class-hub/alert') }}/${btn.dataset.alertId}/upvote`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-TOKEN': '{{ csrf_token() }}'
+        }
+    })
+    .then(response => response.json())
+    .then(data => { if (data.status === 'success') refreshRoom(); })
+    .catch(error => console.error('Upvote error:', error));
 });
 
 // Scroll chat to bottom on load

@@ -231,8 +231,8 @@
                     <div class="info-row">
                         <span class="info-label">Scheduled Time</span>
                         <span class="info-value">
-                            {{ $session->start_time ? \Carbon\Carbon::parse($session->start_time)->format('H:i') : 'N/A' }} - 
-                            {{ $session->end_time ? \Carbon\Carbon::parse($session->end_time)->format('H:i') : 'N/A' }}
+                            {{ optional($session->scheduled_start_time)->format('H:i') ?? 'N/A' }} - 
+                            {{ optional($session->scheduled_end_time)->format('H:i') ?? 'N/A' }}
                         </span>
                     </div>
                     
@@ -247,21 +247,9 @@
                     <div class="info-row">
                         <span class="info-label">Duration</span>
                         <span class="info-value">
-                            {{ $session->actual_duration_minutes ?? $session->planned_duration_minutes ?? 0 }} minutes
+                            {{ $session->actual_duration_minutes ?? $session->scheduled_duration_minutes ?? 0 }} minutes
                         </span>
                     </div>
-                    
-                    <div class="info-row">
-                        <span class="info-label">Venue</span>
-                        <span class="info-value">{{ $session->venue ?? 'Not specified' }}</span>
-                    </div>
-
-                    @if($session->topic_covered)
-                    <div class="topic-box">
-                        <h6><i class="fas fa-book-open mr-2"></i> Topic Covered</h6>
-                        <p class="mb-0">{{ $session->topic_covered }}</p>
-                    </div>
-                    @endif
                 </div>
             </div>
 
@@ -329,6 +317,37 @@
             </div>
         </div>
 
+        <!-- What was taught -->
+        @php
+            $summary = $session->logbook->content_summary ?? null;
+            $assignment = $session->assignments_given ?: ($session->logbook->assignments_given ?? null);
+        @endphp
+        <div class="info-card">
+            <h5><i class="fas fa-book-open mr-2"></i> What Was Taught</h5>
+            @if($session->topic_covered || $summary || $assignment)
+                @if($session->topic_covered)
+                <div class="topic-box">
+                    <h6><i class="fas fa-bookmark mr-2"></i> Topic Covered</h6>
+                    <p class="mb-0">{{ $session->topic_covered }}</p>
+                </div>
+                @endif
+                @if($summary)
+                <div class="topic-box">
+                    <h6><i class="fas fa-list-ul mr-2"></i> Summary</h6>
+                    <p class="mb-0" style="white-space: pre-line;">{{ $summary }}</p>
+                </div>
+                @endif
+                @if($assignment)
+                <div class="topic-box" style="border-left: 4px solid #ffc107;">
+                    <h6><i class="fas fa-tasks mr-2"></i> Assignment</h6>
+                    <p class="mb-0" style="white-space: pre-line;">{{ $assignment }}</p>
+                </div>
+                @endif
+            @else
+                <p class="text-muted mb-0">The lecturer has not filled in the logbook of this class yet.</p>
+            @endif
+        </div>
+
         <!-- My Notes -->
         @if($myNote)
         <div class="info-card">
@@ -349,7 +368,7 @@
                 <div class="col-md-3">
                     <div class="message-count">
                         <i class="fas fa-comments"></i>
-                        {{ $session->message_count ?? 0 }}
+                        {{ $messages->count() }}
                     </div>
                     <p class="text-muted mt-2 mb-0">Chat Messages</p>
                 </div>
@@ -363,37 +382,58 @@
                 <div class="col-md-3">
                     <div class="message-count" style="background: #ffc107;">
                         <i class="fas fa-exclamation-triangle"></i>
-                        {{ $session->alerts->count() }}
+                        {{ $alerts->count() }}
                     </div>
                     <p class="text-muted mt-2 mb-0">Alerts Posted</p>
                 </div>
                 <div class="col-md-3">
                     <div class="message-count" style="background: #17a2b8;">
                         <i class="fas fa-question-circle"></i>
-                        {{ $session->questions->count() }}
+                        {{ $questions->count() }}
                     </div>
                     <p class="text-muted mt-2 mb-0">Questions Asked</p>
                 </div>
             </div>
         </div>
 
+        <!-- Questions and answers -->
+        @if($questions->count() > 0)
+        <div class="info-card alerts-section">
+            <h5><i class="fas fa-question-circle mr-2"></i> Questions & Answers</h5>
+            @foreach($questions as $q)
+            <div class="alert-item">
+                <strong>{{ $q->question }}</strong>
+                <div><small class="text-muted">Asked by {{ $q->display_name }}</small></div>
+                @if($q->answer)
+                <p class="mb-0 mt-2"><strong>Answer:</strong> {{ $q->answer }}</p>
+                @else
+                <p class="mb-0 mt-2 text-muted">{{ $q->is_answered ? 'Answered in class' : 'Not answered yet' }}</p>
+                @endif
+            </div>
+            @endforeach
+        </div>
+        @endif
+
         <!-- Important Alerts from this Session -->
-        @if($session->alerts->count() > 0)
+        @if($alerts->count() > 0)
         <div class="info-card alerts-section">
             <h5><i class="fas fa-bell mr-2"></i> Class Alerts & Reminders</h5>
-            @foreach($session->alerts->take(5) as $alert)
+            @foreach($alerts as $alert)
             <div class="alert-item {{ $alert->alert_type }}">
                 <div class="d-flex justify-content-between align-items-start">
                     <div>
                         <strong>{{ $alert->title }}</strong>
-                        <p class="mb-0 mt-1">{{ $alert->description }}</p>
+                        <p class="mb-0 mt-1">{{ $alert->content }}</p>
+                        @if($alert->due_date)
+                        <small class="text-danger">Due: {{ $alert->due_date->format('d/m/Y') }}</small>
+                        @endif
                     </div>
                     <div class="text-right">
                         <span class="badge badge-{{ $alert->alert_type == 'important' ? 'danger' : ($alert->alert_type == 'reminder' ? 'warning' : 'info') }}">
                             {{ ucfirst($alert->alert_type) }}
                         </span>
                         <br>
-                        <small class="text-muted">{{ $alert->upvote_count }} upvotes</small>
+                        <small class="text-muted">{{ $alert->upvotes }} upvotes</small>
                     </div>
                 </div>
             </div>

@@ -164,7 +164,8 @@ class ClassSession extends Model
     const STATUS_CANCELLED = 'cancelled';
 
     /**
-     * Lecturer attendance status constants (matches StaffHourlyAttendance)
+     * Lecturer attendance status constants. 1 and 2 are the same in the hourly
+     * register; a half is not (4 is a holiday there): see syncLecturerAttendance().
      */
     const ATTENDANCE_PRESENT = 1;
     const ATTENDANCE_ABSENT = 2;
@@ -988,7 +989,9 @@ class ClassSession extends Model
                 'semester_id' => $this->semester_id,
                 'section_id' => $section,
                 'end_time' => $this->scheduled_end_time,
-                'attendance' => $status,
+                // In the register 4 is a holiday, which is what a half class
+                // used to be put down as, and it was paid nothing.
+                'attendance' => $status === self::ATTENDANCE_HALF_DAY ? StaffHourlyAttendance::HALF : $status,
                 'note' => $this->topic_covered ? 'Topic: ' . $this->topic_covered : null,
             ]
         );

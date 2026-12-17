@@ -208,6 +208,10 @@ class PayrollController extends Controller
             ->whereYear('date', $year)
             ->whereMonth('date', $month)
             ->get();
+        if ($user->salary_type == 2) {
+            // A joint class is one class, however many programmes it is marked for.
+            $data['attendances'] = StaffHourlyAttendance::lectures($data['attendances']);
+        }
 
         $data['total_days'] = Carbon::createFromDate($year, $month, 1)->daysInMonth;
 

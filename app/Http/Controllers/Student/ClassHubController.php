@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Auth;
 use App\Models\ClassSession;
 use App\Models\ClassSessionMessage;
 use App\Models\ClassSessionAlert;
+use App\Models\ClassSessionAlertUpvote;
 use App\Models\ClassSessionQuestion;
 use App\Models\StudentClassNote;
 use App\Models\StudentClassAttendance;
@@ -67,6 +68,61 @@ class ClassHubController extends Controller
         $session = \App\Models\ClassSession::find($sessionId);
 
         return $this->studentMayAccess($session, $enrollment) ? $session : null;
+    }
+
+    /**
+     * The classes sitting in one room: this one, and the other programmes of
+     * the same joint class. While it runs, the ones that are running.
+     *
+     * @return int[]
+     */
+    private function roomSessionIds(ClassSession $session): array
+    {
+        $room = $session->jointClass()
+            ->when($session->status === ClassSession::STATUS_IN_PROGRESS, fn ($q) => $q->where('status', ClassSession::STATUS_IN_PROGRESS))
+            ->pluck('id')->map(fn ($id) => (int) $id)->all();
+
+        return array_values(array_unique(array_merge([(int) $session->id], $room)));
+    }
+
+    /**
+     * The parts of the room that change while the class goes on: whether the
+     * student is clocked in, the questions with their answers, and the
+     * alerts. The whole room's: a joint class shares them as it shares the
+     * chat, and used to show each programme only its own.
+     *
+     * "stamp" is equal as long as nothing the student sees has changed, so a
+     * page asking for news is usually told only that there is none.
+     */
+    private function roomBoard(array $roomIds, ?StudentClassAttendance $attendance, int $studentId): array
+    {
+        $questions = ClassSessionQuestion::whereIn('class_session_id', $roomIds)
+            ->orderByDesc('upvotes')->orderByDesc('created_at')->orderByDesc('id')->get();
+        $alerts = ClassSessionAlert::whereIn('class_session_id', $roomIds)
+            ->orderByDesc('upvotes')->orderByDesc('created_at')->orderByDesc('id')->get();
+        $upvoted = $alerts->isEmpty() ? [] : ClassSessionAlertUpvote::where('student_id', $studentId)
+            ->whereIn('alert_id', $alerts->pluck('id'))->pluck('alert_id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+
+        $stamp = md5(json_encode([
+            $questions->map(fn ($q) => [$q->id, $q->question, $q->status, $q->answer, $q->upvotes]),
+            $alerts->map(fn ($a) => [$a->id, $a->title, $a->content, $a->upvotes, $a->is_verified_by_lecturer, optional($a->due_date)->toDateString()]),
+            $upvoted,
+            optional($attendance?->clock_in_time)->format('H:i:s'),
+            (bool) $attendance?->is_late,
+        ]));
+
+        return compact('questions', 'alerts', 'upvoted', 'attendance', 'stamp');
+    }
+
+    /** May this student take part in what this class's room shares? */
+    private function studentInRoom(?ClassSession $session, $enrollment): bool
+    {
+        if ($this->studentMayAccess($session, $enrollment)) {
+            return true;
+        }
+
+        return $session && $enrollment && ClassSession::whereIn('id', $this->roomSessionIds($session))->get()
+            ->contains(fn ($class) => $this->studentMayAccess($class, $enrollment));
     }
 
     private function getStudentData()
@@ -230,12 +286,7 @@ class ClassHubController extends Controller
 
         $session = ClassSession::with([
             'subject', 'teacher', 'program', 'section', 'semester',
-            'logbook', 'alerts' => function($q) {
-                $q->orderBy('upvotes', 'desc')->orderBy('created_at', 'desc');
-            },
-            'questions' => function($q) {
-                $q->orderBy('upvotes', 'desc')->orderBy('created_at', 'desc');
-            }
+            'logbook',
         ])->findOrFail($sessionId);
 
         // Verify student has access to this session.
@@ -256,20 +307,7 @@ class ClassHubController extends Controller
         $note = StudentClassNote::getOrCreate($session->id, $data['student']->id, $enrollment->id);
 
         // For joint classes, get messages from all sessions with same subject/time
-        $jointSessionIds = [$session->id];
-        if ($session->status === ClassSession::STATUS_IN_PROGRESS) {
-            $jointSessions = ClassSession::where('teacher_id', $session->teacher_id)
-                ->where('date', $session->getRawOriginal('date'))
-                ->sameCourseAs($session->subject_id)
-                ->where('scheduled_start_time', $session->getRawOriginal('scheduled_start_time'))
-                ->where('status', ClassSession::STATUS_IN_PROGRESS)
-                ->pluck('id')
-                ->toArray();
-            
-            if (count($jointSessions) > 1) {
-                $jointSessionIds = $jointSessions;
-            }
-        }
+        $jointSessionIds = $this->roomSessionIds($session);
 
         // Get recent messages (last 50) from all joint sessions
         $messages = ClassSessionMessage::with(['student', 'user'])
@@ -331,6 +369,7 @@ class ClassHubController extends Controller
         $data['isLogbookDelegate'] = $isLogbookDelegate;
         $data['isAttendanceDelegate'] = $isAttendanceDelegate;
         $data['jointSessionIds'] = $jointSessionIds;
+        $data['board'] = $this->roomBoard($jointSessionIds, $attendance, (int) $data['student']->id);
 
         return view($this->view . '.live-room', $data);
     }
@@ -350,7 +389,7 @@ class ClassHubController extends Controller
 
         $session = ClassSession::with([
             'subject', 'teacher', 'program', 'section', 'semester',
-            'logbook', 'alerts.student', 'questions.student', 'attendances'
+            'logbook', 'attendances'
         ])->findOrFail($sessionId);
 
         // This checked only that the caller HAD an enrolment, never that
@@ -372,17 +411,7 @@ class ClassHubController extends Controller
             ->first();
 
         // For joint classes, get messages from all sessions with same subject/time
-        $jointSessionIds = [$session->id];
-        $jointSessions = ClassSession::where('teacher_id', $session->teacher_id)
-            ->where('date', $session->getRawOriginal('date'))
-            ->sameCourseAs($session->subject_id)
-            ->where('scheduled_start_time', $session->getRawOriginal('scheduled_start_time'))
-            ->pluck('id')
-            ->toArray();
-        
-        if (count($jointSessions) > 1) {
-            $jointSessionIds = $jointSessions;
-        }
+        $jointSessionIds = $this->roomSessionIds($session);
 
         // Get all messages for history from all joint sessions
         $messages = ClassSessionMessage::with(['student', 'user'])
@@ -397,6 +426,10 @@ class ClassHubController extends Controller
         $data['note'] = $note;
         $data['myNote'] = $note;
         $data['messages'] = $messages;
+        $data['questions'] = ClassSessionQuestion::with('student')->whereIn('class_session_id', $jointSessionIds)
+            ->where('status', '!=', ClassSessionQuestion::STATUS_DISMISSED)->orderBy('created_at')->get();
+        $data['alerts'] = ClassSessionAlert::whereIn('class_session_id', $jointSessionIds)
+            ->orderByDesc('is_verified_by_lecturer')->orderByDesc('upvotes')->orderByDesc('created_at')->get();
 
         return view($this->view . '.session-details', $data);
     }
@@ -549,9 +582,10 @@ class ClassHubController extends Controller
         $lastId = $request->input('last_id', 0);
         
         $session = ClassSession::find($sessionId);
+        $data = $this->getStudentData();
 
         // Was unscoped: any class's chat could be polled by id.
-        if (!$this->studentMayAccess($session, $this->getStudentData()['enrollment'])) {
+        if (!$this->studentMayAccess($session, $data['enrollment'])) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'You do not have access to this class'
@@ -562,20 +596,7 @@ class ClassHubController extends Controller
         }
         
         // For joint classes, get messages from all sessions with same subject/time
-        $jointSessionIds = [$session->id];
-        if ($session->status === ClassSession::STATUS_IN_PROGRESS) {
-            $jointSessions = ClassSession::where('teacher_id', $session->teacher_id)
-                ->where('date', $session->getRawOriginal('date'))
-                ->sameCourseAs($session->subject_id)
-                ->where('scheduled_start_time', $session->getRawOriginal('scheduled_start_time'))
-                ->where('status', ClassSession::STATUS_IN_PROGRESS)
-                ->pluck('id')
-                ->toArray();
-            
-            if (count($jointSessions) > 1) {
-                $jointSessionIds = $jointSessions;
-            }
-        }
+        $jointSessionIds = $this->roomSessionIds($session);
         
         $messages = ClassSessionMessage::with(['student', 'user'])
             ->whereIn('class_session_id', $jointSessionIds)
@@ -583,10 +604,25 @@ class ClassHubController extends Controller
             ->orderBy('created_at')
             ->get();
 
+        // The same request brings answers, alerts and the student's own
+        // clock-in, so the page asks no more often than it did for the chat.
+        $attendance = StudentClassAttendance::where('class_session_id', $session->id)
+            ->where('student_enroll_id', $data['enrollment']->id)->first();
+        $board = $this->roomBoard($jointSessionIds, $attendance, (int) $data['student']->id);
+        $changed = $request->filled('board') && $request->input('board') !== $board['stamp'];
+
         return response()->json([
             'status' => 'success',
             'messages' => $messages->map->toArray(),
-        ]);
+            'present' => StudentClassAttendance::whereIn('class_session_id', $jointSessionIds)->whereNotNull('clock_in_time')->count(),
+        ] + ($changed ? ['board' => [
+            'stamp' => $board['stamp'],
+            'clocked_in' => (bool) $attendance?->clock_in_time,
+            'status' => view($this->view . '._room_status', $board)->render(),
+            'questions' => view($this->view . '._room_questions', $board)->render(),
+            'alerts' => view($this->view . '._room_alerts', $board)->render(),
+            'answered' => $board['questions']->where('status', ClassSessionQuestion::STATUS_ANSWERED)->count(),
+        ]] : []));
     }
 
     /**
@@ -698,8 +734,7 @@ class ClassHubController extends Controller
         $alert = ClassSessionAlert::findOrFail($alertId);
 
         // Was unscoped: any alert in the system could be upvoted by id.
-        if (!$this->studentMayAccess($alert->classSession ?? null,
-            $this->getStudentData()['enrollment'])) {
+        if (!$this->studentInRoom($alert->classSession, $data['enrollment'])) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'You do not have access to this class'

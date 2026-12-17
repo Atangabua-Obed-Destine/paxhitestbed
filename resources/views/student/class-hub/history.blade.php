@@ -178,6 +178,12 @@
                         <strong>Topic:</strong> {{ Str::limit($session->topic_covered, 100) }}
                     </div>
                     @endif
+                    @php $assignment = $session->assignments_given ?: ($session->logbook->assignments_given ?? null); @endphp
+                    @if($assignment)
+                    <div class="topic-preview">
+                        <strong>Assignment:</strong> {{ Str::limit($assignment, 100) }}
+                    </div>
+                    @endif
                 </div>
                 <div class="col-md-2 text-center">
                     @if($session->myAttendance && $session->myAttendance->clock_in_time)

@@ -186,6 +186,8 @@
                                                 <div class="text-success">{{ __('L') }}</div>
                                                 @elseif($attendance->attendance == 4)
                                                 <div class="text-warning">{{ __('H') }}</div>
+                                                @elseif($attendance->attendance == 5)
+                                                <div class="text-info" title="{{ __('Half class') }}">&frac12;</div>
                                                 @endif
                                                 @endif
                                             @endforeach
@@ -201,6 +203,7 @@
                                             $total_absent = 0;
                                             $total_leave = 0;
                                             $total_holiday = 0;
+                                            $total_half = 0;
                                         @endphp
                                         @if(isset($attendances))
                                         @foreach($attendances as $user_attend)
@@ -221,6 +224,12 @@
                                             @php
                                                 $total_holiday = $total_holiday + 1;
                                             @endphp
+                                            @elseif($user_attend->attendance == 5)
+                                            @php
+                                                // Half a class present, out of one class held.
+                                                $total_present = $total_present + 0.5;
+                                                $total_half = $total_half + 1;
+                                            @endphp
                                             @endif
                                         @endif
                                         @endforeach
@@ -230,7 +239,7 @@
                                         <td>{{ $total_leave }}</td>
                                         <td>{{ $total_holiday }}</td>
                                         @php
-                                            $total_working_days = $total_present + $total_absent + $total_leave;
+                                            $total_working_days = $total_present + $total_absent + $total_leave + $total_half / 2;
                                             if($total_working_days == 0){
                                                 $total_working_days = 1;
                                             }

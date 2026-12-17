@@ -147,7 +147,7 @@
                                 @elseif($session->lecturer_attendance_status == 3)
                                     <span class="badge badge-warning p-2">Late</span>
                                 @elseif($session->lecturer_attendance_status == 4)
-                                    <span class="badge badge-info p-2">Half Day</span>
+                                    <span class="badge badge-info p-2">Half class</span>
                                 @else
                                     <span class="badge badge-secondary p-2">Not Synced</span>
                                 @endif

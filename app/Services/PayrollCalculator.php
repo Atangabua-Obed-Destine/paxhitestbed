@@ -461,6 +461,20 @@ class PayrollCalculator
     }
 
     /**
+     * The classes of a month the lecturer is paid for, from the hourly
+     * attendance register: a joint class once, however many programmes it is
+     * marked for, and a half class at half its hours.
+     */
+    private function paidLectures(int $userId, Carbon $month): \Illuminate\Support\Collection
+    {
+        return StaffHourlyAttendance::lectures(StaffHourlyAttendance::where('user_id', $userId)
+            ->whereBetween('date', [$month->copy()->startOfMonth()->toDateString(), $month->copy()->endOfMonth()->toDateString()])
+            ->whereIn('attendance', [StaffHourlyAttendance::PRESENT, StaffHourlyAttendance::HALF])
+            ->orderBy('id')
+            ->get());
+    }
+
+    /**
      * Hour lines from the hourly attendance register: one line per course and
      * programme, with the hours present. Sessions without times cannot be
      * counted and are reported.
@@ -469,79 +483,39 @@ class PayrollCalculator
      */
     public function attendanceLines(int $userId, Carbon $month): array
     {
-        $sessions = StaffHourlyAttendance::where('user_id', $userId)
-            ->whereBetween('date', [$month->copy()->startOfMonth()->toDateString(), $month->copy()->endOfMonth()->toDateString()])
-            ->where('attendance', 1)
-            ->get(['subject_id', 'program_id', 'start_time', 'end_time']);
-
-        $minutes = [];
-        $withoutTimes = 0;
-
-        foreach ($sessions as $session) {
-            if (!$session->start_time || !$session->end_time) {
-                $withoutTimes++;
-                continue;
-            }
-            $start = Carbon::parse($session->start_time);
-            $end = Carbon::parse($session->end_time);
-            if ($end->lessThanOrEqualTo($start)) {
-                $withoutTimes++;
-                continue;
-            }
-            $key = (int) $session->subject_id . '|' . (int) $session->program_id;
-            $minutes[$key] = ($minutes[$key] ?? 0) + $start->diffInMinutes($end);
-        }
-
+        $lectures = $this->paidLectures($userId, $month);
+        $timed = $lectures->filter->hasTimes();
         $lines = [];
-        foreach ($minutes as $key => $m) {
-            [$subjectId, $programId] = explode('|', $key);
+
+        foreach ($timed->groupBy(fn ($l) => (int) $l->subject_id . '|' . (int) $l->program_id) as $group) {
+            $halves = $group->where('attendance', StaffHourlyAttendance::HALF)->count();
             $lines[] = [
-                'subject_id' => (int) $subjectId ?: null,
-                'program_id' => (int) $programId ?: null,
+                'subject_id' => (int) $group[0]->subject_id ?: null,
+                'program_id' => (int) $group[0]->program_id ?: null,
                 'activity' => 'lecture',
-                'quantity' => round($m / 60, 2),
+                'quantity' => round($group->sum->paidMinutes() / 60, 2),
                 'rate' => null,
-                'note' => __('From the hourly attendance register'),
+                'note' => __('From the hourly attendance register') . ($halves
+                    ? ' ' . trans_choice('{1} (:count half class at half its hours)|[2,*] (:count half classes at half their hours)', $halves, ['count' => $halves])
+                    : ''),
             ];
         }
 
-        return [$lines, $withoutTimes];
+        return [$lines, $lectures->count() - $timed->count()];
     }
 
     /**
-     * Hours an hourly staff member was present in a month, and how many
+     * Hours an hourly staff member is paid for in a month, and how many
      * attended sessions could not be counted because they carry no times.
      *
      * @return array{0: float, 1: int}
      */
     public function hoursWorked(int $userId, Carbon $month): array
     {
-        $sessions = StaffHourlyAttendance::where('user_id', $userId)
-            ->whereBetween('date', [$month->copy()->startOfMonth()->toDateString(), $month->copy()->endOfMonth()->toDateString()])
-            ->where('attendance', 1)
-            ->get(['start_time', 'end_time']);
+        $lectures = $this->paidLectures($userId, $month);
+        $timed = $lectures->filter->hasTimes();
 
-        $minutes = 0;
-        $withoutTimes = 0;
-
-        foreach ($sessions as $session) {
-            if (!$session->start_time || !$session->end_time) {
-                $withoutTimes++;
-                continue;
-            }
-
-            $start = Carbon::parse($session->start_time);
-            $end = Carbon::parse($session->end_time);
-
-            if ($end->lessThanOrEqualTo($start)) {
-                $withoutTimes++;
-                continue;
-            }
-
-            $minutes += $start->diffInMinutes($end);
-        }
-
-        return [round($minutes / 60, 2), $withoutTimes];
+        return [round($timed->sum->paidMinutes() / 60, 2), $lectures->count() - $timed->count()];
     }
 
     /**

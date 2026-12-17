@@ -290,7 +290,8 @@ class StaffHourlyAttendanceController extends Controller
                 });
             }
 
-            $data['attendances'] = $attendances->orderBy('id', 'desc')->get();
+            // A joint class is one class, however many programmes it is marked for.
+            $data['attendances'] = StaffHourlyAttendance::lectures($attendances->orderBy('id', 'desc')->get());
         }
 
         return view($this->view.'.report', $data);

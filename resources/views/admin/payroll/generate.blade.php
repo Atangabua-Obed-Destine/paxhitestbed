@@ -344,7 +344,8 @@
         $paid_leave = \App\Models\Leave::paid_leave($row->id, $selected_month, $selected_year);
         $unpaid_leave = \App\Models\Leave::unpaid_leave($row->id, $selected_month, $selected_year);
 
-        $present = $attendances->where('attendance', 1)->count();
+        // 5 is a class that ran for half its time (hourly staff only).
+        $present = $attendances->where('attendance', 1)->count() + $attendances->where('attendance', 5)->count() / 2;
         $absent = $attendances->where('attendance', 2)->count();
         $leave = $attendances->where('attendance', 3)->count();
         $holiday = $attendances->where('attendance', 4)->count();

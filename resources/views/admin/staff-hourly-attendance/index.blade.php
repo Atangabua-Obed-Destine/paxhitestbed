@@ -135,22 +135,16 @@
                                     <input type="text" name="sections[]" value="{{ $class->section_id }}" hidden>
                                     <input type="text" name="subjects[]" value="{{ $class->subject_id }}" hidden>
 
-                                    @if(isset($attendances))
-                                    @foreach($attendances as $attendance)
-                                        @if($attendance->user_id == $class->teacher_id && $attendance->subject_id == $class->subject_id && $attendance->session_id == $class->session_id && $attendance->program_id == $class->program_id && $attendance->semester_id == $class->semester_id && $attendance->section_id == $class->section_id)
-                                        @php
-                                        $attend = $attendance;
-                                        @endphp
-
-                                        @endif
-                                    @endforeach
-                                    @endif
+                                    @php
+                                    $attend = isset($attendances) ? \App\Models\StaffHourlyAttendance::ofClass($attendances, $class, $classes) : null;
+                                    $lecture = \App\Models\StaffHourlyAttendance::lectureKey($class);
+                                    @endphp
                                     <tr>
                                         <td>{{ $class->subject->code ?? '' }}</td>
                                         <td>
                                             <div class="form-group d-inline">
                                                 <div class="radio radio-primary d-inline">
-                                                    <input class="c-present" type="radio" data_id="{{ $class->teacher->id }}"name="attendances-{{ $key }}" id="attendance-p-{{ $key }}" value="1" 
+                                                    <input class="c-present" type="radio" data_id="{{ $class->teacher->id }}" data-lecture="{{ $lecture }}" name="attendances-{{ $key }}" id="attendance-p-{{ $key }}" value="1" 
 
                                                     @if(isset($attend))
                                                     @if($attend->attendance == 1)
@@ -162,8 +156,14 @@
                                                 </div>
                                             </div>
                                             <div class="form-group d-inline">
+                                                <div class="radio radio-info d-inline">
+                                                    <input class="c-half" type="radio" data_id="{{ $class->teacher->id }}" data-lecture="{{ $lecture }}"  name="attendances-{{ $key }}" id="attendance-half-{{ $key }}" value="5" @if(isset($attend) && $attend->attendance == 5) checked @endif required>
+                                                    <label for="attendance-half-{{ $key }}" class="cr" title="{{ __('The class ran for only part of its time: half its hours are paid.') }}">{{ __('Half class') }}</label>
+                                                </div>
+                                            </div>
+                                            <div class="form-group d-inline">
                                                 <div class="radio radio-danger d-inline">
-                                                    <input class="c-absent" type="radio" data_id="{{ $class->teacher->id }}"name="attendances-{{ $key }}" id="attendance-a-{{ $key }}" value="2" 
+                                                    <input class="c-absent" type="radio" data_id="{{ $class->teacher->id }}" data-lecture="{{ $lecture }}" name="attendances-{{ $key }}" id="attendance-a-{{ $key }}" value="2" 
 
                                                     @if(isset($attend))
                                                     @if($attend->attendance == 2)
@@ -176,7 +176,7 @@
                                             </div>
                                             <div class="form-group d-inline">
                                                 <div class="radio radio-success d-inline">
-                                                    <input class="c-leave" type="radio" data_id="{{ $class->teacher->id }}"name="attendances-{{ $key }}" id="attendance-l-{{ $key }}" value="3" 
+                                                    <input class="c-leave" type="radio" data_id="{{ $class->teacher->id }}" data-lecture="{{ $lecture }}" name="attendances-{{ $key }}" id="attendance-l-{{ $key }}" value="3" 
 
                                                     @if(isset($attend))
                                                     @if($attend->attendance == 3)
@@ -189,7 +189,7 @@
                                             </div>
                                             <div class="form-group d-inline">
                                                 <div class="radio radio-warning d-inline">
-                                                    <input class="c-holiday" type="radio" data_id="{{ $class->teacher->id }}"name="attendances-{{ $key }}" id="attendance-h-{{ $key }}" value="4" 
+                                                    <input class="c-holiday" type="radio" data_id="{{ $class->teacher->id }}" data-lecture="{{ $lecture }}" name="attendances-{{ $key }}" id="attendance-h-{{ $key }}" value="4" 
 
                                                     @if(isset($attend))
                                                     @if($attend->attendance == 4)
@@ -266,6 +266,16 @@
         });
     });
 
+
+    // A joint class has a line for each programme but is taught once: marking
+    // one of its lines marks the others.
+    $("input[data-lecture]").on('change', function(){
+        var lecture = $(this).attr('data-lecture'), value = this.value;
+        if (!lecture) return;
+        $("input[data-lecture]").filter(function(){
+            return $(this).attr('data-lecture') === lecture && this.value === value;
+        }).prop('checked', true);
+    });
 
     // checkbox all-check-button selector
     $(".all_present").on('click',function(e){
