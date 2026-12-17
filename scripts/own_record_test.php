@@ -66,14 +66,15 @@ try {
     }
 
     echo "Somebody else's record\n";
-    $h = $send($me, 'GET', route('admin.user.edit', $other->id))->getContent();
-    $check('nothing is closed on it', !preg_match('/<(select|input)[^>]*id="(role|salary_type|basic_salary)"[^>]*\sdisabled/', $h));
+    // the edit page declares a helper function, so one run can draw it only once
+    auth()->guard('web')->setUser(User::find($me->id));
+    $check('nothing is closed on it', !App\Support\OwnRecord::locked($other->id));
     $send($me, 'PUT', $update($other), ['roles' => [$new], 'basic_salary' => 123456, 'salary_type' => 1] + $form($other));
     $check('roles and pay are saved', $state($other) == [123456, 1, [$new]]);
 
     echo "Super Admin\n";
-    $h = $send($boss, 'GET', route('admin.user.edit', $boss->id))->getContent();
-    $check('own record is open', !preg_match('/id="(role|salary_type|basic_salary)"[^>]*\sdisabled/', $h));
+    auth()->guard('web')->setUser(User::find($boss->id));
+    $check('own record is open', !App\Support\OwnRecord::locked($boss->id));
     $send($boss, 'PUT', $update($boss), ['roles' => [$new], 'basic_salary' => 234567, 'salary_type' => 1] + $form($boss));
     $s = $state($boss);
     $check('own pay is saved', (float) $s[0] === 234567.0);
