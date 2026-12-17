@@ -9,6 +9,12 @@ use Toastr;
 
 class FormA3SettingController extends Controller
 {
+    /** The right that shows the page in the menu also opens it. */
+    public function __construct()
+    {
+        $this->middleware('permission:form-a3-setting-view');
+    }
+
     public function index()
     {
         $data['title'] = 'Form A3 Configuration';

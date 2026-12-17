@@ -16,6 +16,12 @@ use Illuminate\Support\Facades\DB;
 
 class FormA2AccessController extends Controller
 {
+    /** The right that shows the page in the menu also opens it. */
+    public function __construct()
+    {
+        $this->middleware('permission:form-a2-access-view');
+    }
+
     public function index(Request $request)
     {
         $data['title'] = 'Form A2 Access Control';

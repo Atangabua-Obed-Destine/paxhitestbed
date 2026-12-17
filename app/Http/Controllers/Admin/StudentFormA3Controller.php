@@ -19,6 +19,13 @@ use Illuminate\Support\Facades\Log;
 
 class StudentFormA3Controller extends Controller
 {
+    /** The right that shows the page in the menu also opens it. */
+    public function __construct()
+    {
+        // verify() is the public check of a printed form, from its QR code.
+        $this->middleware('permission:student-form-a3-view', ['except' => ['verify']]);
+    }
+
     /**
      * Display listing of Form A3 records
      */

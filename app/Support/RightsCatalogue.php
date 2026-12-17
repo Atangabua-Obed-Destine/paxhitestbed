@@ -268,9 +268,9 @@ class RightsCatalogue
                 ['Cash and bank transactions', 'payment-account-transaction', []],
                 ['Transfers between accounts', 'payment-account-transfer', []],
                 ['Cash and bank reports', 'payment-account-report', [
-                    'payment-account-report-cashflow' => 'Cash flow in the menu',
-                    'payment-account-report-statement' => 'Statement in the menu',
-                    'payment-account-report-summary' => 'Summary in the menu',
+                    'payment-account-report-cashflow' => 'Cash flow',
+                    'payment-account-report-statement' => 'See payments not linked to an account, and link them',
+                    'payment-account-report-summary' => 'Summary',
                     'payment-account-report-export' => 'Export',
                 ]],
                 ['Budgets', 'budget', [

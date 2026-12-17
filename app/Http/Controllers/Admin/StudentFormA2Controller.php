@@ -15,6 +15,12 @@ use App\Services\StaffAssignmentService;
 
 class StudentFormA2Controller extends Controller
 {
+    /** The right that shows the page in the menu also opens it. */
+    public function __construct()
+    {
+        $this->middleware('permission:student-form-a2-view');
+    }
+
     /**
      * Display listing of student enrollments for Form A2
      */

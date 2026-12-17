@@ -15,9 +15,11 @@
                             <strong>{{ __('total') }} {{ $unlinked_count }} {{ __('payments_not_linked_with_any_account') }}.</strong>
                         </span>
                     </div>
+                    @can('payment-account-report-statement')
                     <a href="{{ route('admin.payment-account-report.unlinked') }}" class="btn btn-light btn-sm" style="white-space: nowrap;">
                         {{ __('view_details') }}
                     </a>
+                    @endcan
                     <button type="button" class="close" data-dismiss="alert" aria-label="Close" style="margin-left: 10px;">
                         <span aria-hidden="true">&times;</span>
                     </button>
