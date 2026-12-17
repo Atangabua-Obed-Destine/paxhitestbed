@@ -35,6 +35,19 @@ $open = function (User $user, string $path) use ($app, $http, $host) {
     return $http->handle($request);
 };
 
+// One page per process: two of these pages each declare a helper of the same name.
+if (($argv[1] ?? '') === '--open') {
+    $status = $open(User::findOrFail((int) $argv[2]), $argv[3])->getStatusCode();
+    DB::rollBack();
+    echo "\nstatus=$status";
+    exit;
+}
+$status = function (User $user, string $path) {
+    $out = shell_exec(implode(' ', array_map('escapeshellarg', [PHP_BINARY, __FILE__, '--open', $user->id, $path])) . ' 2>&1');
+
+    return preg_match('/status=(\d+)$/', (string) $out, $m) ? (int) $m[1] : 0;
+};
+
 $people = collect();
 foreach (Spatie\Permission\Models\Role::orderBy('id')->pluck('name') as $role) {
     if ($u = User::role($role)->where('status', '1')->whereNotIn('id', $people->pluck('id'))->inRandomOrder()->first()) { $people->push($u); $u->as = $role; }
@@ -62,7 +75,7 @@ foreach ($people as $u) {
                 $kind = preg_replace('#\d+|\?.*#', '', $path);
                 if ($i === 0 && empty($seen[$kind])) {   // one of each opens
                     $seen[$kind] = 1;
-                    $code = $open($u, $path)->getStatusCode();
+                    $code = $status($u, $path);
                     $check("$as: $kind opens ($code)", $code === 200);
                 }
             }
