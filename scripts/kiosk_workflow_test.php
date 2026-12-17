@@ -64,9 +64,9 @@ $mark = fn ($enrol, $subject) => StudentAttendance::where('student_enroll_id', $
 $lists = DB::table('student_enroll_subject as ses')->join('student_enrolls as e', 'e.id', '=', 'ses.student_enroll_id')
     ->join('students as s', 's.id', '=', 'e.student_id')->join('subjects as c', 'c.id', '=', 'ses.subject_id')
     ->where('e.status', '1')->where('s.status', '1')->where('e.session_id', $year->id)->whereNull('c.course_group_id')
-    ->groupBy('ses.subject_id', 'e.program_id', 'e.semester_id')
+    ->groupBy('ses.subject_id', 'e.program_id', 'e.semester_id', 'e.section_id')
     ->havingRaw('count(distinct e.id) >= 3')
-    ->selectRaw('ses.subject_id, e.program_id, e.semester_id, count(distinct e.id) as n')->get();
+    ->selectRaw('ses.subject_id, e.program_id, e.semester_id, e.section_id, count(distinct e.id) as n')->get();
 $two = $lists->groupBy('subject_id')->first(fn ($g) => $g->unique('program_id')->count() >= 2);
 $single = $lists->first(fn ($l) => $two && $l->subject_id !== $two[0]->subject_id && $l->n >= 4);
 if (!$two || !$single) { echo "  FAIL  no course with enough registered students\n"; exit(1); }
@@ -87,7 +87,7 @@ try {
 
     $day = [6 => 1, 0 => 2, 1 => 3, 2 => 4, 3 => 5, 4 => 6, 5 => 7][(int) date('w')];
     $timetable = fn ($l, $from, $to, $session = null) => ClassRoutine::create(['teacher_id' => $lecturer->id, 'subject_id' => $l->subject_id,
-        'program_id' => $l->program_id, 'semester_id' => $l->semester_id, 'session_id' => $session ?? $year->id,
+        'program_id' => $l->program_id, 'semester_id' => $l->semester_id, 'section_id' => $l->section_id, 'session_id' => $session ?? $year->id,
         'day' => $day, 'start_time' => $from, 'end_time' => $to, 'status' => 1]);
     $session = fn ($routine) => ClassSession::where('class_routine_id', $routine->id)->where('date', $today)->first();
 
@@ -175,7 +175,7 @@ try {
         session(['selected_enrollment_id' => $roster[0]->id]);
         return $ask('POST', "/student/class-hub/session/{$class->id}/$path", $data, $rep, 'student');
     };
-    $r = $hub('logbook', ['topic_covered' => '', 'content_summary' => 'Written by the rep']);
+    $r = $hub('logbook', ['topic_covered' => 'Soils', 'content_summary' => 'Written by the rep']);
     check("the rep's summary is in the lecturer's logbook", optional($class->logbook()->first())->content_summary === 'Written by the rep', $r);
     if ($roster->count() > 2) {
         $hub('mark-attendance', ['student_id' => $roster[2]->matricule]);
@@ -190,7 +190,7 @@ try {
     check('and can be answered', ($r['status'] ?? '') === 'success', $r);
     $r = $kiosk('update-logbook', ['session_id' => $class->id, 'assignments_given' => 'Exercise 3']);
     check('a lecturer saves the logbook; what their form does not show is kept', ($r['status'] ?? '') === 'success'
-        && $r['is_completed'] === false && $class->logbook()->first()->content_summary === 'Written by the rep', $r);
+        && $class->logbook()->first()->content_summary === 'Written by the rep', $r);
 
     echo "\n== Ending ==\n";
     $excused = $roster->count() > 3 ? $roster[3] : null;

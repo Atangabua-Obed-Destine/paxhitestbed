@@ -958,6 +958,13 @@ class ClassSession extends Model
             ->orderBy('id')
             ->first();
 
+        // The hour needs a section. An extra class for "all sections" has none:
+        // take its students', or the one this course is given to the lecturer in.
+        $section = $this->section_id
+            ?? optional(optional($this->studentAttendances()->with('studentEnroll')->first())->studentEnroll)->section_id
+            ?? ClassRoutine::withAssigned()->where('teacher_id', $this->teacher_id)->where('subject_id', $this->subject_id)
+                ->where('program_id', $this->program_id)->latest('id')->value('section_id');
+
         $hourlyAttendance = StaffHourlyAttendance::updateOrCreate(
             $existing ? ['id' => $existing->id] : [
                 'user_id' => $this->teacher_id,
@@ -969,7 +976,7 @@ class ClassSession extends Model
                 'session_id' => $this->session_id,
                 'program_id' => $this->program_id,
                 'semester_id' => $this->semester_id,
-                'section_id' => $this->section_id,
+                'section_id' => $section,
                 'end_time' => $this->scheduled_end_time,
                 'attendance' => $status,
                 'note' => $this->topic_covered ? 'Topic: ' . $this->topic_covered : null,

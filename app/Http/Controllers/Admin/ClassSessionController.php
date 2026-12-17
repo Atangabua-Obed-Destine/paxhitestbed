@@ -520,18 +520,20 @@ class ClassSessionController extends Controller
             ], 400);
         }
 
-        // A topic typed as the class is ended goes in the logbook first, so the
-        // lecturer's hour is recorded with it.
-        if ($request->filled('topic_covered')) {
-            $session->fillLogbook(['topic_covered' => $request->topic_covered]);
-        }
-
         $ids = $session->jointClass()->where('status', ClassSession::STATUS_IN_PROGRESS)->pluck('id');
 
-        // Ends every programme in the room. A class left open on an earlier
-        // day closes at its timetabled end, not days long.
-        $session->refresh();
-        $session->end($session->getRawOriginal('date') < date('Y-m-d') ? $session->scheduled_end_time : now());
+        \Illuminate\Support\Facades\DB::transaction(function () use ($session, $request) {
+            // A topic typed as the class is ended goes in the logbook first, so
+            // the lecturer's hour is recorded with it.
+            if ($request->filled('topic_covered')) {
+                $session->fillLogbook(['topic_covered' => $request->topic_covered]);
+            }
+
+            // Ends every programme in the room. A class left open on an earlier
+            // day closes at its timetabled end, not days long.
+            $session->refresh();
+            $session->end($session->getRawOriginal('date') < date('Y-m-d') ? $session->scheduled_end_time : now());
+        });
         $session->refresh();
 
         $classes = StudentClassAttendance::whereIn('class_session_id', $ids);
