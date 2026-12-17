@@ -321,8 +321,10 @@
         } else if (data.status === 'pending_approval') {
             leaveEarly(data);
         } else {
-            // Not recorded, so the same card may be tried again at once.
-            if (data.status === 'error') cards.delete(code);
+            // Not recorded: the card may be tried again, at once when it was the
+            // connection, and otherwise when it has been taken away.
+            if (data.offline) cards.delete(code);
+            else if (data.status === 'error' && cards.has(code)) cards.get(code).taken = 0;
             Swal.fire({ ...notice, icon: data.status === 'warning' ? 'info' : 'error', title: data.message, timer: 4000, showConfirmButton: false });
         }
     }

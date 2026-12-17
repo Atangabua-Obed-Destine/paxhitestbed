@@ -193,6 +193,7 @@ class ClassHubReportController extends Controller
             ->select(DB::raw('HOUR(created_at) as hour'), DB::raw('COUNT(*) as count'))
             ->groupBy(DB::raw('HOUR(created_at)'))
             ->orderBy('hour')
+            ->toBase() // counts, not messages: the model adds a time and a sender to each
             ->get();
 
         // Top contributors
