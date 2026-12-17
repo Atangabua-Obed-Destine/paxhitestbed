@@ -209,3 +209,29 @@ window.PAX_SCREEN_WORDS = {
     'security/blocked-ips': 'locked out unblock login too many attempts',
     'audit-log': 'history who changed deleted edited activity trace'
 };
+
+/* One word that fits many screens: the ones people mostly mean, first. */
+window.PAX_SCREEN_FIRST = {
+    marks: ['exam/subject-marking', 'exam/exam-marking', 'exam/exam-result'],
+    notes: ['exam/subject-marking', 'exam/exam-marking'],
+    results: ['exam/exam-result', 'exam/subject-result'],
+    transcript: ['transcript/marksheet', 'transcript/marksheet-semester'],
+    receipt: ['fees-student-report', 'payment-verification'],
+    receipts: ['fees-student-report', 'payment-verification'],
+    payment: ['fees-student-quick-received', 'fees-student', 'payment-verification'],
+    'receive payment': ['fees-student-quick-received', 'fees-student'],
+    fees: ['fees-student', 'fees-student-quick-received', 'fees-student-report'],
+    timetable: ['routine/class-routine', 'routine/class-routine-teacher'],
+    'time table': ['routine/class-routine', 'routine/class-routine-teacher'],
+    attendance: ['student-attendance', 'attendance/staff-daily-attendance'],
+    salary: ['staff/payroll', 'my-payslips'],
+    payroll: ['staff/payroll'],
+    password: ['profile', 'staff/user'],
+    student: ['admission/student'], students: ['admission/student'],
+    staff: ['staff/user'],
+    course: ['academic/subject'], courses: ['academic/subject'],
+    leave: ['leave/staff-leave/create', 'leave/staff-leave'],
+    library: ['library/scan-desk', 'library/book-list'],
+    settings: ['setting'],
+    accounting: ['journal-entries', 'chart-of-accounts', 'accounting-reports']
+};

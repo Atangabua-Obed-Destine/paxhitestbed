@@ -682,7 +682,7 @@
     // them (admin-search-words.js, search-match.js). Students, staff, courses
     // and applications come from admin.search, which gives each person only
     // what their own lists show.
-    var M = window.PaxMatch, CALLED = window.PAX_SCREEN_WORDS || {};
+    var M = window.PaxMatch, CALLED = window.PAX_SCREEN_WORDS || {}, FIRST = window.PAX_SCREEN_FIRST || {};
     var screens = [];
     modules.forEach(function (mod) {
         mod.sections.forEach(function (s) {
@@ -690,7 +690,7 @@
                 var group = s.label ? mod.label + ' › ' + s.label : mod.label;
                 var path = keyOf(l.href) === homeKey ? '' : adminPath(l.href).replace(/^\/admin\/?/, '').replace(/\/+$/, '');
                 screens.push({
-                    text: l.text, group: group === l.text ? '' : group, href: l.href,
+                    path: path, text: l.text, group: group === l.text ? '' : group, href: l.href,
                     name: M.plain(l.text), words: M.plain(l.text + ' ' + (CALLED[path] || '')), far: M.plain(group)
                 });
             });
@@ -720,7 +720,11 @@
         store.set(RECENT, JSON.stringify([href].concat(before).slice(0, 6)));
     };
     var matches = function (typed) {
-        return screens.map(function (s, i) { return { s: s, score: M.score(s, typed), i: i }; })
+        var mostly = FIRST[typed.join(' ')] || [];
+        return screens.map(function (s, i) {
+            var at = mostly.indexOf(s.path), score = M.score(s, typed);
+            return { s: s, score: score && at >= 0 ? 100 - at : score, i: i };
+        })
             .filter(function (x) { return x.score; })
             .sort(function (a, b) { return b.score - a.score || a.i - b.i; })
             .slice(0, MAX_SCREENS).map(function (x) { return { label: x.s.text, note: x.s.group, url: x.s.href }; });
