@@ -283,7 +283,7 @@ class StudentClassAttendance extends Model
         $cooldownSeconds = AttendanceSetting::getValue('scan_cooldown_seconds', 60);
         if (!$this->canScan($cooldownSeconds)) {
             $remainingSeconds = $cooldownSeconds - $this->last_scan_time->diffInSeconds(now());
-            return ['success' => false, 'message' => "Please wait {$remainingSeconds} seconds before scanning again.", 'action' => 'cooldown'];
+            return ['success' => false, 'message' => "Already recorded. Wait {$remainingSeconds} seconds before scanning this student again.", 'action' => 'cooldown'];
         }
 
         // Schools that only take the first scan: a second one changes nothing.
