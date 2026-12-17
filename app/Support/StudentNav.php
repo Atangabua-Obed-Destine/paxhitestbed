@@ -153,7 +153,7 @@ class StudentNav
             'form-a3' => 'registration form courses registered print',
             'fees' => 'pay payment money balance owe debt tuition school fees instalment installment paid frais scolarite payer solde',
             'manual-payment' => 'receipt receipts upload send proof bank mtn momo orange money mobile deposit slip recu paiement',
-            'multi-payment' => 'pay several fees together at once',
+            'multi-payment' => 'several together at once combine',
             'payment-plan' => 'instalment installment instalments installments schedule spread tranche',
             'library' => 'borrowed books loan return overdue livres emprunt',
             'e-library' => 'books book read ebook pdf online livres lire bibliotheque',
