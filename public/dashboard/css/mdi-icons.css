@@ -79,3 +79,4 @@
 .bg-gradient-info { background-image: linear-gradient(135deg, #0284c7, #0e7490); }
 .bg-gradient-danger { background-image: linear-gradient(135deg, #dc2626, #b91c1c); }
 [class*=bg-gradient-].text-white :is(h1, h2, h3, h4, h5, h6, p) { color: #fff; }
+.badge.badge-light { color: #334155; }

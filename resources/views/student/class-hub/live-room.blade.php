@@ -45,6 +45,7 @@
 }
 
 .live-card-header h5 {
+    color: #fff;
     margin: 0;
     font-weight: 600;
 }
@@ -67,6 +68,7 @@
 }
 
 .session-info-header h4 {
+    color: #fff;
     margin: 0 0 10px 0;
     font-weight: 700;
 }

@@ -372,7 +372,7 @@
                     @endif
                 </div>
                 <div class="col-md-2 text-right">
-                    <a href="{{ route('student.class-hub.live-room', $session->id) }}" class="btn btn-join-class">
+                    <a href="{{ route('student.class-hub.live-room', $session->id) }}" class="btn btn-join-class text-white">
                         <i class="fas fa-sign-in-alt mr-1"></i> Join
                     </a>
                 </div>
