@@ -392,6 +392,13 @@
                     </div>
                 </li>
 
+                <!-- Search -->
+                <li>
+                    <a href="#" class="stu-find-open" data-stu-search title="{{ __('Search') }} (Ctrl K)" aria-label="{{ __('Search the portal') }}">
+                        <i class="icon feather icon-search"></i>
+                    </a>
+                </li>
+
                 <!-- Progression Button -->
                 <li id="progression-button-container" style="display: none;">
                     <a href="#" id="progression-button" data-bs-toggle="modal" data-bs-target="#manualProgressionModal" class="btn btn-sm btn-outline-info position-relative">
@@ -1797,6 +1804,7 @@
     {{-- Last in the body so it sits above the chat launcher and the install
          card without either of them needing to know about it. --}}
     @include('student.layouts.inc.bottom_nav')
+    @include('student.layouts.inc.search')
 
 </body>
 </html>

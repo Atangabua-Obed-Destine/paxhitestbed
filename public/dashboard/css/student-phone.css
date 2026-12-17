@@ -40,11 +40,9 @@
 }
 .pcoded-header .drp-user > .dropdown-toggle { border-radius: 50% !important; }
 
-/* The progression button as an icon; its colour still says how things stand,
-   and the same thing is spelled out in the More sheet. */
-#progression-button { font-size: 0 !important; padding: 0 !important; margin: 0 !important; box-shadow: none !important; display: flex !important; align-items: center; gap: 0; }
-#progression-button > i { font-size: 16px; margin: 0; }
-#progression-button > .position-absolute { padding: 5px !important; left: auto !important; right: -3px; top: -3px !important; transform: none !important; }
+/* Progression stands at the top of the More sheet, and opens by itself when a
+   student can move on. Its place in the bar went to the search. */
+#progression-button-container { display: none !important; }
 
 /* Said already by the top bar, the section links or the More sheet. */
 .ph-no { display: none !important; }

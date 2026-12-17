@@ -74,6 +74,8 @@
         <!-- Student Header & Sidebar — Modern Design -->
         <link rel="stylesheet" href="{{ asset('dashboard/css/student-header-responsive.css') }}">
 
+        <link rel="stylesheet" href="{{ asset('dashboard/css/student-search.css') }}?v={{ @filemtime(public_path('dashboard/css/student-search.css')) }}">
+
         {{-- Page specific styles --}}
         @stack('styles')
 

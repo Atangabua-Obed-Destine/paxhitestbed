@@ -205,6 +205,9 @@
         .app-link.is-on { color: var(--app-on); }
         .app-link.is-on i { color: var(--app-on); }
 
+        /* Looks like the box it opens. */
+        .app-find { display: flex; align-items: center; gap: .7rem; width: calc(100% - 2.3rem); min-height: 46px; margin: 0 1.15rem .75rem; padding: 0 1rem; border: 1px solid #cbd5e1; border-radius: 12px; background: #fff; color: #64748b; font-size: .95rem; text-align: left; }
+
         /* Who is signed in, and for which programme. */
         .app-me { display: flex; align-items: center; gap: .85rem; margin: 0 1.15rem; padding: .75rem .85rem; border-radius: 14px; background: #f1f4f9; }
         .app-me img { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; }
