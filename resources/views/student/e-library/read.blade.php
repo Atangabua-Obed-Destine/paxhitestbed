@@ -10,7 +10,7 @@ body {
 
 .reader-wrapper {
     position: fixed;
-    top: 0;
+    top: calc(var(--notice-h, 0px) + var(--imp-h, 0px));
     left: 0;
     right: 0;
     bottom: 0;
@@ -141,7 +141,7 @@ body {
     <div class="reader-header">
         <div class="book-info">
             @if($book->cover_image)
-                <img src="{{ asset('uploads/e-library/covers/' . $book->cover_image) }}" onerror="this.onerror=null;this.src='{{ asset('dashboard/images/book-cover.svg') }}';" alt="{{ $book->title }}">
+                <img src="{{ $book->cover_url }}" onerror="this.onerror=null;this.src='{{ asset('dashboard/images/book-cover.svg') }}';" alt="{{ $book->title }}">
             @endif
             <div>
                 <h6 class="mb-0">{{ Str::limit($book->title, 40) }}</h6>
@@ -263,7 +263,7 @@ body {
                 <div class="text-center py-5">
                     <div class="mb-4">
                         @if($book->cover_image)
-                            <img src="{{ $book->cover_image }}" alt="{{ $book->title }}" style="max-height: 200px; border-radius: 8px; box-shadow: 0 4px 15px rgba(0,0,0,0.2);">
+                            <img src="{{ $book->cover_url }}" alt="{{ $book->title }}" style="max-height: 200px; border-radius: 8px; box-shadow: 0 4px 15px rgba(0,0,0,0.2);">
                         @else
                             <i class="mdi mdi-google mdi-72px text-primary"></i>
                         @endif
@@ -293,12 +293,18 @@ body {
                     </div>
                 </div>
             </div>
-        @elseif(in_array($book->source, ['openlibrary', 'gutenberg']) && $book->read_online_link)
-            <!-- OpenLibrary/Gutenberg External Link - These may work in iframe -->
-            <iframe class="pdf-viewer" src="{{ $book->read_online_link }}" allow="fullscreen"></iframe>
-        @elseif(in_array($book->source, ['openlibrary', 'gutenberg']) && $book->preview_link)
-            <!-- Fallback to Preview Link if read_online_link not available -->
-            <iframe class="pdf-viewer" src="{{ $book->preview_link }}" allow="fullscreen"></iframe>
+        @elseif(in_array($book->source, ['openlibrary', 'gutenberg']) && ($book->read_online_link ?: $book->preview_link))
+            <!-- These sites do not let their pages be shown inside another site -->
+            <div class="text-center py-5 px-3">
+                @if($book->cover_url)
+                    <img src="{{ $book->cover_url }}" onerror="this.remove();" alt="" style="max-height: 220px; border-radius: 8px; box-shadow: 0 4px 15px rgba(0,0,0,.2);">
+                @endif
+                <h4 class="mt-4">{{ $book->title }}</h4>
+                <p class="text-muted">This book is read on {{ $book->source == 'gutenberg' ? 'Project Gutenberg' : 'Open Library' }}. It opens in a new tab, and you can come back here afterwards.</p>
+                <a href="{{ $book->read_online_link ?: $book->preview_link }}" target="_blank" rel="noopener" class="btn btn-lg btn-primary mt-2">
+                    <i class="mdi mdi-open-in-new"></i> Open the book
+                </a>
+            </div>
         @else
             <div class="text-center py-5">
                 <i class="mdi mdi-book-remove mdi-72px text-muted"></i>

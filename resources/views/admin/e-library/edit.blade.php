@@ -201,7 +201,7 @@
                                         
                                         @if($book->cover_image)
                                         <div class="text-center mb-3">
-                                            <img src="{{ asset('uploads/e-library/covers/' . $book->cover_image) }}" alt="{{ $book->title }}" class="img-thumbnail" style="max-width: 100%; max-height: 300px;">
+                                            <img src="{{ $book->cover_url }}" alt="{{ $book->title }}" class="img-thumbnail" style="max-width: 100%; max-height: 300px;">
                                             <p class="text-muted mt-2">Current Cover</p>
                                         </div>
                                         @endif

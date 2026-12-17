@@ -157,7 +157,7 @@
                         <div class="d-flex mb-3 pb-3 border-bottom">
                             <div class="mr-3">
                                 @if($activity->book->cover_image)
-                                <img src="{{ asset('uploads/e-library/covers/' . $activity->book->cover_image) }}" onerror="this.onerror=null;this.src='{{ asset('dashboard/images/book-cover.svg') }}';" 
+                                <img src="{{ $activity->book->cover_url }}" onerror="this.onerror=null;this.src='{{ asset('dashboard/images/book-cover.svg') }}';" 
                                      alt="{{ $activity->book->title }}" 
                                      class="rounded" 
                                      style="width: 50px; height: 70px; object-fit: cover;">

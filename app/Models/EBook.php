@@ -74,6 +74,21 @@ class EBook extends Model
         $this->increment('downloads_count');
     }
     
+    /**
+     * Where the cover is: books brought in from Open Library or Google keep a
+     * full address, books uploaded here a file name.
+     */
+    public function getCoverUrlAttribute(): ?string
+    {
+        if (!$this->cover_image) {
+            return null;
+        }
+
+        return preg_match('#^https?://#i', $this->cover_image)
+            ? $this->cover_image
+            : asset('uploads/e-library/covers/' . $this->cover_image);
+    }
+
     public function getAuthorsListAttribute()
     {
         $authors = $this->authors;

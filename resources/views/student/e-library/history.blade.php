@@ -48,7 +48,7 @@
                                         <tr>
                                             <td>
                                                 @if($book->cover_image)
-                                                    <img src="{{ asset('uploads/e-library/covers/' . $book->cover_image) }}" onerror="this.onerror=null;this.src='{{ asset('dashboard/images/book-cover.svg') }}';" alt="{{ $book->title }}" 
+                                                    <img src="{{ $book->cover_url }}" onerror="this.onerror=null;this.src='{{ asset('dashboard/images/book-cover.svg') }}';" alt="{{ $book->title }}" 
                                                          class="img-thumbnail" style="width: 60px; height: 80px; object-fit: cover;">
                                                 @else
                                                     <div class="bg-light d-flex align-items-center justify-content-center" 

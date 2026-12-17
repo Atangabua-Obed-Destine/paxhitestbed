@@ -456,7 +456,7 @@
                 </div>
                 <div class="col-md-4 text-right">
                     <span class="badge badge-secondary">
-                        <i class="fas fa-clock mr-1"></i> {{ $now >= $to ? 'Was not opened' : ($now >= $from ? 'Not opened yet' : 'Later today') }}
+                        <i class="fas fa-clock mr-1"></i> {{ $now >= $to ? 'Earlier today' : ($now >= $from ? 'Not opened yet' : 'Later today') }}
                     </span>
                 </div>
             </div>

@@ -86,7 +86,7 @@
                                     <div class="card book-card h-100">
                                         <div class="position-relative">
                                             @if($book->cover_image)
-                                                <img src="{{ asset('uploads/e-library/covers/' . $book->cover_image) }}" onerror="this.onerror=null;this.src='{{ asset('dashboard/images/book-cover.svg') }}';" class="card-img-top book-cover" alt="{{ $book->title }}">
+                                                <img src="{{ $book->cover_url }}" onerror="this.onerror=null;this.src='{{ asset('dashboard/images/book-cover.svg') }}';" class="card-img-top book-cover" alt="{{ $book->title }}">
                                             @else
                                                 <div class="book-cover-placeholder">
                                                     <i class="mdi mdi-book mdi-48px"></i>
@@ -195,7 +195,7 @@
                             <div class="d-flex mb-3 pb-3 border-bottom">
                                 <div class="flex-shrink-0">
                                     @if($book->cover_image)
-                                        <img src="{{ asset('uploads/e-library/covers/' . $book->cover_image) }}" onerror="this.onerror=null;this.src='{{ asset('dashboard/images/book-cover.svg') }}';" alt="{{ $book->title }}" 
+                                        <img src="{{ $book->cover_url }}" onerror="this.onerror=null;this.src='{{ asset('dashboard/images/book-cover.svg') }}';" alt="{{ $book->title }}" 
                                              class="rounded" style="width: 60px; height: 80px; object-fit: cover;">
                                     @else
                                         <div class="bg-light d-flex align-items-center justify-content-center rounded" 
@@ -243,7 +243,7 @@
                             <div class="d-flex mb-3 pb-3 border-bottom">
                                 <div class="flex-shrink-0">
                                     @if($book->cover_image)
-                                        <img src="{{ asset('uploads/e-library/covers/' . $book->cover_image) }}" onerror="this.onerror=null;this.src='{{ asset('dashboard/images/book-cover.svg') }}';" alt="{{ $book->title }}" 
+                                        <img src="{{ $book->cover_url }}" onerror="this.onerror=null;this.src='{{ asset('dashboard/images/book-cover.svg') }}';" alt="{{ $book->title }}" 
                                              class="rounded" style="width: 60px; height: 80px; object-fit: cover;">
                                     @else
                                         <div class="bg-light d-flex align-items-center justify-content-center rounded" 

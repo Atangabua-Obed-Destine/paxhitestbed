@@ -219,7 +219,7 @@
                                     <div class="row align-items-center">
                                         <div class="col-md-2">
                                             @if($book->cover_image)
-                                                <img src="{{ asset('uploads/e-library/covers/' . $book->cover_image) }}" onerror="this.onerror=null;this.src='{{ asset('dashboard/images/book-cover.svg') }}';" alt="{{ $book->title }}" 
+                                                <img src="{{ $book->cover_url }}" onerror="this.onerror=null;this.src='{{ asset('dashboard/images/book-cover.svg') }}';" alt="{{ $book->title }}" 
                                                      class="img-fluid rounded" style="max-height: 150px;">
                                             @else
                                                 <div class="bg-light d-flex align-items-center justify-content-center rounded" 

@@ -400,9 +400,7 @@ class ELibraryController extends Controller
                          'id' => $book->id,
                          'title' => $book->title,
                          'authors_list' => $book->authors_list,
-                         'cover_url' => $book->cover_image
-                             ? (str_starts_with($book->cover_image, 'http') ? $book->cover_image : asset('uploads/e-library/covers/' . $book->cover_image))
-                             : null,
+                         'cover_url' => $book->cover_url,
                      ]);
         
         return response()->json($books);

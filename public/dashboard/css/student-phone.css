@@ -224,6 +224,9 @@ body { background: #eef2f9; }
     .card-header > p > span { font-size: 14px; font-weight: 700; }
 }
 
+/* The book reader stops where the tab bar starts. */
+.reader-wrapper { bottom: var(--app-nav-total, 0px) !important; }
+
 /* ---- 5. tables as cards -------------------------------------------------- */
 
 @media (max-width: 767px) {
