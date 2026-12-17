@@ -391,21 +391,21 @@ searchInput.addEventListener('input', function() {
     }
     
     searchTimeout = setTimeout(() => {
-        fetch(`{{ route('student.e-library.search') }}?query=${encodeURIComponent(query)}`)
+        fetch(`{{ route('student.e-library.search') }}?q=${encodeURIComponent(query)}`)
             .then(response => response.json())
-            .then(data => {
-                if (data.books && data.books.length > 0) {
-                    suggestionsDiv.innerHTML = data.books.map(book => `
+            .then(books => {
+                if (books.length > 0) {
+                    suggestionsDiv.innerHTML = books.map(book => `
                         <div class="suggestion-item" onclick="window.location.href='/student/e-library/book/${book.id}'">
                             <div class="d-flex align-items-center">
-                                <img src="${book.cover || '{{ asset('dashboard/images/book-cover.svg') }}'}" 
+                                <img src="${book.cover_url || '{{ asset('dashboard/images/book-cover.svg') }}'}" 
                                      alt="${book.title}" 
                                      class="me-3 rounded"
                                      style="width: 40px; height: 55px; object-fit: cover;">
                                 <div>
                                     <strong>${book.title}</strong>
                                     <br>
-                                    <small class="text-muted">${book.authors}</small>
+                                    <small class="text-muted">${book.authors_list || ''}</small>
                                 </div>
                             </div>
                         </div>

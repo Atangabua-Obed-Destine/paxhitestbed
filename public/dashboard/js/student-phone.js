@@ -116,6 +116,8 @@
 
     /* The search box and the pages under a table, when they have work to do. */
     function tools(table) {
+        var none = table.querySelector('td.dataTables_empty');
+        if (none && /No data available/.test(none.textContent)) { none.textContent = 'Nothing here yet.'; }
         var wrap = table.closest('.dataTables_wrapper');
         if (!wrap || !window.jQuery || !jQuery.fn.dataTable || !jQuery.fn.dataTable.isDataTable(table)) { return; }
         var box = wrap.querySelector('.dataTables_filter input');

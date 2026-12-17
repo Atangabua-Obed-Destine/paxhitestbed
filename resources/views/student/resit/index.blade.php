@@ -306,7 +306,7 @@
                                                 @endphp
                                                 <span class="badge badge-{{ $badge_class }}">{{ ucfirst(str_replace('_', ' ', $state)) }}</span>
                                                 @if($state === 'awaiting_payment' && $course['existing_request']->fee_amount > 0)
-                                                <br><small class="text-danger mt-1"><strong>{{ number_format($course['existing_request']->fee_amount, 0) }} {{ __('XAF') }}</strong> — {{ __('unpaid') }}</small>
+                                                <br><small class="text-danger mt-1"><strong>{{ number_format($course['existing_request']->fee_amount, 0) }} {!! $setting->currency_symbol ?? 'XAF' !!}</strong> — {{ __('unpaid') }}</small>
                                                 @endif
                                             @else
                                                 <span class="badge badge-light">{{ __('Not Requested') }}</span>
@@ -498,7 +498,7 @@
                                             @endphp
                                             <span class="badge badge-{{ $payment_badge }}">{{ ucfirst($payment) }}</span>
                                             @if($req->fee_amount > 0)
-                                            <br><small>{{ number_format($req->fee_amount, 0) }} {{ __('XAF') }}</small>
+                                            <br><small>{{ number_format($req->fee_amount, 0) }} {!! $setting->currency_symbol ?? 'XAF' !!}</small>
                                             @endif
                                         </td>
                                         <td>

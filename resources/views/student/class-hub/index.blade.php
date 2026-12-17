@@ -280,7 +280,7 @@
         <!-- Quick Stats -->
         <div class="quick-stats">
             <div class="stat-item">
-                <div class="number">{{ $todaySessions->count() }}</div>
+                <div class="number">{{ $todaySessions->count() + $plannedClasses->count() }}</div>
                 <div class="label">Today's Classes</div>
             </div>
             <div class="stat-item">
@@ -288,7 +288,7 @@
                 <div class="label">Live Now</div>
             </div>
             <div class="stat-item">
-                <div class="number" style="color: #3498db;">{{ $upcomingSessions->count() }}</div>
+                <div class="number" style="color: #3498db;">{{ $upcomingSessions->count() + $plannedClasses->filter(fn ($c) => substr((string) $c->end_time, 0, 5) > now()->format('H:i'))->count() }}</div>
                 <div class="label">Upcoming</div>
             </div>
             <div class="stat-item">
@@ -297,7 +297,7 @@
             </div>
         </div>
 
-        @if($todaySessions->isEmpty())
+        @if($todaySessions->isEmpty() && $plannedClasses->isEmpty())
         <!-- No Classes -->
         <div class="card">
             <div class="card-body">
@@ -416,6 +416,47 @@
                 <div class="col-md-4 text-right">
                     <span class="badge badge-secondary">
                         <i class="fas fa-clock mr-1"></i> Not Started
+                    </span>
+                </div>
+            </div>
+        </div>
+        @endforeach
+        @endif
+
+        <!-- On the timetable, not opened by the lecturer -->
+        @if($plannedClasses->count() > 0)
+        <div class="section-header mt-4">
+            <i class="fas fa-calendar-day text-primary"></i>
+            <h5>On Your Timetable Today</h5>
+            <span class="count-badge">{{ $plannedClasses->count() }}</span>
+        </div>
+        <p class="text-muted small mb-3">A class goes live here when the lecturer opens it at the start of the hour.</p>
+
+        @foreach($plannedClasses as $class)
+        @php
+            $from = substr((string) $class->start_time, 0, 5);
+            $to = substr((string) $class->end_time, 0, 5);
+            $now = now()->format('H:i');
+        @endphp
+        <div class="session-card upcoming">
+            <div class="row align-items-center">
+                <div class="col-md-8">
+                    <h5 class="session-subject">
+                        {{ $class->subject->code ?? 'N/A' }} - {{ $class->subject->title ?? 'Unknown Subject' }}
+                    </h5>
+                    <p class="session-meta mb-0">
+                        <i class="fas fa-user-tie mr-1"></i> {{ trim(($class->teacher->first_name ?? '') . ' ' . ($class->teacher->last_name ?? '')) ?: 'Unknown Lecturer' }}
+                        @if($class->room)
+                        <span class="ml-3"><i class="fas fa-door-open mr-1"></i> {{ $class->room->title }}</span>
+                        @endif
+                    </p>
+                    <div class="session-time">
+                        <span class="time-item"><i class="fas fa-clock"></i> {{ $from }} - {{ $to }}</span>
+                    </div>
+                </div>
+                <div class="col-md-4 text-right">
+                    <span class="badge badge-secondary">
+                        <i class="fas fa-clock mr-1"></i> {{ $now >= $to ? 'Was not opened' : ($now >= $from ? 'Not opened yet' : 'Later today') }}
                     </span>
                 </div>
             </div>

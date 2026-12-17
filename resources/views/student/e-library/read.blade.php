@@ -127,10 +127,16 @@ body {
     .progress-bar-container {
         max-width: 150px;
     }
+
+    /* These books bring their own page buttons, and ours only moved a
+       counter: on a phone the room goes to the book. */
+    .reader-own-pages .reader-footer { display: none; }
+    .reader-own-pages .reader-content { bottom: 0; }
+    .reader-header > .d-flex { flex-shrink: 0; }
 }
 </style>
 
-<div class="reader-wrapper">
+<div class="reader-wrapper {{ $book->file_type == 'EPUB' && $book->source == 'local' ? '' : 'reader-own-pages' }}">
     <!-- Header -->
     <div class="reader-header">
         <div class="book-info">
@@ -533,15 +539,8 @@ function toggleFullscreen() {
 }
 
 function loadProgress() {
-    fetch(`/student/e-library/book/${bookId}/progress`)
-        .then(response => response.json())
-        .then(data => {
-            if (data.reading) {
-                currentPage = data.reading.current_page || 1;
-                updatePageDisplay();
-            }
-        })
-        .catch(error => console.error('Error loading progress:', error));
+    currentPage = {{ (int) ($reading->current_page ?? 1) ?: 1 }};
+    updatePageDisplay();
 }
 
 function saveProgress() {

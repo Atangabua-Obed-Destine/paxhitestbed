@@ -23,6 +23,7 @@
     }
 
     .welcome-card h1 {
+        color: #fff;
         font-size: 1.35rem;
         font-weight: 700;
         margin-bottom: 6px;
@@ -104,6 +105,7 @@
     }
 
     .fee-amount-box h2 {
+        color: #fff;
         font-size: 1.9rem;
         font-weight: 700;
         margin: 2px 0;
@@ -159,6 +161,7 @@
     
     .status-badge {
         display: inline-block;
+        white-space: nowrap;
         padding: 8px 20px;
         border-radius: 50px;
         font-weight: 600;

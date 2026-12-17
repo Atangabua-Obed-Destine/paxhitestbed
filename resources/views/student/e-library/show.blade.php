@@ -125,12 +125,12 @@
 
                             <!-- Action Buttons -->
                             <div class="d-grid gap-2 d-md-flex mb-2">
-                                <a href="{{ route('student.e-library.read', $book->id) }}" class="btn btn-gradient-primary btn-lg">
+                                <a href="{{ route('student.e-library.read', $book->id) }}" class="btn btn-primary btn-lg">
                                     <i class="mdi mdi-book-open"></i> Read Now
                                 </a>
                                 
                                 @if($book->source == 'local' && $book->is_downloadable && $book->file_path)
-                                    <a href="{{ route('student.e-library.download', $book->id) }}" class="btn btn-gradient-success btn-lg">
+                                    <a href="{{ route('student.e-library.download', $book->id) }}" class="btn btn-success btn-lg">
                                         <i class="mdi mdi-download"></i> Download
                                     </a>
                                 @endif
@@ -141,7 +141,7 @@
                                     <span>{{ $isFavorited ? 'Remove from' : 'Add to' }} Favorites</span>
                                 </button>
                                 @else
-                                <a href="{{ route('login') }}" class="btn btn-outline-danger btn-lg">
+                                <a href="{{ route('student.login') }}" class="btn btn-outline-danger btn-lg">
                                     <i class="mdi mdi-heart-outline"></i>
                                     <span>Login to Add to Favorites</span>
                                 </a>
@@ -227,7 +227,7 @@
                                     <div class="card-body">
                                         <div class="d-flex justify-content-between align-items-start mb-2">
                                             <div>
-                                                <h6 class="mb-1">{{ $review->user->name }}</h6>
+                                                <h6 class="mb-1">{{ $review->student ? trim($review->student->first_name . ' ' . $review->student->last_name) : ($review->user->name ?? __('Reader')) }}</h6>
                                                 <div class="text-warning">
                                                     @for($i = 1; $i <= 5; $i++)
                                                         <i class="mdi mdi-star{{ $i <= $review->rating ? '' : '-outline' }}"></i>
@@ -559,7 +559,7 @@ document.getElementById('reviewForm').addEventListener('submit', function(e) {
     .then(response => response.json())
     .then(data => {
         if (data.success) {
-            alert('Review submitted successfully! It will be visible after approval.');
+            alert('Thank you. Your review has been saved.');
             this.reset();
             window.location.reload();
         } else {

@@ -163,6 +163,13 @@ body { background: #eef2f9; }
     .note-actions { display: flex; flex-wrap: wrap; gap: 8px; }
     .note-actions .btn { margin: 0 !important; }
 
+    .session-header { padding: 16px !important; margin-bottom: 14px !important; }
+    .session-header .breadcrumb { display: none; }
+    .session-header h2 { font-size: 19px; }
+    .session-header .col-md-4 { margin-top: 12px; }
+    .info-card { height: auto !important; padding: 16px !important; margin-bottom: 14px !important; }
+    .info-card h5 { margin-bottom: 10px !important; }
+
     /* dashboard */
     .et-dash .et-mast { padding: 16px !important; }
     .et-dash .et-clock { display: none; }   /* the date stands beside it */
@@ -199,6 +206,15 @@ body { background: #eef2f9; }
     .content-wrapper .btn-group .btn { flex: 1 1 auto; }
     .content-wrapper .col-md-3.col-sm-6 { width: 50%; }
     .content-wrapper .input-group-lg > .btn { font-size: 15px; }
+    .content-wrapper .col-md-4 > img.img-fluid.w-100 { max-height: 230px !important; width: auto !important; display: block; margin: 0 auto 14px; }
+
+    /* the platform fee */
+    .payment-container { padding-left: 0 !important; padding-right: 0 !important; }
+    .content-wrapper .card-header-custom, .payment-container .card-header-custom { padding: 13px 16px; }
+    .payment-container .card-body-custom { padding: 16px; }
+
+    /* Sums written in the middle of a sentence are as large as the sentence. */
+    .pcoded-content p > span { font-size: inherit; }
 
     /* attendance */
     .table-attendance th:first-child, .table-attendance td:first-child { position: sticky; left: 0; z-index: 1; background: #fff; box-shadow: 1px 0 0 #e2e8f0; }

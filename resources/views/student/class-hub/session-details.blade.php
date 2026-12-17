@@ -171,7 +171,7 @@
                             <li class="breadcrumb-item active text-white">Session Details</li>
                         </ol>
                     </nav>
-                    <h2 class="mb-2">
+                    <h2 class="mb-2 text-white">
                         {{ $session->subject->code ?? 'N/A' }} - {{ $session->subject->title ?? 'Unknown Subject' }}
                     </h2>
                     <p class="mb-0 opacity-75">
@@ -365,28 +365,28 @@
         <div class="info-card">
             <h5><i class="fas fa-chart-bar mr-2"></i> Session Statistics</h5>
             <div class="row text-center">
-                <div class="col-md-3">
+                <div class="col-6 col-md-3 mb-3 mb-md-0">
                     <div class="message-count">
                         <i class="fas fa-comments"></i>
                         {{ $messages->count() }}
                     </div>
                     <p class="text-muted mt-2 mb-0">Chat Messages</p>
                 </div>
-                <div class="col-md-3">
+                <div class="col-6 col-md-3 mb-3 mb-md-0">
                     <div class="message-count" style="background: #28a745;">
                         <i class="fas fa-users"></i>
                         {{ $session->attendances->where('clock_in_time', '!=', null)->count() }}
                     </div>
                     <p class="text-muted mt-2 mb-0">Students Attended</p>
                 </div>
-                <div class="col-md-3">
+                <div class="col-6 col-md-3 mb-3 mb-md-0">
                     <div class="message-count" style="background: #ffc107;">
                         <i class="fas fa-exclamation-triangle"></i>
                         {{ $alerts->count() }}
                     </div>
                     <p class="text-muted mt-2 mb-0">Alerts Posted</p>
                 </div>
-                <div class="col-md-3">
+                <div class="col-6 col-md-3 mb-3 mb-md-0">
                     <div class="message-count" style="background: #17a2b8;">
                         <i class="fas fa-question-circle"></i>
                         {{ $questions->count() }}
