@@ -184,12 +184,14 @@ try {
         check("the rep's scan is on the attendance records at once", optional($mark($roster[2], $class->subject_id))->attendance == 1);
     }
     DB::table('class_session_questions')->insert(array_intersect_key(['class_session_id' => $class->id, 'student_id' => $rep->id, 'question' => 'Why?',
-        'is_anonymous' => 1, 'is_answered' => 0, 'created_at' => now(), 'updated_at' => now()], array_flip(Schema::getColumnListing('class_session_questions'))));
+        'is_anonymous' => 1, 'created_at' => now(), 'updated_at' => now()], array_flip(Schema::getColumnListing('class_session_questions'))));
     $activity = $ask('GET', "/admin/class-session/{$class->id}/activity", [], $lecturer);
     check("an anonymous question does not carry the student's name", count($activity['questions'] ?? []) === 1
         && !str_contains(json_encode($activity['questions']), (string) $rep->first_name), $activity['questions'] ?? $activity);
     $r = $kiosk('answer-question', ['session_id' => $class->id, 'question_id' => $activity['questions'][0]['id'] ?? 0, 'answer' => 'Because']);
-    check('and can be answered', ($r['status'] ?? '') === 'success', $r);
+    $activity = $ask('GET', "/admin/class-session/{$class->id}/activity", [], $lecturer);
+    check('and, answered, it is no longer waiting', ($activity['questions'][0]['is_answered'] ?? false) === true
+        && DB::table('class_session_questions')->where('class_session_id', $class->id)->value('answered_by_user_id') == $lecturer->id, $activity['questions'] ?? $r);
     $r = $kiosk('update-logbook', ['session_id' => $class->id, 'assignments_given' => 'Exercise 3']);
     check('a lecturer saves the logbook; what their form does not show is kept', ($r['status'] ?? '') === 'success'
         && $class->logbook()->first()->content_summary === 'Written by the rep', $r);

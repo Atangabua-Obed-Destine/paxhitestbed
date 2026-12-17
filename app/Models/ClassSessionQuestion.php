@@ -30,6 +30,12 @@ class ClassSessionQuestion extends Model
     const STATUS_ANSWERED = 'answered';
     const STATUS_DISMISSED = 'dismissed';
 
+    /** The screens ask is_answered; the table says it in status. */
+    public function getIsAnsweredAttribute(): bool
+    {
+        return $this->status === self::STATUS_ANSWERED;
+    }
+
     /**
      * Get the class session
      */

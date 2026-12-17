@@ -1703,12 +1703,9 @@ class ClassSessionController extends Controller
             ->whereIn('class_session_id', $jointSessionIds)
             ->firstOrFail();
 
-        $question->update([
-            'answer' => $request->answer,
-            'answered_by' => Auth::id(),
-            'answered_at' => now(),
-            'is_answered' => true,
-        ]);
+        // Written to columns that do not exist, the answer used to be kept but
+        // the question stayed "to answer" for ever.
+        $question->markAnswered($request->answer, Auth::id());
 
         return response()->json([
             'status' => 'success',
