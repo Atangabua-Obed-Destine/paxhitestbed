@@ -37,6 +37,12 @@ class GeneralLedgerController extends Controller
         $this->middleware('permission:income-statement-export', ['only' => ['incomeStatementExport']]);
         $this->middleware('permission:cash-flow-view', ['only' => ['cashFlow']]);
         $this->middleware('permission:cash-flow-export', ['only' => ['cashFlowExport']]);
+        // An account is also opened from the trial balance and the chart of accounts.
+        $this->middleware('permission:general-ledger-view|trial-balance-view|chart-of-accounts-view', ['only' => ['account', 'byClass']]);
+        $this->middleware('permission:general-ledger-export', ['only' => ['exportAccountPDF']]);
+        $this->middleware('permission:trial-balance-export', ['only' => ['exportTrialBalanceExcel']]);
+        $this->middleware('permission:balance-sheet-export', ['only' => ['exportBalanceSheetPDF', 'exportBalanceSheetExcel']]);
+        $this->middleware('permission:income-statement-export', ['only' => ['exportIncomeStatementPDF', 'exportIncomeStatementExcel']]);
     }
 
     /**

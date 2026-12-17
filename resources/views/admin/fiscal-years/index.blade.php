@@ -88,6 +88,7 @@
                                             @endif
                                             @endcan
                                             
+                                            @can('accounting-period-edit')
                                             @if(!$year->is_active && !$year->is_closed)
                                             <form action="{{ route('admin.fiscal-years.set-active', $year->id) }}" method="POST" style="display: inline-block;">
                                                 @csrf
@@ -96,7 +97,9 @@
                                                 </button>
                                             </form>
                                             @endif
+                                            @endcan
                                             
+                                            @can('accounting-period-close')
                                             @if(!$year->is_closed && $year->accountingPeriods->count() > 0)
                                             <form action="{{ route('admin.fiscal-years.close', $year->id) }}" method="POST" style="display: inline-block;">
                                                 @csrf
@@ -105,7 +108,9 @@
                                                 </button>
                                             </form>
                                             @endif
+                                            @endcan
                                             
+                                            @can('accounting-period-reopen')
                                             @if($year->is_closed)
                                             <form action="{{ route('admin.fiscal-years.reopen', $year->id) }}" method="POST" style="display: inline-block;">
                                                 @csrf
@@ -114,7 +119,9 @@
                                                 </button>
                                             </form>
                                             @endif
+                                            @endcan
                                             
+                                            @can('accounting-period-delete')
                                             @if(!$year->is_closed && $year->journalEntries->count() == 0)
                                             <form action="{{ route('admin.fiscal-years.destroy', $year->id) }}" method="POST" style="display: inline-block;">
                                                 @csrf
@@ -124,6 +131,7 @@
                                                 </button>
                                             </form>
                                             @endif
+                                            @endcan
                                         </td>
                                     </tr>
                                     @empty

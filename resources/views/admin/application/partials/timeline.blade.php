@@ -1,5 +1,5 @@
 @php
-    $showUpdateForm = $showUpdateForm ?? true;
+    $showUpdateForm = ($showUpdateForm ?? true) && auth()->user()?->can('application-edit');
     $timelineCollection = $timeline ?? collect();
 @endphp
 

@@ -26,6 +26,9 @@ class FiscalYearController extends Controller
         $this->middleware('permission:accounting-period-delete', ['only' => ['destroy']]);
         $this->middleware('permission:accounting-period-close', ['only' => ['closePeriod', 'previewClosePeriod']]);
         $this->middleware('permission:accounting-period-reopen', ['only' => ['reopenPeriod', 'previewReopenPeriod']]);
+        $this->middleware('permission:accounting-period-close', ['only' => ['close']]);
+        $this->middleware('permission:accounting-period-reopen', ['only' => ['reopen']]);
+        $this->middleware('permission:accounting-period-edit', ['only' => ['setActive']]);
     }
 
     /**

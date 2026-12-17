@@ -20,7 +20,7 @@ class AuditLogController extends Controller
     {
         $this->access = 'audit-log';
 
-        $this->middleware('permission:'.$this->access.'-view', ['only' => ['index', 'show']]);
+        $this->middleware('permission:'.$this->access.'-view', ['only' => ['index', 'show', 'stats']]);
         $this->middleware('permission:'.$this->access.'-export', ['only' => ['export']]);
     }
 

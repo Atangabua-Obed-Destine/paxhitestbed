@@ -18,7 +18,7 @@ class YearEndClosingController extends Controller
     public function __construct()
     {
         $this->middleware('auth');
-        $this->middleware('permission:year-end-closing-list')->only(['index', 'show']);
+        $this->middleware('permission:year-end-closing-list')->only(['index', 'show', 'preview']);
         $this->middleware('permission:year-end-closing-create')->only(['create', 'store']);
         $this->middleware('permission:year-end-closing-edit')->only(['edit', 'update', 'updateChecklist', 'start', 'generateClosingEntries']);
         $this->middleware('permission:year-end-closing-delete')->only(['destroy']);

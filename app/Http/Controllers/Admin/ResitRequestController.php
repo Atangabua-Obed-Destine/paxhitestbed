@@ -25,7 +25,7 @@ class ResitRequestController extends Controller
         $this->workflowService = $workflowService;
 
         $this->middleware('permission:resit-request-view', ['only' => ['index']]);
-        $this->middleware('permission:resit-request-transition', ['only' => ['transition']]);
+        $this->middleware('permission:resit-request-transition', ['only' => ['transition', 'toggleWindow', 'syncStuckPreview', 'syncStuckExecute']]);
         $this->middleware('permission:resit-request-approve', ['only' => ['iGrade', 'cancelResit']]);
     }
 

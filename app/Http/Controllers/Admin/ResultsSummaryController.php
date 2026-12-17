@@ -41,6 +41,7 @@ class ResultsSummaryController extends Controller
 
         $this->middleware('permission:' . $this->access . '-view', ['only' => ['index', 'departmentReport', 'facultyReport', 'studentResultsSummary']]);
         $this->middleware('permission:' . $this->access . '-export', ['only' => ['exportDepartment', 'exportFaculty', 'exportStudentResultsSummary']]);
+        $this->middleware('permission:' . $this->access . '-view|' . $this->access . '-export', ['only' => ['courseMarkSheet', 'exportCourseMarkSheet']]);
     }
 
     /**

@@ -43,7 +43,7 @@ class ExamMarkingController extends Controller
         $this->path = 'exam';
         $this->access = 'exam';
 
-        $this->middleware('permission:'.$this->access.'-marking', ['only' => ['index','store','draft']]);
+        $this->middleware('permission:'.$this->access.'-marking', ['only' => ['index','store','draft','attendanceMigration']]);
         $this->middleware('permission:'.$this->access.'-result', ['only' => ['result']]);
     }
 

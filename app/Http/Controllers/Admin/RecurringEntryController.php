@@ -21,8 +21,8 @@ class RecurringEntryController extends Controller
         $this->recurringService = $recurringService;
         
         $this->middleware('auth');
-        $this->middleware('permission:recurring-entry-list')->only(['index', 'show']);
-        $this->middleware('permission:recurring-entry-create')->only(['create', 'store']);
+        $this->middleware('permission:recurring-entry-list')->only(['index', 'show', 'upcoming']);
+        $this->middleware('permission:recurring-entry-create')->only(['create', 'store', 'duplicate']);
         $this->middleware('permission:recurring-entry-edit')->only(['edit', 'update', 'pause', 'resume', 'skipNext']);
         $this->middleware('permission:recurring-entry-delete')->only(['destroy']);
         $this->middleware('permission:recurring-entry-process')->only(['process', 'processAll']);

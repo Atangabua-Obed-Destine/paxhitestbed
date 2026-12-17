@@ -58,6 +58,7 @@ class SubjectMarkingController extends Controller
         $this->middleware('permission:subject-marking-direct-edit', ['only' => ['directEdit', 'directEditDetails']]);
         $this->middleware('permission:'.$this->access.'-result', ['only' => ['result']]);
         $this->middleware('permission:subject-marking-submit|subject-marking-check|subject-marking-approve|subject-marking-publish', ['only' => ['transition']]);
+        $this->middleware('permission:subject-marking|subject-result|subject-marking-submit|subject-marking-check|subject-marking-approve|subject-marking-publish', ['only' => ['history']]);
     }
 
     /**

@@ -12,9 +12,11 @@
                             <h5 class="mb-0 me-2">{{ __('Resit Requests') }}</h5>
                             <span class="badge bg-primary">{{ $requests->total() }}</span>
                         </div>
+                        @can('resit-request-transition')
                         <a href="{{ route('admin.resit-requests.sync-stuck') }}" class="btn btn-warning btn-sm">
                             <i class="fas fa-sync me-1"></i> {{ __('Sync Stuck Students') }}
                         </a>
+                        @endcan
                     </div>
                     <div class="card-block">
                         <!-- AUTOMATED WORKFLOW NOTICE -->
@@ -80,6 +82,7 @@
                                                         $isOpen = $window === null || $window->is_open;
                                                     @endphp
                                                     <td>
+                                                        @can('resit-request-transition')
                                                         <form method="post" action="{{ route('admin.resit-requests.toggle-window') }}" style="display:inline;"
                                                               onsubmit="return confirm('{{ $isOpen ? __('Close resit requests for this semester? Students will only be able to decline courses.') : __('Open resit requests for this semester again?') }}');">
                                                             @csrf
@@ -90,6 +93,9 @@
                                                                 {{ $isOpen ? __('Open') : __('Closed') }}
                                                             </button>
                                                         </form>
+                                                        @else
+                                                        <span class="badge {{ $isOpen ? 'bg-success' : 'bg-warning' }}">{{ $isOpen ? __('Open') : __('Closed') }}</span>
+                                                        @endcan
 
                                                         @if(!$isOpen)
                                                             <div class="small text-muted mt-1">
@@ -101,6 +107,7 @@
                                                             {{-- What students are told. Left empty they get a
                                                                  plain default, so a closed window is never just
                                                                  a missing button. --}}
+                                                            @can('resit-request-transition')
                                                             <form method="post" action="{{ route('admin.resit-requests.toggle-window') }}" class="mt-1">
                                                                 @csrf
                                                                 <input type="hidden" name="session_id" value="{{ $sessionRow->id }}">
@@ -112,6 +119,7 @@
                                                                        placeholder="{{ __('What students are told (optional)') }}"
                                                                        style="font-size: 11px;">
                                                             </form>
+                                                            @endcan
                                                         @endif
                                                     </td>
                                                 @endforeach
