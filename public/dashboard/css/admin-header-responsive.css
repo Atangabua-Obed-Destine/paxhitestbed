@@ -1160,4 +1160,4 @@
     .pcoded-header .header-right .header-mailbox .icon,
     .pcoded-header .header-right .header-notif .icon { position: relative; font-size: 19px; line-height: 1; }
 }
-@media (max-width: 575.98px) { .header-right .header-notif .notification-dropdown { right: -44px !important; } }
+@media (max-width: 575.98px) { .header-right .header-notif .notification-dropdown { right: -32px !important; } }

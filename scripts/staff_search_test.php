@@ -63,6 +63,9 @@ foreach ($people as $u) {
     $n = 0; $seen = [];
     foreach ($words as $w) {
         $r = $open($u, '/admin/search?q=' . rawurlencode($w));
+        // Let go of the person's row, or the page opened below waits for it.
+        DB::rollBack();
+        DB::beginTransaction();
         $check("$as: the search answers", $r->getStatusCode() === 200);
         foreach (json_decode($r->getContent(), true)['groups'] ?? [] as $g) {
             $check("$as: {$g['label']} is a kind they have", in_array($g['label'], $kinds, true));
