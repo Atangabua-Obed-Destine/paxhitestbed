@@ -218,12 +218,15 @@
                 </li>
                 @endcanany
 
+                {{-- the page itself asks for one of the enrolment rights --}}
                 @can('max-credit-config-view')
+                @canany(['student-enroll-single', 'student-enroll-group', 'student-enroll-adddrop'])
                 <li class="{{ Request::is('admin/student/max-credit-config*') ? 'active' : '' }}">
                     <a href="{{ route('admin.max-credit-config.index') }}" class="">
                         <span class="pcoded-mtext">{{ __('Max Credits Config') }}</span>
                     </a>
                 </li>
+                @endcanany
                 @endcan
 
                 @canany(['student-enroll-alumni'])
@@ -248,7 +251,9 @@
                 <span class="pcoded-mtext">{{ trans_choice('module_academic', 2) }}</span>
             </a>
             <ul class="pcoded-submenu">
+                @can('academic-health-view')
                 <li class="{{ Request::is('admin/academic/health-status*') ? 'active' : '' }}"><a href="{{ route('admin.academic-health.index') }}" class=""><i class="fas fa-heartbeat mr-2"></i>{{ __('Health Status') }}</a></li>
+                @endcan
                 @canany(['sector-create', 'sector-view'])
                 <li class="{{ Request::is('admin/academic/sector*') ? 'active' : '' }}"><a href="{{ route('admin.sector.index') }}" class="">{{ __('Sector') }}</a></li>
                 @endcanany
@@ -384,7 +389,10 @@
             </a>
             <ul class="pcoded-submenu">
                 @can('exam-attendance')
+                {{-- the page itself asks for both rights --}}
+                @can('exam-import')
                 <li class="{{ Request::is('admin/exam/exam-attendance*') ? 'active' : '' }}"><a href="{{ route('admin.exam-attendance.index') }}" class="">{{ trans_choice('module_exam_attendance', 2) }}</a></li>
+                @endcan
                 <li class="{{ Request::is('admin/exam/attendance-eligibility*') ? 'active' : '' }}"><a href="{{ route('admin.exam-attendance-settings.index') }}" class=""><i class="fas fa-cog"></i> {{ __('Attendance Eligibility') }}</a></li>
                 @endcan
 
@@ -719,9 +727,10 @@
                 <li class="{{ Request::is('admin/staff/staff-note*') ? 'active' : '' }}"><a href="{{ route('admin.staff-note.index') }}" class="">{{ trans_choice('module_staff_note', 2) }}</a></li>
                 @endcanany
 
-                @canany(['payroll-view', 'payroll-action', 'payroll-print'])
+                {{-- the page itself asks for all three rights --}}
+                @can(['payroll-view', 'payroll-action', 'payroll-print'])
                 <li class="{{ Request::is('admin/staff/payroll') ? 'active' : '' }}"><a href="{{ route('admin.payroll.index') }}" class="">{{ trans_choice('module_payroll', 2) }}</a></li>
-                @endcanany
+                @endcan
 
                 @canany(['payroll-report'])
                 <li class="{{ Request::is('admin/staff/payroll-report*') ? 'active' : '' }}"><a href="{{ route('admin.payroll.report') }}" class="">{{ trans_choice('module_payroll_report', 2) }}</a></li>

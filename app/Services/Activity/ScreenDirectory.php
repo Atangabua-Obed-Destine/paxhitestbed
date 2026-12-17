@@ -42,7 +42,7 @@ class ScreenDirectory
                 'route' => 'admin.exam-attendance.index',
                 'label' => 'Exam attendance',
                 'description' => 'Record who sat an examination.',
-                'permissions' => ['exam-attendance'],
+                'permissions' => [['exam-attendance', 'exam-import']],
                 'keywords' => 'exam attendance examination attendance who sat the exam exam register',
             ],
             [
@@ -204,7 +204,7 @@ class ScreenDirectory
         ];
     }
 
-    /** May this person open the screen? Any one of its permissions is enough. */
+    /** May this person open the screen? Any one of its permissions is enough; a list inside the list means all of those. */
     public static function permits(array $screen, User $user): bool
     {
         foreach ($screen["permissions"] as $permission) {
