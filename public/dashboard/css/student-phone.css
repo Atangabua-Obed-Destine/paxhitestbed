@@ -42,7 +42,7 @@
 
 /* The progression button as an icon; its colour still says how things stand,
    and the same thing is spelled out in the More sheet. */
-#progression-button { font-size: 0 !important; padding: 0 !important; display: flex !important; align-items: center; gap: 0; }
+#progression-button { font-size: 0 !important; padding: 0 !important; margin: 0 !important; box-shadow: none !important; display: flex !important; align-items: center; gap: 0; }
 #progression-button > i { font-size: 16px; margin: 0; }
 #progression-button > .position-absolute { padding: 5px !important; left: auto !important; right: -3px; top: -3px !important; transform: none !important; }
 
@@ -57,10 +57,21 @@
     margin-top: 0 !important;
     padding-top: calc(var(--stu-header-height) + var(--notice-h, 0px) + var(--imp-h, 0px)) !important;
 }
-.pcoded-main-container { min-height: 0; }
+.pcoded-main-container { min-height: 0; background: none !important; }   /* its tint stopped where a short page ended */
+body { background: #eef2f9; }
 .pcoded-content { padding: 12px 12px 76px !important; }   /* the last row clears the activity bubble */
 .pcoded-inner-content, .main-body, .page-wrapper { padding: 0 !important; }
 .pcoded-content .container-fluid { padding-left: 0; padding-right: 0; }
+
+/* Spacing names the pages use and this Bootstrap no longer has. */
+.pcoded-content .mr-1 { margin-right: .25rem; }
+.pcoded-content .mr-2, .pcoded-content .mr-3 { margin-right: .5rem; }
+.pcoded-content .ml-1 { margin-left: .25rem; }
+.pcoded-content .ml-2, .pcoded-content .ml-3 { margin-left: .5rem; }
+
+/* The activity bubble, a little smaller: it floats over the page here. */
+.pax-act-btn { width: 48px; height: 48px; font-size: 20px; }
+.pax-actw.pax-act-hot::before { width: 48px; height: 48px; }
 
 /* ---- 3. section links ---------------------------------------------------- */
 
@@ -153,7 +164,23 @@
     .note-actions .btn { margin: 0 !important; }
 
     /* dashboard */
-    .et-dash .et-figures { grid-template-columns: 1fr 1fr !important; }
+    .et-dash .et-mast { padding: 16px !important; }
+    .et-dash .et-clock { display: none; }   /* the date stands beside it */
+    .et-dash .et-mast-side { flex-wrap: wrap; }
+    .et-dash .et-date-week { font-size: 10px; letter-spacing: .04em; }
+    .et-dash .et-figure { padding: 14px; }
+    .et-dash .et-figure-value { font-size: 22px; }
+    .et-dash .et-figure-label { font-size: 11px; letter-spacing: .03em; align-items: flex-start; }
+    .et-dash .et-panel-title, .et-dash .et-section-title { font-size: 17px; }
+
+    /* transcript */
+    .transcript-student-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
+    .transcript-summary-strip { display: grid !important; grid-template-columns: repeat(4, 1fr); padding: 12px 8px !important; }
+    .transcript-summary-item { width: auto !important; padding: 0 4px !important; justify-content: space-between; text-align: center; }
+    .transcript-summary-divider { display: none; }
+    .transcript-field-label, .transcript-summary-label { font-size: 11px !important; letter-spacing: .02em !important; }
+    .transcript-footer-gpa td.ph-full { flex: 1 1 40% !important; min-width: 0 !important; }
+    .et-dash .et-figures { grid-template-columns: 1fr 1fr !important; gap: 10px; }
 
     /* fees: the cart covers the screen, so it also covers the tab bar that
        was hiding its own payment button */
@@ -170,12 +197,15 @@
     .content-wrapper .mb-4 { margin-bottom: 12px !important; }
     .book-cover, .book-cover-placeholder { height: 170px !important; }
     .content-wrapper .btn-group .btn { flex: 1 1 auto; }
+    .content-wrapper .col-md-3.col-sm-6 { width: 50%; }
+    .content-wrapper .input-group-lg > .btn { font-size: 15px; }
 
     /* attendance */
     .table-attendance th:first-child, .table-attendance td:first-child { position: sticky; left: 0; z-index: 1; background: #fff; box-shadow: 1px 0 0 #e2e8f0; }
     .table-attendance th:first-child { background: #3f9ddb; }
     .table-attendance th, .table-attendance td { padding: 9px 8px !important; font-size: 13.5px; color: #1e293b; }
     .table-attendance th { color: #fff; }
+    .card-header > p > span { font-size: 14px; font-weight: 700; }
 }
 
 /* ---- 5. tables as cards -------------------------------------------------- */
@@ -202,7 +232,7 @@
         text-align: left !important; white-space: normal !important; overflow-wrap: anywhere;
         font-size: 14px; line-height: 1.4; vertical-align: top;
     }
-    table.ph-stack td:not([class*=text-]):not([style*=color]), table.ph-stack th:not([class*=text-]):not([style*=color]) { color: #0f172a; }
+    table.ph-stack td:not([class*=text-]):not([style*=color]), table.ph-stack th:not([class*=text-]):not([style*=color]) { color: #0f172a !important; }
     table.ph-stack td::before, table.ph-stack th::before { display: none; }
     table.ph-stack > tbody > tr > [data-label]::before,
     table.ph-stack > tfoot > tr > [data-label]::before {
@@ -220,6 +250,7 @@
     table.ph-stack > tbody > tr > .ph-title::before { display: none; }
     /* How it stands, beside the name. */
     table.ph-stack > tbody > tr.ph-has-status > .ph-title { flex-basis: 55%; }
+    table.ph-stack > tbody > tr.ph-has-status::after { content: ''; order: -1; flex: 0 0 100%; height: 0; margin-top: -10px; }   /* the rest starts on the next line */
     table.ph-stack > tbody > tr > .ph-status { order: -1; flex: 0 1 auto; min-width: 0; max-width: 45%; text-align: right !important; }
     table.ph-stack > tbody > tr > .ph-status::before, table.ph-stack > tbody > tr > .ph-status br { display: none; }
     /* A tick box sits beside the title instead of on a line of its own. */
@@ -242,6 +273,7 @@
     /* Long lists of courses: one line for the name, one for the figures, and
        a rule between courses instead of a box around each. */
     table.ph-stack.ph-compact > tbody > tr { margin: 0; padding: 11px 14px; gap: 3px 18px; border-width: 0 0 1px; border-radius: 0; }
+    table.ph-stack.ph-compact > tbody > tr.ph-has-status::after { margin-top: -3px; }
     table.ph-stack.ph-compact > tbody > tr:last-child { border-bottom: 0; }
     table.ph-stack.ph-compact > tfoot > tr { margin: 0; gap: 3px 18px; border-width: 1px 0 0; border-radius: 0; }
     table.ph-stack.ph-compact > tbody > tr > td, table.ph-stack.ph-compact > tbody > tr > th,
@@ -278,11 +310,11 @@
     .dataTables_wrapper > .row { margin: 0; }
     .dataTables_wrapper > .row > [class*=col-] { padding: 0; width: 100%; flex: 0 0 100%; max-width: 100%; }
     .dataTables_wrapper .dataTables_length { display: none; }
-    .dataTables_wrapper .dataTables_filter { float: none; text-align: left; margin: 0 0 12px; }
-    .dataTables_wrapper .dataTables_filter label { display: block; width: 100%; margin: 0; font-size: 0; }
+    .dataTables_wrapper .dataTables_filter { float: none !important; width: 100%; text-align: left; margin: 0 0 12px; }
+    .dataTables_wrapper .dataTables_filter label { display: block; width: 100% !important; margin: 0; font-size: 0; }
     .dataTables_wrapper .dataTables_filter input { display: block; width: 100% !important; max-width: none; margin: 0 !important; min-height: 44px; }
-    .dataTables_wrapper .dataTables_info { padding: 6px 0 8px; text-align: center; white-space: normal; font-size: 13px; float: none; }
-    .dataTables_wrapper .dataTables_paginate { float: none; text-align: center !important; }
+    .dataTables_wrapper .dataTables_info { padding: 6px 0 8px; text-align: center; white-space: normal; font-size: 13px; float: none !important; }
+    .dataTables_wrapper .dataTables_paginate { float: none !important; text-align: center !important; }
     .dataTables_wrapper .dataTables_paginate .pagination { justify-content: center !important; flex-wrap: wrap; gap: 4px; margin: 0; }
     .dataTables_wrapper .dataTables_paginate .page-link { min-width: 40px; min-height: 40px; display: flex; align-items: center; justify-content: center; }
     .dataTables_wrapper .dt-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; float: none; }

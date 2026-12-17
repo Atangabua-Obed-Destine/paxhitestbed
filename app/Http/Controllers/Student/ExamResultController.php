@@ -51,12 +51,12 @@ class ExamResultController extends Controller
             ->where('exam_types.status', '1')
             ->where('subject_marking_exam_states.workflow_state', SubjectMarking::STATE_PUBLISHED)
             ->where(function ($q) {
-                $q->whereNull('publish_date')
-                    ->orWhereDate('publish_date', '<', now()->toDateString())
+                $q->whereNull('subject_marking_exam_states.publish_date')
+                    ->orWhereDate('subject_marking_exam_states.publish_date', '<', now()->toDateString())
                     ->orWhere(function ($today) {
-                        $today->whereDate('publish_date', '=', now()->toDateString())
-                            ->where(fn ($t) => $t->whereNull('publish_time')
-                                ->orWhereTime('publish_time', '<=', now()->format('H:i:s')));
+                        $today->whereDate('subject_marking_exam_states.publish_date', '=', now()->toDateString())
+                            ->where(fn ($t) => $t->whereNull('subject_marking_exam_states.publish_time')
+                                ->orWhereTime('subject_marking_exam_states.publish_time', '<=', now()->format('H:i:s')));
                     });
             })
             ->distinct()

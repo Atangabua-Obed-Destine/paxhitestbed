@@ -313,7 +313,8 @@
                                         $remaining_balance_calc = max(0, $net_amount_calc - $amount_paid_calc);
                                     @endphp
                                     <tr>
-                                        <td>
+                                        {{-- The table opens sorted on this column: what is still to pay comes first. --}}
+                                        <td data-order="{{ $remaining_balance_calc > 0 ? 0 : 1 }}">
                                             @php
                                                 // Check for pending multi-payment
                                                 $hasPendingMultiPayment = $row->hasPendingMultiPayment();

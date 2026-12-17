@@ -179,7 +179,6 @@
     function start() {
         if (!phone.matches) { return; }
         document.querySelectorAll('.pcoded-content table, .modal table').forEach(stack);
-        document.querySelectorAll('.pcoded-content .dataTables_wrapper table').forEach(tools);
         document.querySelectorAll('.pcoded-content form[method=get], .pcoded-content form[method=GET]').forEach(fold);
         // Every semester closed, so the list is one screen and not ten.
         document.querySelectorAll('.et-dash details.et-semester[open]').forEach(function (d) { d.open = false; });
@@ -189,6 +188,11 @@
 
     if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', start); } else { start(); }
     if (phone.addEventListener) { phone.addEventListener('change', start); }
+    // The page's own scripts turn its tables into searchable ones after this has run.
+    if (window.jQuery) {
+        jQuery(document).on('init.dt', function (event) { if (phone.matches) { tools(event.target); } });
+        jQuery(function () { if (phone.matches) { document.querySelectorAll('.dataTables_wrapper table').forEach(tools); } });
+    }
     // For pages that draw a table after loading.
     window.studentPhone = { refresh: start };
 })();
