@@ -48,7 +48,8 @@ class SearchController extends Controller
             'students' => $user->canAny(self::STUDENT) || $user->can('fees-student-report')
                 ? trans_choice('module_student', 2) : null,
             'staff' => $user->canAny(self::STAFF) ? trans_choice('module_staff', 1) : null,
-            'courses' => $user->canAny(self::COURSE) ? trans_choice('module_subject', 2) : null,
+            // A course opens on the course list, which asks for the import right as well.
+            'courses' => $user->canAny(self::COURSE) && $user->can('subject-import') ? trans_choice('module_subject', 2) : null,
             'applications' => $user->canAny(self::APPLICATION) ? trans_choice('module_application', 2) : null,
         ]);
     }
