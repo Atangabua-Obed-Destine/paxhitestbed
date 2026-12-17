@@ -251,7 +251,7 @@ body { background: #eef2f9; }
     /* How it stands, beside the name. */
     table.ph-stack > tbody > tr.ph-has-status > .ph-title { flex-basis: 55%; }
     table.ph-stack > tbody > tr.ph-has-status::after { content: ''; order: -1; flex: 0 0 100%; height: 0; margin-top: -10px; }   /* the rest starts on the next line */
-    table.ph-stack > tbody > tr > .ph-status { order: -1; flex: 0 1 auto; min-width: 0; max-width: 45%; text-align: right !important; }
+    table.ph-stack > tbody > tr > .ph-status { order: -1; flex: 0 1 auto; min-width: 0; max-width: calc(45% - 16px); margin-left: auto; text-align: right !important; }
     table.ph-stack > tbody > tr > .ph-status::before, table.ph-stack > tbody > tr > .ph-status br { display: none; }
     /* A tick box sits beside the title instead of on a line of its own. */
     table.ph-stack > tbody > tr > .ph-check { order: -3; flex: 0 0 26px; min-width: 26px; }
@@ -272,7 +272,7 @@ body { background: #eef2f9; }
 
     /* Long lists of courses: one line for the name, one for the figures, and
        a rule between courses instead of a box around each. */
-    table.ph-stack.ph-compact > tbody > tr { margin: 0; padding: 11px 14px; gap: 3px 18px; border-width: 0 0 1px; border-radius: 0; }
+    table.ph-stack.ph-compact > tbody > tr { margin: 0; padding: 11px 14px; gap: 3px 13px; border-width: 0 0 1px; border-radius: 0; }
     table.ph-stack.ph-compact > tbody > tr.ph-has-status::after { margin-top: -3px; }
     table.ph-stack.ph-compact > tbody > tr:last-child { border-bottom: 0; }
     table.ph-stack.ph-compact > tfoot > tr { margin: 0; gap: 3px 18px; border-width: 1px 0 0; border-radius: 0; }
