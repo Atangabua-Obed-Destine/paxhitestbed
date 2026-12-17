@@ -6,9 +6,9 @@
     if (!form) { return; }
 
     var T = window.ROLE_TEXT, M = window.PaxMatch, mode = form.dataset.mode,
-        had = read(form.dataset.has), have = new Set(had),
-        field = form.querySelector('[name=rights]'), nameBox = document.getElementById('roleName'),
-        firstName = nameBox ? nameBox.value : '',
+        had = read(form.dataset.has),
+        field = form.querySelector('[name=rights]'), have = read(field.value), nameBox = document.getElementById('roleName'),
+        firstName = form.dataset.name,
         search = document.getElementById('rightSearch'), nothing = form.querySelector('.rl-nothing'),
         sections = [].slice.call(form.querySelectorAll('section[data-area]')),
         tabs = [].slice.call(form.querySelectorAll('.rl-areas button')),

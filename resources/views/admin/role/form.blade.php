@@ -12,16 +12,18 @@
     $have = array_flip($has);
     $working = $people->where('status', 1);
     $mine = $role && $people->contains('id', auth()->id());
+    // A refused name comes back with the ticks as they were made, not as saved.
+    $ticked = session()->hasOldInput('name') ? (string) old('rights') : implode(',', $has);
     // "checked" when the role has everything the tick stands for.
     $on = fn (array $ids) => count(array_filter($ids, fn ($id) => isset($have[$id]))) === count($ids);
 @endphp
 <div class="main-body">
     <div class="page-wrapper">
-        <form class="rl" id="roleForm" method="post" data-mode="{{ $mode }}" data-has="{{ implode(',', $has) }}" autocomplete="off"
+        <form class="rl" id="roleForm" method="post" data-mode="{{ $mode }}" data-has="{{ implode(',', $has) }}" data-name="{{ $role->name ?? '' }}" autocomplete="off"
               action="{{ $mode === 'create' ? route($route.'.store') : ($role ? route($route.'.update', $role->id) : '') }}">
             @csrf
             @if($mode === 'edit') @method('PUT') <input type="hidden" name="seen" value="{{ $seen }}"> @endif
-            <input type="hidden" name="rights" value="{{ implode(',', $has) }}">
+            <input type="hidden" name="rights" value="{{ $ticked }}">
 
             <div class="rl-top">
                 <a class="rl-back" href="{{ route($route.'.index') }}"><i class="fas fa-arrow-left" aria-hidden="true"></i> {{ __('All roles') }}</a>
