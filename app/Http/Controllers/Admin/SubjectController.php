@@ -36,7 +36,7 @@ class SubjectController extends Controller
         $this->middleware('permission:'.$this->access.'-create', ['only' => ['create','store']]);
         $this->middleware('permission:'.$this->access.'-edit', ['only' => ['edit','update']]);
         $this->middleware('permission:'.$this->access.'-delete', ['only' => ['destroy']]);
-        $this->middleware('permission:'.$this->access.'-import', ['only' => ['index','import','importStore']]);
+        $this->middleware('permission:'.$this->access.'-import', ['only' => ['import','importStore']]);
     }
 
     /**

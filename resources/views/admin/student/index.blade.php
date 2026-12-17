@@ -185,10 +185,12 @@
                                             <a href="#" class="btn btn-dark btn-sm" onclick="PopupWin('{{ route($route.'.print-password', [$student->id]) }}', '{{ $title }}', 800, 500); return false;"><i class="fas fa-print"></i> {{ __('field_password') }}</a>
                                             @endcan
 
+                                            @canany([$access.'-password-print', $access.'-password-change', $access.'-edit', $access.'-import'])
                                             <form action="{{ route($route.'.send-password', [$student->id]) }}" method="post" style="display: inline;">
                                             @csrf
                                             <button type="submit" class="btn btn-info btn-sm"><i class="fas fa-envelope"></i> {{ __('field_password') }}</button>
                                             </form>
+                                            @endcanany
                                             <br/>
                                             
                                             <a href="{{ route($route.'.show', $student->id) }}" class="btn btn-icon btn-success btn-sm">
