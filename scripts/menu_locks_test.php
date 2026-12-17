@@ -43,7 +43,7 @@ DB::beginTransaction();
 $person = User::where('is_admin', 0)->where('status', '1')->get()->first(fn ($u) => !$u->canAny(array_keys($pages)));
 if (!$person) { echo "nobody without these rights to test with\n"; exit(1); }
 
-$open = function (string $page) use ($app, $http, $person) {
+$open = function (string $page) use ($app, $http, $person, $host) {
     [$method, $name] = explode(' ', $page);
     $route = app('router')->getRoutes()->getByName('admin.' . $name);
     // No record has the number 0: the lock must answer before the record is looked for.
