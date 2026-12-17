@@ -147,7 +147,7 @@
                     </h2>
                     <p class="mb-0 opacity-75">
                         <i class="fas fa-calendar mr-2"></i>{{ $classSession->date ? $classSession->date->format('l, F d, Y') : 'N/A' }}
-                        | <i class="fas fa-user-tie ml-2 mr-1"></i>{{ $classSession->teacher->name ?? 'Unknown' }}
+                        | <i class="fas fa-user-tie ml-2 mr-1"></i>{{ $classSession->teacher ? $classSession->teacher->first_name . ' ' . $classSession->teacher->last_name : 'Unknown' }}
                     </p>
                 </div>
                 <div class="col-md-4 text-right">
@@ -208,8 +208,8 @@
                         <span class="info-label">Status</span>
                         <span class="info-value">
                             @switch($classSession->status)
-                                @case('scheduled')
-                                    <span class="badge badge-secondary">Scheduled</span>
+                                @case('pending')
+                                    <span class="badge badge-secondary">Not started</span>
                                     @break
                                 @case('in_progress')
                                     <span class="badge badge-success">In Progress</span>
@@ -218,7 +218,7 @@
                                     <span class="badge badge-primary">Completed</span>
                                     @break
                                 @default
-                                    <span class="badge badge-light">{{ $classSession->status }}</span>
+                                    <span class="badge badge-secondary">{{ $classSession->status === 'cancelled' ? 'Not held' : ucfirst($classSession->status) }}</span>
                             @endswitch
                         </span>
                     </div>
@@ -226,8 +226,8 @@
                     <div class="info-row">
                         <span class="info-label">Scheduled Time</span>
                         <span class="info-value">
-                            {{ $classSession->start_time ? \Carbon\Carbon::parse($classSession->start_time)->format('H:i') : 'N/A' }} - 
-                            {{ $classSession->end_time ? \Carbon\Carbon::parse($classSession->end_time)->format('H:i') : 'N/A' }}
+                            {{ $classSession->scheduled_start_time->format('H:i') }} - 
+                            {{ $classSession->scheduled_end_time->format('H:i') }}
                         </span>
                     </div>
                     
@@ -244,17 +244,6 @@
                         <span class="info-value">{{ $classSession->actual_duration_minutes ?? 0 }} min</span>
                     </div>
                     
-                    <div class="info-row">
-                        <span class="info-label">Chat Enabled</span>
-                        <span class="info-value">
-                            @if($classSession->is_chat_enabled)
-                                <span class="badge badge-success">Yes</span>
-                            @else
-                                <span class="badge badge-danger">No</span>
-                            @endif
-                        </span>
-                    </div>
-                    
                     @if($classSession->topic_covered)
                     <div class="mt-3 p-3" style="background: #f8f9fa; border-radius: 10px;">
                         <strong class="text-primary">Topic Covered:</strong>
@@ -269,15 +258,15 @@
                     @forelse($topContributors as $contributor)
                     <div class="contributor-item">
                         <div class="contributor-avatar">
-                            @if($contributor->studentEnroll && $contributor->studentEnroll->student && $contributor->studentEnroll->student->photo)
-                                <img src="{{ asset('uploads/student/' . $contributor->studentEnroll->student->photo) }}" 
+                            @if($contributor->student && $contributor->student->photo)
+                                <img src="{{ asset('uploads/student/' . $contributor->student->photo) }}" 
                                      class="rounded-circle" style="width: 40px; height: 40px; object-fit: cover;">
                             @else
-                                {{ substr($contributor->studentEnroll->student->first_name ?? 'S', 0, 1) }}
+                                {{ mb_substr($contributor->student->first_name ?? 'S', 0, 1) }}
                             @endif
                         </div>
                         <div class="contributor-info">
-                            <strong>{{ $contributor->studentEnroll->student->first_name ?? '' }} {{ $contributor->studentEnroll->student->last_name ?? '' }}</strong>
+                            <strong>{{ $contributor->student->first_name ?? '' }} {{ $contributor->student->last_name ?? '' }}</strong>
                         </div>
                         <span class="contributor-count">{{ $contributor->message_count }} msgs</span>
                     </div>
@@ -306,7 +295,7 @@
                         <div class="d-flex justify-content-between">
                             <div>
                                 <i class="fas fa-thumbtack pin-icon"></i>
-                                <strong>{{ $message->studentEnroll->student->first_name ?? '' }} {{ $message->studentEnroll->student->last_name ?? '' }}</strong>
+                                <strong>{{ $message->sender_name }}</strong>
                             </div>
                             <small class="text-muted">{{ $message->created_at->format('H:i') }}</small>
                         </div>
@@ -328,10 +317,10 @@
                                 {{ ucfirst($alert->alert_type) }}
                             </span>
                         </div>
-                        <p class="mb-1 mt-1">{{ $alert->description }}</p>
+                        <p class="mb-1 mt-1">{{ $alert->content }}</p>
                         <small class="text-muted">
-                            By: {{ $alert->createdBy->student->first_name ?? '' }} {{ $alert->createdBy->student->last_name ?? '' }}
-                            | {{ $alert->upvote_count }} upvotes
+                            By: {{ $alert->student->first_name ?? '' }} {{ $alert->student->last_name ?? '' }}
+                            | {{ $alert->upvotes }} upvotes
                         </small>
                     </div>
                     @endforeach
@@ -358,7 +347,7 @@
                         </div>
                         @endif
                         <small class="text-muted mt-2 d-block">
-                            {{ $question->is_anonymous ? 'Anonymous' : (($question->studentEnroll->student->first_name ?? '') . ' ' . ($question->studentEnroll->student->last_name ?? '')) }}
+                            {{ $question->is_anonymous ? 'Anonymous' : (($question->student->first_name ?? '') . ' ' . ($question->student->last_name ?? '')) }}
                         </small>
                     </div>
                     @endforeach

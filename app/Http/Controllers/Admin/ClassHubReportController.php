@@ -18,6 +18,13 @@ use Carbon\Carbon;
 
 class ClassHubReportController extends Controller
 {
+    /** The classes this person may see: their own, or all. */
+    private function visible()
+    {
+        return ClassSession::query()
+            ->when(ClassSession::ownOnly(auth()->user()), fn ($q) => $q->where('teacher_id', auth()->id()));
+    }
+
     /**
      * Display the class hub reports dashboard
      */
@@ -45,20 +52,16 @@ class ClassHubReportController extends Controller
         $dateTo = $request->get('date_to');
 
         // Base query for class sessions
-        $query = ClassSession::query();
+        $query = $this->visible();
 
         if ($sessionId) {
             $query->where('session_id', $sessionId);
         }
         if ($semesterId) {
-            $query->whereHas('programSemester', function($q) use ($semesterId) {
-                $q->where('semester_id', $semesterId);
-            });
+            $query->where('semester_id', $semesterId);
         }
         if ($programId) {
-            $query->whereHas('programSemester', function($q) use ($programId) {
-                $q->where('program_id', $programId);
-            });
+            $query->where('program_id', $programId);
         }
         if ($subjectId) {
             $query->where('subject_id', $subjectId);
@@ -83,10 +86,11 @@ class ClassHubReportController extends Controller
         // Count sessions that have at least one message
         $activeChatSessions = (clone $query)->whereHas('messages')->count();
 
-        // Top subjects by chat activity - use subquery for message count
+        // Top subjects by chat activity, over all their classes
         $topSubjectsByChat = ClassSession::select('subject_id')
-            ->selectRaw('(SELECT COUNT(*) FROM class_session_messages WHERE class_session_messages.class_session_id = class_sessions.id) as total_messages')
-            ->whereIn('id', $sessionIds)
+            ->selectRaw('COUNT(*) as total_messages')
+            ->join('class_session_messages', 'class_session_messages.class_session_id', '=', 'class_sessions.id')
+            ->whereIn('class_sessions.id', $sessionIds)
             ->groupBy('subject_id')
             ->with('subject:id,title,code')
             ->orderByDesc('total_messages')
@@ -156,13 +160,15 @@ class ClassHubReportController extends Controller
             return redirect()->back()->with('error', 'You do not have permission to access this report.');
         }
 
+        abort_if(ClassSession::ownOnly(auth()->user()) && $classSession->teacher_id !== auth()->id(), 403);
+
         $title = 'Session Engagement Detail';
 
         // Load all related data
         $classSession->load([
             'subject:id,title,code',
             'teacher:id,first_name,last_name',
-            'messages.studentEnroll.student:id,first_name,last_name,photo',
+            'messages.student:id,first_name,last_name,photo',
             'alerts.student:id,first_name,last_name',
             'studentNotes.student:id,first_name,last_name',
             'questions.student:id,first_name,last_name',
@@ -172,7 +178,7 @@ class ClassHubReportController extends Controller
         // Calculate engagement metrics
         $metrics = [
             'total_messages' => $classSession->messages->count(),
-            'unique_participants' => $classSession->messages->pluck('student_enroll_id')->unique()->count(),
+            'unique_participants' => $classSession->messages->pluck('student_id')->filter()->unique()->count(),
             'total_alerts' => $classSession->alerts->count(),
             'total_notes' => $classSession->studentNotes->count(),
             'total_questions' => $classSession->questions->count(),
@@ -191,9 +197,10 @@ class ClassHubReportController extends Controller
 
         // Top contributors
         $topContributors = $classSession->messages()
-            ->select('student_enroll_id', DB::raw('COUNT(*) as message_count'))
-            ->with('studentEnroll.student:id,first_name,last_name,photo')
-            ->groupBy('student_enroll_id')
+            ->whereNotNull('student_id')
+            ->select('student_id', DB::raw('COUNT(*) as message_count'))
+            ->with('student:id,first_name,last_name,photo')
+            ->groupBy('student_id')
             ->orderByDesc('message_count')
             ->limit(10)
             ->get();
@@ -201,7 +208,7 @@ class ClassHubReportController extends Controller
         // Pinned messages
         $pinnedMessages = $classSession->messages()
             ->where('is_pinned', true)
-            ->with('studentEnroll.student:id,first_name,last_name')
+            ->with(['student:id,first_name,last_name', 'user:id,first_name,last_name'])
             ->orderBy('created_at')
             ->get();
 
@@ -227,7 +234,7 @@ class ClassHubReportController extends Controller
         $dateFrom = $request->get('date_from', Carbon::now()->subMonth()->format('Y-m-d'));
         $dateTo = $request->get('date_to', Carbon::now()->format('Y-m-d'));
 
-        $sessions = ClassSession::with(['subject:id,title,code', 'teacher:id,first_name,last_name'])
+        $sessions = $this->visible()->with(['subject:id,title,code', 'teacher:id,first_name,last_name'])
             ->whereBetween('date', [$dateFrom, $dateTo])
             ->withCount(['messages', 'alerts', 'studentNotes as notes_count', 'questions'])
             ->orderByDesc('date')
@@ -254,7 +261,6 @@ class ClassHubReportController extends Controller
                 'Alerts',
                 'Notes',
                 'Questions',
-                'Chat Enabled'
             ]);
 
             foreach ($sessions as $session) {
@@ -264,12 +270,11 @@ class ClassHubReportController extends Controller
                     $session->subject->title ?? 'N/A',
                     $session->teacher ? ($session->teacher->first_name . ' ' . $session->teacher->last_name) : 'N/A',
                     $session->status,
-                    $session->actual_duration_minutes ?? $session->planned_duration_minutes ?? 0,
+                    $session->actual_duration_minutes ?? 0,
                     $session->messages_count,
                     $session->alerts_count,
                     $session->notes_count,
                     $session->questions_count,
-                    $session->is_chat_enabled ? 'Yes' : 'No'
                 ]);
             }
 

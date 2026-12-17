@@ -54,6 +54,14 @@
     }
 
     const problem = message => Swal.fire({ icon: 'error', title: 'Not done', text: message });
+
+    // While the lecturer is being asked something, no card is taken: the notice
+    // of a scan would close the question, and the topic typed in it.
+    let asking = 0;
+    async function dialog(options) {
+        asking++;
+        try { return await Swal.fire(options); } finally { asking--; }
+    }
     const toast = (title, icon = 'success') => Swal.fire({ toast: true, position: 'top-end', icon, title, showConfirmButton: false, timer: 3000 });
     const reload = () => window.location.assign(@json(route('admin.class-session.kiosk')));
 
@@ -106,7 +114,7 @@
         } else if (d.start) {
             start(d.start.split(','));
         } else if (d.notHeld) {
-            const ask = await Swal.fire({
+            const ask = await dialog({
                 title: 'This class is not being held?', input: 'text', inputPlaceholder: 'Reason (optional)', inputAttributes: { maxlength: 500 },
                 text: 'Nobody is marked absent. You can reopen it today.', showCancelButton: true, confirmButtonText: 'Not held',
             });
@@ -114,7 +122,7 @@
         } else if (d.reopen) {
             after(await call('cancel', { session_id: d.reopen, action: 'reopen' }));
         } else if (d.endOld) {
-            const ask = await Swal.fire({
+            const ask = await dialog({
                 title: 'End this class?', input: 'text', inputPlaceholder: 'Topic covered', inputAttributes: { maxlength: 500 },
                 text: 'It closes at its timetabled end. Students who scanned in stay present.', showCancelButton: true, confirmButtonText: 'End it',
             });
@@ -132,7 +140,7 @@
     }
 
     async function start(ids) {
-        const ask = await Swal.fire({
+        const ask = await dialog({
             title: ids.length > 1 ? 'Start the joint class?' : 'Start the class?',
             text: ids.length > 1 ? `Attendance opens for ${ids.length} programs at once.` : 'Attendance opens for this class.',
             icon: 'question', showCancelButton: true, confirmButtonText: 'Yes, start',
@@ -146,7 +154,7 @@
             if (data.status !== 'success') refused.push(data.message);
         }
         if (refused.length) {
-            await Swal.fire({
+            await dialog({
                 icon: 'error',
                 title: refused.length === ids.length ? 'Not started' : `${ids.length - refused.length} of ${ids.length} started`,
                 text: [...new Set(refused)].join(' '),
@@ -163,7 +171,7 @@
     on('endSessionBtn', 'click', async () => {
         await readLogbook();
         if (count('presentCount') === 0 && count('totalCount') > 0) {
-            const ask = await Swal.fire({
+            const ask = await dialog({
                 title: 'Nobody has been scanned', icon: 'warning',
                 text: `Ending the class now marks all ${count('totalCount')} students absent.`,
                 showCancelButton: true, showDenyButton: true,
@@ -173,7 +181,7 @@
             if (!ask.isDenied) return;
         }
 
-        const ask = await Swal.fire({
+        const ask = await dialog({
             title: 'End the class?', icon: 'question',
             text: `${count('presentCount')} of ${count('totalCount')} scanned in; the others are marked absent. The class has run for ${$id('elapsedMinutes').textContent} of ${Math.round((new Date(endsAt) - new Date(startedAt)) / 60000)} minutes.`,
             input: 'text', inputLabel: NEEDS_TOPIC ? 'Topic covered (your hour is recorded once this is filled)' : 'Topic covered',
@@ -192,7 +200,7 @@
     async function finish(data) {
         if (data.status !== 'success') return problem(data.message);
         const s = data.session;
-        await Swal.fire({
+        await dialog({
             icon: 'success', title: data.message,
             html: `${s.present_count} of ${s.total_count} present, ${s.duration_minutes} minutes.<br>${esc(s.hour_note)}`,
             confirmButtonText: 'OK',
@@ -211,7 +219,7 @@
     }
 
     on('undoStartBtn', 'click', async () => {
-        const ask = await Swal.fire({
+        const ask = await dialog({
             title: 'Undo the start?',
             text: 'The class goes back to not started and nothing is recorded.'
                 + (count('presentCount') ? ` The ${count('presentCount')} already scanned in are taken off this class.` : ''),
@@ -284,12 +292,18 @@
     async function scan(code, how) {
         // A handheld scanner can be quicker than the network: what is typed
         // waits its turn, it is never dropped.
-        while (busy) await new Promise(done => setTimeout(done, 100));
+        while (busy || asking) await new Promise(done => setTimeout(done, 100));
         busy = true;
         const data = await call('scan', { session_id: activeId, student_id: code, how });
         busy = false;
 
         beep(data.status === 'success');
+        if (asking) { // a question was opened while this card was on its way
+            if (data.status !== 'success') return cards.delete(code);
+            recent(data);
+            if (!data.session_ended) loadStudents();
+            return;
+        }
         // For a typed number, a toast: a dialog would take the cursor out of
         // the box and swallow the next card. After a camera scan the cursor
         // goes back there without the page jumping away from the camera.
@@ -319,7 +333,7 @@
 
     async function leaveEarly(data) {
         busy = true; // no other card is read while this is being decided
-        const ask = await Swal.fire({
+        const ask = await dialog({
             title: 'Leaving early?', icon: 'warning',
             html: `<strong>${esc(data.student)}</strong> (${esc(data.matricule)}) scanned again, ${data.remaining_minutes} minutes before the end at ${esc(data.scheduled_end_time)}.`,
             showCancelButton: true, showDenyButton: true,
@@ -327,7 +341,7 @@
         });
         let type = ask.isConfirmed ? 'leave_permission' : null;
         if (ask.isDenied) {
-            const sure = await Swal.fire({ title: 'End the class for everyone?', icon: 'question', showCancelButton: true, confirmButtonText: 'Yes, end it' });
+            const sure = await dialog({ title: 'End the class for everyone?', icon: 'question', showCancelButton: true, confirmButtonText: 'Yes, end it' });
             if (sure.isConfirmed) type = 'end_class';
         }
         busy = false;
@@ -714,7 +728,7 @@
     // ---------------------------------------------------------- while it runs
 
     if (activeId) {
-        camera('reader', 'startScannerBtn', 'stopScannerBtn', 250, code => { if (!busy && fresh(code)) scan(code, 'camera'); }).start();
+        camera('reader', 'startScannerBtn', 'stopScannerBtn', 250, code => { if (!busy && !asking && fresh(code)) scan(code, 'camera'); }).start();
         loadStudents();
         loadActivity();
         readyToType();

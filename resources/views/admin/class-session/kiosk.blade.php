@@ -903,7 +903,7 @@
                 <!-- Typed, or a handheld scanner on the card's barcode -->
                 <form id="typedScan" class="kiosk-typed mb-4" autocomplete="off">
                     <label for="typedMatricule" class="sr-only">Matricule</label>
-                    <input type="text" class="form-control" id="typedMatricule" placeholder="No card? Type the matricule" title="A handheld scanner on the barcode of the card works here too" autocapitalize="characters" spellcheck="false" maxlength="191" required>
+                    <input type="text" class="form-control" id="typedMatricule" placeholder="Type the matricule" title="A handheld scanner on the barcode of the card works here too" autocapitalize="characters" spellcheck="false" maxlength="191" required>
                     <button type="submit" class="btn btn-primary">Scan in</button>
                 </form>
 

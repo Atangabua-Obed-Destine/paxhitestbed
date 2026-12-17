@@ -350,9 +350,7 @@ class ClassSessionController extends Controller
     /** Offices and heads of department see every class; a lecturer, their own. */
     private function seesAllClasses(): bool
     {
-        $user = Auth::user();
-
-        return $user->can($this->access.'-edit') || $user->can($this->access.'-delete');
+        return !ClassSession::ownOnly(Auth::user());
     }
 
     /** The classes, timetabled or not, this lecturer teaches this year. */

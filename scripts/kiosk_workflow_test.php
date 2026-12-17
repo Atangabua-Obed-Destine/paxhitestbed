@@ -273,6 +273,14 @@ try {
         check("nor write in its logbook", $kiosk('update-logbook', ['session_id' => $theirs->id, 'topic_covered' => 'x'])['code'] === 403);
     }
 
+    echo "\n== The Class Hub reports ==\n";
+    $r = $ask('GET', '/admin/class-hub-reports', ['session_id' => $year->id, 'semester_id' => $single->semester_id, 'program_id' => $single->program_id], $lecturer);
+    check('the report opens, filtered by programme and semester', $r['code'] === 200 && str_contains($r['html'], 'Top Subjects'), $r['code']);
+    $r = $ask('GET', "/admin/class-hub-reports/session/{$class->id}", [], $lecturer);
+    check('a class opens in it, with its question', $r['code'] === 200 && str_contains($r['html'], 'Why?'), $r['code']);
+    check('where an anonymous question stays anonymous', str_contains($r['html'], 'Anonymous'));
+    check("a lecturer does not read a colleague's", !$theirs || $ask('GET', "/admin/class-hub-reports/session/{$theirs->id}", [], $lecturer)['code'] === 403);
+
     echo "\n== The settings page ==\n";
     AttendanceSetting::setValue('student_multi_scan_mode', 'first_in');
     $at('18:30:00');

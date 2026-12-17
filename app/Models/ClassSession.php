@@ -314,6 +314,16 @@ class ClassSession extends Model
     }
 
     /**
+     * Whose classes may this person look at? Somebody who takes classes and
+     * does not run the module sees their own: the pages carry the class chat
+     * and who asked what. Offices and heads of department see them all.
+     */
+    public static function ownOnly($user): bool
+    {
+        return $user->can('class-session-create') && !$user->can('class-session-edit') && !$user->can('class-session-delete');
+    }
+
+    /**
      * This class and the other programmes sitting in the same room: one
      * lecturer, one course (or course group), one date and one start time.
      */
