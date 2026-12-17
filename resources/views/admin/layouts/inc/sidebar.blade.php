@@ -564,7 +564,7 @@
                         @endcanany
 
                         @can('fees-student-report')
-                        <li class="{{ Request::is('admin/student-credits*') ? 'active' : '' }}"><a href="{{ route('admin.student-credits.index') }}" class="">{{ __('student_credits') }}</a></li>
+                        <li class="{{ Request::is('admin/student-credits*') ? 'active' : '' }}"><a href="{{ route('admin.student-credits.index') }}" class="">{{ trans_choice('module_student_credits', 2) }}</a></li>
                         @endcan
                         @can('fee-credit-audit-view')
                         <li class="{{ Request::is('admin/fees-credit-audit*') ? 'active' : '' }}"><a href="{{ route('admin.fees-credit-audit.index') }}" class="">{{ __('Credit audit') }}</a></li>
@@ -595,7 +595,7 @@
                 @can('fee-assignments-history-view')
                 <li class="{{ Request::is('admin/fee-assignments-history*') ? 'active' : '' }}">
                     <a href="{{ route('admin.fee-assignments-history.index') }}" class="">
-                        <i class="fas fa-stream"></i> {{ __('fee_assignments_history') }}
+                        <i class="fas fa-stream"></i> {{ __('Fee assignment history') }}
                     </a>
                 </li>
                 @endcan
@@ -763,7 +763,7 @@
 
                     <ul class="pcoded-submenu">
                         @canany(['tax-setting-create', 'tax-setting-view'])
-                        <li class="{{ Request::is('admin/staff/tax-group*') ? 'active' : '' }}"><a href="{{ route('admin.tax-group.index') }}" class="">{{ __('module_tax_group') }}</a></li>
+                        <li class="{{ Request::is('admin/staff/tax-group*') ? 'active' : '' }}"><a href="{{ route('admin.tax-group.index') }}" class="">{{ trans_choice('module_tax_group', 2) }}</a></li>
                         @endcanany
 
                         @canany(['tax-setting-create', 'tax-setting-view'])

@@ -3,8 +3,9 @@
  *
  * On a wide screen: a title bar with menus, the header as a toolbar, the
  * screens opened as tabs, the sidebar as an icon rail, a status bar, and a
- * "Go to…" box (Ctrl+K). The menus and the box are built from the sidebar,
- * so they offer exactly what the sidebar offers, permissions included.
+ * search (Ctrl+K). The menus and the search's screens are built from the
+ * sidebar, so they offer exactly what the sidebar offers, permissions
+ * included. Phones have the search too, from the glass in the header.
  * Tabs stay alive: each screen opens in a frame of its own, so switching
  * back to one shows it as it was left. Inside such a frame this script only
  * hands keys and Dashboard links back to the window (html.ws-framed).
@@ -238,7 +239,7 @@
             tool('reload', (T.refresh || 'Refresh') + ' (F5)', '<path d="M4 4v5h.6m14.8 2A8 8 0 004.6 9M4.6 9H9m11 11v-5h-.6m0 0a8 8 0 01-15.4-2m15.4 2H15"/>'),
             make('span', 'ws-sep'),
             tool('print', (T.print || 'Print') + ' (Ctrl+P)', '<path d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>'),
-            tool('palette', (T.goto_hint || 'Go to any screen') + ' (Ctrl+K)', '<path d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/>', T.goto || 'Go to…')
+            tool('palette', (T.goto_hint || 'Search') + ' (Ctrl+K)', '<path d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/>', T.goto || 'Search')
         );
         headerLeft.insertBefore(tools, headerLeft.firstChild);
     }
@@ -249,7 +250,7 @@
         else if (act === 'forward') step(1);
         else if (act === 'reload') reloadTab();
         else if (act === 'print') printTab();
-        else if (act === 'palette') openPalette();
+        else if (act === 'palette') { e.preventDefault(); openPalette(); }
     });
 
     // ── Rail: the template's own collapsed sidebar ──
@@ -482,7 +483,15 @@
         var key = keyOf(href);
         if (key === homeKey) { activate(home); return; }
         var have = open.filter(function (x) { return keyOf(x.url) === key; })[0];
-        if (have) { activate(have); return; }
+        if (have) {
+            var was = new URL(have.url, location.href).search, want = new URL(href, location.href).search;
+            activate(have);
+            // The same screen asked for something else (one course, one student): it moves on to that.
+            if (want && want !== was) {
+                if (have.frame) { setBusy(have, true); have.frame.src = href; } else navigateNative(href);
+            }
+            return;
+        }
         var go = function () {
             var t = { id: 't' + (seq++), url: href, title: labelFor(href), stack: [], pos: -1 };
             open.push(t); activate(t);
@@ -637,7 +646,7 @@
     var connText = make('span', null, T.connected || 'Connected'); conn.appendChild(connText);
     var session = document.querySelector('.header-session-badge');
     var go = make('button'); go.type = 'button'; go.dataset.ws = 'palette';
-    go.appendChild(make('kbd', null, 'Ctrl K')); go.appendChild(document.createTextNode(' ' + (T.goto || 'Go to…')));
+    go.appendChild(make('kbd', null, 'Ctrl K')); go.appendChild(document.createTextNode(' ' + (T.goto || 'Search')));
     var clock = make('span'); clock.style.fontVariantNumeric = 'tabular-nums';
     status.append(conn);
     if (session) status.append(make('strong', null, textOf(session)));
@@ -668,50 +677,127 @@
     };
     tick(); setInterval(tick, 15000);
 
-    // ── "Go to…": every screen in the menus, found by typing ──
+    // ── The search (Ctrl+K, or the glass in the header on a phone) ──
+    // Screens are found on the page, by their name and by what people call
+    // them (admin-search-words.js, search-match.js). Students, staff, courses
+    // and applications come from admin.search, which gives each person only
+    // what their own lists show.
+    var M = window.PaxMatch, CALLED = window.PAX_SCREEN_WORDS || {};
     var screens = [];
     modules.forEach(function (mod) {
         mod.sections.forEach(function (s) {
-            s.links.forEach(function (l) { screens.push({ text: l.text, group: s.label ? mod.label + ' › ' + s.label : mod.label, href: l.href }); });
+            s.links.forEach(function (l) {
+                var group = s.label ? mod.label + ' › ' + s.label : mod.label;
+                var path = keyOf(l.href) === homeKey ? '' : adminPath(l.href).replace(/^\/admin\/?/, '').replace(/\/+$/, '');
+                screens.push({
+                    text: l.text, group: group === l.text ? '' : group, href: l.href,
+                    name: M.plain(l.text), words: M.plain(l.text + ' ' + (CALLED[path] || '')), far: M.plain(group)
+                });
+            });
         });
     });
-    var pal = make('div'); pal.id = 'ws-palette';
-    var box = make('div', 'ws-pal');
-    var input = make('input'); input.type = 'search'; input.placeholder = T.goto_placeholder || 'Go to a screen…'; input.setAttribute('aria-label', T.goto || 'Go to…');
-    var list = make('ul'); list.setAttribute('role', 'listbox');
-    box.append(input, list); pal.appendChild(box); document.body.appendChild(pal);
-    var sel = 0, shown = [];
-    var norm = function (s) { return s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); };
-    var draw = function () {
-        var words = norm(input.value).split(/\s+/).filter(Boolean);
-        shown = screens.map(function (s) {
-            var name = norm(s.text), group = norm(s.group);
-            var score = 0;
-            for (var i = 0; i < words.length; i++) {
-                if (name.indexOf(words[i]) === 0) score += 4; else if (name.indexOf(words[i]) >= 0) score += 3;
-                else if (group.indexOf(words[i]) >= 0) score += 1; else return null;
-            }
-            return { s: s, score: score };
-        }).filter(Boolean).sort(function (a, b) { return b.score - a.score; }).slice(0, 12).map(function (x) { return x.s; });
-        sel = Math.min(sel, Math.max(0, shown.length - 1));
-        list.replaceChildren();
-        if (!shown.length) { list.appendChild(make('li', 'ws-empty', T.nothing || 'Nothing matches.')); return; }
-        shown.forEach(function (s, i) {
-            var li = make('li'); var a = make('a', i === sel ? 'sel' : ''); a.href = s.href;
-            a.append(make('span', null, s.text), make('small', null, s.group));
-            li.appendChild(a); list.appendChild(li);
-        });
+    var MAX_SCREENS = 8, RECENT = 'ws.recent';
+    var pal = make('dialog'); pal.id = 'ws-palette'; pal.setAttribute('aria-label', T.goto || 'Search');
+    var box = make('form', 'ws-pal'); box.setAttribute('method', 'dialog'); box.setAttribute('target', '_self');
+    var input = make('input'); input.type = 'search'; input.placeholder = T.goto_placeholder || 'Search'; input.setAttribute('aria-label', T.goto || 'Search');
+    input.autocomplete = 'off'; input.spellcheck = false; input.setAttribute('enterkeyhint', 'go');
+    var shut = make('button', 'ws-shut', T.close || 'Close'); shut.type = 'button';
+    var palTop = make('div', 'ws-pal-top'); palTop.append(input, shut);
+    var list = make('div', 'ws-found'); list.setAttribute('aria-live', 'polite');
+    box.append(palTop, list); pal.appendChild(box); document.body.appendChild(pal);
+    var sel = 0, links = [], records = [], asking = false, enter = false, turn = 0, wait = null;
+
+    // The screens opened from here lately, offered before anything is typed.
+    var recent = function () {
+        var keys; try { keys = JSON.parse(store.get(RECENT) || '[]'); } catch (e) { keys = []; }
+        return (Array.isArray(keys) ? keys : []).map(function (k) {
+            return screens.filter(function (s) { return s.href === k; })[0];
+        }).filter(Boolean).slice(0, 6);
     };
-    function openPalette() { pal.classList.add('open'); input.value = ''; sel = 0; draw(); input.focus(); }
-    var closePalette = function () { pal.classList.remove('open'); };
-    input.addEventListener('input', function () { sel = 0; draw(); });
-    input.addEventListener('keydown', function (e) {
-        if (e.key === 'ArrowDown') { sel = Math.min(sel + 1, shown.length - 1); draw(); e.preventDefault(); }
-        else if (e.key === 'ArrowUp') { sel = Math.max(sel - 1, 0); draw(); e.preventDefault(); }
-        else if (e.key === 'Enter' && shown[sel]) { e.preventDefault(); closePalette(); openUrl(shown[sel].href); }
-        else if (e.key === 'Escape') closePalette();
+    var remember = function (href) {
+        if (!screens.some(function (s) { return s.href === href; })) return;
+        var before = recent().map(function (s) { return s.href; }).filter(function (h) { return h !== href; });
+        store.set(RECENT, JSON.stringify([href].concat(before).slice(0, 6)));
+    };
+    var matches = function (typed) {
+        return screens.map(function (s, i) { return { s: s, score: M.score(s, typed), i: i }; })
+            .filter(function (x) { return x.score; })
+            .sort(function (a, b) { return b.score - a.score || a.i - b.i; })
+            .slice(0, MAX_SCREENS).map(function (x) { return { label: x.s.text, note: x.s.group, url: x.s.href }; });
+    };
+    var mark = function (scroll) {
+        links.forEach(function (a, i) { a.classList.toggle('sel', i === sel); });
+        if (scroll && links[sel]) links[sel].scrollIntoView({ block: 'nearest' });
+    };
+    var draw = function () {
+        var said = input.value.trim(), groups = [];
+        if (said) {
+            var found = matches(M.words(said));
+            if (found.length) groups.push({ label: T.screens || 'Screens', items: found });
+            groups = groups.concat(records);
+        } else {
+            var lately = recent();
+            if (lately.length) groups.push({ label: T.recent || 'Opened lately', items: lately.map(function (s) { return { label: s.text, note: s.group, url: s.href }; }) });
+        }
+        links = [];
+        list.replaceChildren();
+        groups.forEach(function (g) {
+            list.appendChild(make('h6', null, g.label));
+            g.items.forEach(function (item) {
+                var a = make('a'); a.href = item.url;
+                a.append(make('span', null, item.label)); if (item.note) a.append(make('small', null, item.note));
+                links.push(a); list.appendChild(a);
+            });
+        });
+        if (said && asking) list.appendChild(make('p', 'ws-empty', T.looking || 'Looking…'));
+        else if (said && !links.length) list.appendChild(make('p', 'ws-empty', fill(T.nothing || 'Nothing found for “:said”.', { said: said })));
+        else if (!said && T.goto_tip) list.appendChild(make('p', 'ws-empty', T.goto_tip));
+        sel = Math.min(sel, Math.max(0, links.length - 1));
+        mark();
+    };
+    var openFirst = function () {
+        var href = links[sel].href;
+        enter = false; closePalette(); remember(href); openUrl(href);
+    };
+    var look = function () {
+        var said = input.value.trim(), mine = ++turn;
+        clearTimeout(wait); sel = 0; enter = false; records = [];
+        asking = !!T.search_url && said.length >= 2;
+        draw(); list.scrollTop = 0;
+        if (!asking) return;
+        wait = setTimeout(function () {
+            fetch(T.search_url + '?q=' + encodeURIComponent(said), { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
+                .then(function (r) { return r.ok ? r.json() : {}; })
+                .catch(function () { return {}; })
+                .then(function (data) {
+                    if (mine !== turn) return;
+                    asking = false; records = data.groups || []; draw();
+                    if (enter && links.length) openFirst();   // Enter was pressed before this came
+                });
+        }, 250);
+    };
+    function openPalette() {
+        if (pal.open) { input.focus(); return; }
+        input.value = ''; look(); pal.showModal(); input.focus();
+    }
+    var closePalette = function () { if (pal.open) pal.close(); };
+    input.addEventListener('input', look);
+    pal.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowDown') { sel = Math.min(sel + 1, Math.max(0, links.length - 1)); mark(true); e.preventDefault(); }
+        else if (e.key === 'ArrowUp') { sel = Math.max(sel - 1, 0); mark(true); e.preventDefault(); }
     });
-    pal.addEventListener('click', function (e) { if (e.target === pal) closePalette(); });
+    box.addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (links[sel]) openFirst(); else if (asking) enter = true;
+    });
+    shut.addEventListener('click', closePalette);
+    pal.addEventListener('close', function () { turn++; clearTimeout(wait); });
+    pal.addEventListener('click', function (e) {
+        if (e.target === pal) { closePalette(); return; }   // beside the box
+        var a = e.target.closest('a[href]'); if (a) remember(a.href);
+    });
+    // Coming back to a page on a phone shows it as it was left, without this over it.
+    window.addEventListener('pageshow', function (e) { if (e.persisted) closePalette(); });
 
     // Pop-up windows. On the desktop layout the screen's content sits in a
     // fixed panel, and a fixed panel is its own layer: a pop-up inside it can

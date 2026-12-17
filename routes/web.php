@@ -287,6 +287,9 @@ Route::middleware(['auth:web', 'XSS', 'license'])->name('admin.')->namespace('Ad
     Route::get('/', 'DashboardController@index')->name('dashboard.index');
     Route::get('dashboard', 'DashboardController@index');
 
+    // The search box: students, staff, courses and applications this person may open
+    Route::get('search', 'SearchController@index')->middleware('throttle:90,1')->name('search');
+
     // Editor Image Upload (for TinyMCE paste/drag-drop)
     Route::post('editor/upload-image', 'EditorImageUploadController@upload')->name('editor.upload-image');
 
