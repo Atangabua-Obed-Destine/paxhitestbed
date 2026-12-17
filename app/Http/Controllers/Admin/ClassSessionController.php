@@ -541,7 +541,7 @@ class ClassSessionController extends Controller
 
         return response()->json([
             'status' => 'success',
-            'message' => $count > 1 ? "Joint class ended ({$count} programmes)." : 'Class ended.',
+            'message' => $count > 1 ? "Joint class ended ({$count} programs)." : 'Class ended.',
             'session' => [
                 'id' => $session->id,
                 'end_time' => $session->actual_end_time->format('H:i:s'),

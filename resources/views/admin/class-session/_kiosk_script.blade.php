@@ -265,6 +265,11 @@
         return true;
     }
 
+    // Not on a phone, where it would open the keyboard over the camera.
+    function readyToType() {
+        if (matchMedia('(pointer: fine)').matches) $id('typedMatricule').focus({ preventScroll: true });
+    }
+
     let busy = false;
     async function scan(code, how) {
         // A handheld scanner can be quicker than the network: what is typed
@@ -276,8 +281,9 @@
 
         beep(data.status === 'success');
         // For a typed number, a toast: a dialog would take the cursor out of
-        // the box and swallow the next card.
-        const notice = how === 'typed' ? { toast: true, position: 'top-end' } : {};
+        // the box and swallow the next card. After a camera scan the cursor
+        // goes back there without the page jumping away from the camera.
+        const notice = how === 'typed' ? { toast: true, position: 'top-end' } : { returnFocus: false, didClose: readyToType };
         if (data.status === 'success') {
             Swal.fire({
                 ...notice, icon: 'success', title: data.action === 'clock_in' ? (data.is_late ? 'In, late' : 'In') : 'Out',
@@ -371,7 +377,7 @@
         list.innerHTML = students.length ? '' : '<p class="text-muted p-3 mb-0">Nobody is registered for this course.</p>';
         Object.keys(groups).sort().forEach(program => {
             if (program) {
-                list.insertAdjacentHTML('beforeend', `<div class="program-header mt-2 mb-1"><strong class="text-info"><i class="fas fa-users"></i> ${esc(program)}</strong> <span class="badge badge-light">${groups[program].length}</span></div>`);
+                list.insertAdjacentHTML('beforeend', `<div class="program-header mt-2 mb-1"><strong class="text-info"><i class="fas fa-users"></i> ${esc(program)}</strong> <span class="badge badge-secondary">${groups[program].length}</span></div>`);
             }
             groups[program].forEach(s => list.insertAdjacentHTML('beforeend', studentRow(s)));
         });
@@ -684,7 +690,7 @@
         camera('reader', 'startScannerBtn', 'stopScannerBtn', 250, code => { if (!busy && fresh(code)) scan(code, 'camera'); }).start();
         loadStudents();
         loadActivity();
-        if (matchMedia('(pointer: fine)').matches) $id('typedMatricule').focus({ preventScroll: true });
+        readyToType();
 
         const every = (ms, fn) => setInterval(() => { if (!document.hidden) fn(); }, ms);
         every(10000, loadActivity);

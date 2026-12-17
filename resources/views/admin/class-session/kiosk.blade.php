@@ -466,6 +466,7 @@
     .session-registered { display: block; margin-top: 6px; }
     .session-action { display: flex; flex-direction: column; align-items: stretch; }
     .session-aside { color: #64748b; font-size: 12px; text-decoration: underline; }
+    .kiosk-end { display: flex; flex-direction: column; align-items: center; }
     .kiosk-typed { display: flex; gap: 8px; }
     .kiosk-typed .btn { flex: none; }
     .kiosk-unfinished {
@@ -901,7 +902,7 @@
                 <!-- Typed, or a handheld scanner on the card's barcode -->
                 <form id="typedScan" class="kiosk-typed mb-4" autocomplete="off">
                     <label for="typedMatricule" class="sr-only">Matricule</label>
-                    <input type="text" class="form-control" id="typedMatricule" placeholder="No card? Type the matricule, or use a handheld scanner" autocapitalize="characters" spellcheck="false" maxlength="191" required>
+                    <input type="text" class="form-control" id="typedMatricule" placeholder="No card? Type the matricule" title="A handheld scanner on the barcode of the card works here too" autocapitalize="characters" spellcheck="false" maxlength="191" required>
                     <button type="submit" class="btn btn-primary">Scan in</button>
                 </form>
 
@@ -928,11 +929,11 @@
                 </div>
 
                 <!-- End Session Button -->
-                <div class="text-center">
+                <div class="text-center kiosk-end">
                     <button class="btn btn-end-class text-white" id="endSessionBtn" style="{{ $active_session ? '' : 'display:none;' }}">
                         <i class="fas fa-stop-circle mr-2"></i> End Class Session
                     </button>
-                    <button type="button" class="btn btn-link btn-sm d-block mx-auto mt-2" id="undoStartBtn" style="display: none;">Started by mistake? Undo the start</button>
+                    <button type="button" class="btn btn-link btn-sm mt-2" id="undoStartBtn" style="display: none;">Started by mistake? Undo the start</button>
                 </div>
 
                 <!-- Recent Scans -->
