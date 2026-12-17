@@ -161,6 +161,11 @@
                 </ul>
             </li>
 
+            {{-- Search: on a laptop it is in the toolbar (workspace.js); this is the phone's. --}}
+            <li class="header-find d-lg-none">
+                <a href="#" role="button" data-ws="palette" title="{{ __('Search') }}" aria-label="{{ __('Search') }}"><i class="icon feather icon-search"></i></a>
+            </li>
+
             {{-- Mailbox --}}
             @php $mailbox_unread = app(\App\Services\Mailbox\Mailbox::class)->unreadCount(['staff', (int) Auth::guard('web')->id()]); @endphp
             <li class="header-mailbox">

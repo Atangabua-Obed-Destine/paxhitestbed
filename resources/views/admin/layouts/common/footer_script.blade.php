@@ -131,6 +131,10 @@
     <script type="text/javascript">
         'use strict';
         $(document).ready(function() {
+            // A list opened from the search shows the one that was looked for.
+            var find = new URLSearchParams(location.search).get('find');
+            if (find) { $('#basic-table, #export-table').one('init.dt', function () { $(this).DataTable().search(find).draw(); }); }
+
             // [ Zero-configuration ] start
             $('#basic-table').DataTable();
             $('#basic-table2').DataTable();
@@ -639,6 +643,7 @@
     </script>
 
     {{-- Desktop workspace (public/dashboard/js/workspace.js): its words, translated here. --}}
+    @php $find_kinds = \App\Http\Controllers\Admin\SearchController::kinds(Auth::guard('web')->user()); @endphp
     <script>
         window.WS_TEXT = {!! json_encode([
             'school' => $setting->title ?? null,
@@ -660,10 +665,18 @@
             'refresh' => __('Refresh'),
             'print' => __('Print'),
             'activity' => __('Your activity'),
-            'goto' => __('Go to…'),
-            'goto_hint' => __('Go to any screen'),
-            'goto_placeholder' => __('Go to a screen…'),
-            'nothing' => __('Nothing matches.'),
+            'goto' => __('Search'),
+            'goto_hint' => __('Search screens, people and courses'),
+            'goto_placeholder' => $find_kinds ? __('Search screens, :kinds…', ['kinds' => mb_strtolower(implode(', ', $find_kinds))]) : __('Search the menu…'),
+            'goto_tip' => $find_kinds
+                ? __('Type what you want to do, such as “timetable” or “payslip”, or a name, a matricule or a course code.')
+                : __('Type what you want to do, such as “enter marks”, “timetable” or “payslip”.'),
+            'search_url' => $find_kinds ? route('admin.search') : null,
+            'screens' => __('Screens'),
+            'recent' => __('Opened lately'),
+            'looking' => __('Looking…'),
+            'close' => __('Close'),
+            'nothing' => __('Nothing found for “:said”. Try another word.'),
             'open_screens' => __('Open screens'),
             'close_tab' => __('Close this tab'),
             'connected' => __('Connected'),
@@ -676,4 +689,6 @@
             'tab_dropped' => __('“:old” was closed: besides the Dashboard, two screens stay open at a time.'),
         ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) !!};
     </script>
+    <script src="{{ asset('dashboard/js/search-match.js') }}?v={{ @filemtime(public_path('dashboard/js/search-match.js')) }}"></script>
+    <script src="{{ asset('dashboard/js/admin-search-words.js') }}?v={{ @filemtime(public_path('dashboard/js/admin-search-words.js')) }}"></script>
     <script src="{{ asset('dashboard/js/workspace.js') }}?v={{ @filemtime(public_path('dashboard/js/workspace.js')) }}"></script>
