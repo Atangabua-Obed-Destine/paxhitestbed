@@ -58,14 +58,16 @@ class StudentController extends Controller
         $this->access = 'student';
 
 
-        $this->middleware('permission:'.$this->access.'-view|'.$this->access.'-create|'.$this->access.'-edit|'.$this->access.'-delete|'.$this->access.'-card', ['only' => ['index','show','status','sendPassword']]);
+        $this->middleware('permission:'.$this->access.'-view|'.$this->access.'-create|'.$this->access.'-edit|'.$this->access.'-delete|'.$this->access.'-card', ['only' => ['index','show','status']]);
         $this->middleware('permission:'.$this->access.'-create', ['only' => ['create','store']]);
-        $this->middleware('permission:'.$this->access.'-edit', ['only' => ['edit','update','status']]);
+        $this->middleware('permission:'.$this->access.'-edit', ['only' => ['edit','update','status','toggleEnrollStatus']]);
         $this->middleware('permission:'.$this->access.'-delete', ['only' => ['destroy', 'unconvert']]);
         $this->middleware('permission:'.$this->access.'-password-print', ['only' => ['printPassword','multiPrintPassword']]);
         $this->middleware('permission:'.$this->access.'-password-change', ['only' => ['passwordChange']]);
-        $this->middleware('permission:'.$this->access.'-card', ['only' => ['index','card']]);
-        $this->middleware('permission:'.$this->access.'-import', ['only' => ['index','import','importStore']]);
+        $this->middleware('permission:'.$this->access.'-card', ['only' => ['card']]);
+        $this->middleware('permission:'.$this->access.'-import', ['only' => ['import','importStore']]);
+        // Emailing a login is for those who manage logins or records, not for everyone who may look.
+        $this->middleware('permission:'.$this->access.'-password-print|'.$this->access.'-password-change|'.$this->access.'-edit|'.$this->access.'-import', ['only' => ['sendPassword']]);
     }
 
     /**
