@@ -75,6 +75,9 @@
         {{-- Page specific styles --}}
         @stack('styles')
 
+        {{-- The portal on a phone. The media attribute is what keeps it off a laptop. --}}
+        <link rel="stylesheet" media="screen and (max-width: 991px)" href="{{ asset('dashboard/css/student-phone.css') }}?v={{ @filemtime(public_path('dashboard/css/student-phone.css')) }}">
+
         <!-- Custom notification badge styles -->
         <style>
             .notification-badge {

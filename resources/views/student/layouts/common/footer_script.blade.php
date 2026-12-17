@@ -201,6 +201,9 @@
 
     {{-- Page specific scripts --}}
     @stack('scripts')
+
+    {{-- Tables as cards and folded filters, on a phone only --}}
+    <script src="{{ asset('dashboard/js/student-phone.js') }}?v={{ @filemtime(public_path('dashboard/js/student-phone.js')) }}"></script>
 @if(config('pwa.enabled'))
     @include('common.inc.pwa_register', ['sw' => route('student.pwa.sw'), 'scope' => rtrim(url('student'), '/')])
 @endif

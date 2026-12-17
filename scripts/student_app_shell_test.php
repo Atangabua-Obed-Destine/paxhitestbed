@@ -64,7 +64,7 @@ View::share('errors', new Illuminate\Support\ViewErrorBag());
 $visit = function (string $url) use ($kernel, $session, $student, $enroll) {
     $request = Request::create($url, 'GET');
     $request->setLaravelSession($session);
-    $session->put('student_enrollment_id', $enroll->id);
+    $session->put('selected_enrollment_id', $enroll->id);
     Auth::guard('student')->setUser($student);
 
     StudentNav::forget();

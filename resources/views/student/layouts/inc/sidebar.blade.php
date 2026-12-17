@@ -86,24 +86,7 @@
             <a href="#!" class="nav-link">
                 <span class="pcoded-micon"><i class="fas fa-broadcast-tower"></i></span>
                 <span class="pcoded-mtext">Class Hub</span>
-                @php
-                    // Check if there are live classes right now for this student
-                    $liveClassCount = 0;
-                    $enrollmentId = session('student_enrollment_id');
-                    if($enrollmentId) {
-                        $enrollment = \App\Models\StudentEnroll::find($enrollmentId);
-                        if($enrollment) {
-                            $liveClassCount = \App\Models\ClassSession::where('status', 'in_progress')
-                                ->where('program_id', $enrollment->program_id)
-                                ->where('semester_id', $enrollment->semester_id)
-                                ->where('session_id', $enrollment->session_id)
-                                ->where(function($q) use ($enrollment) {
-                                    $q->whereNull('section_id')
-                                      ->orWhere('section_id', $enrollment->section_id);
-                                })->count();
-                        }
-                    }
-                @endphp
+                @php $liveClassCount = \App\Support\StudentNav::liveClasses(); @endphp
                 @if($liveClassCount > 0)
                 <span class="pcoded-badge badge badge-success" style="animation: pulse 2s infinite;">{{ $liveClassCount }} LIVE</span>
                 @endif
