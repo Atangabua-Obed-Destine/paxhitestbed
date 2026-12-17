@@ -106,7 +106,7 @@
 
                             <div class="form-group col-md-4">
                                 <label for="role">{{ __('field_role') }} <span>*</span></label>
-                                <select class="form-control select2-multiple" name="roles[]" id="role" required multiple>
+                                <select class="form-control select2-multiple" name="roles[]" id="role" required multiple @disabled($ownLocked)>
                                     @foreach( $roles as $role )
                                     <option value="{{ $role->id }}"
                                         @foreach($userRoles as $userRole)
@@ -115,7 +115,11 @@
                                     >{{ $role->name }}</option>
                                     @endforeach
                                 </select>
+                                @if($ownLocked)
+                                <small class="form-text text-warning d-block mt-1"><i class="fas fa-lock"></i> {{ __('This is your own record. Only a Super Admin can change your roles.') }}</small>
+                                @else
                                 <small class="form-text text-muted">{{ __('You can select multiple roles. Hold Ctrl (Windows) or Cmd (Mac) to select multiple.') }}</small>
+                                @endif
 
                                 @php
                                     // Roles this member of staff holds that the
@@ -494,7 +498,7 @@
 
                             <div class="form-group col-md-4">
                                 <label for="salary_type">{{ __('field_salary_type') }} <span>*</span></label>
-                                <select class="form-control" name="salary_type" id="salary_type" required>
+                                <select class="form-control" name="salary_type" id="salary_type" required @disabled($ownLocked)>
                                     <option value="">{{ __('select') }}</option>
                                     <option value="1" @if( $row->salary_type == 1 ) selected @endif>{{ __('salary_type_fixed') }}</option>
                                     <option value="2" @if( $row->salary_type == 2 ) selected @endif>{{ __('salary_type_hourly') }}</option>
@@ -507,9 +511,12 @@
 
                             <div class="form-group col-md-4">
                                 <label for="basic_salary">{{ __('salary_type_hourly') }} / {{ __('salary_type_fixed') }} {{ __('field_salary') }} ({!! $setting->currency_symbol !!}) <span>*</span></label>
-                                <input type="text" class="form-control autonumber" name="basic_salary" id="basic_salary" value="{{ $row->basic_salary }}" required>
+                                <input type="text" class="form-control autonumber" name="basic_salary" id="basic_salary" value="{{ $row->basic_salary }}" required @disabled($ownLocked)>
 
                                 <small class="form-text text-muted">{{ __('Fixed salary: the monthly salary. Paid by the hour: the rate per hour, or 0 to use the hourly rate card.') }}</small>
+                                @if($ownLocked)
+                                <small class="form-text text-warning d-block mt-1"><i class="fas fa-lock"></i> {{ __('This is your own record. Only a Super Admin can change your pay.') }}</small>
+                                @endif
 
                                 <div class="invalid-feedback">
                                   {{ __('required_field') }} {{ __('salary_type_hourly') }} / {{ __('salary_type_fixed') }} {{ __('field_salary') }}

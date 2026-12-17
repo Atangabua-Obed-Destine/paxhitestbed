@@ -9,6 +9,7 @@ use App\Models\PayrollHourLine;
 use App\Models\Program;
 use App\Models\Subject;
 use App\Services\HourlyRateResolver;
+use App\Support\OwnRecord;
 use App\User;
 use Carbon\Carbon;
 use Flasher\Laravel\Facade\Flasher;
@@ -90,6 +91,7 @@ class HourlyRateController extends Controller
     public function store(Request $request)
     {
         $values = $this->validated($request);
+        $this->notOwn($values['user_id']);
         HourlyRate::create($values + ['status' => 1, 'created_by' => Auth::id()]);
 
         Flasher::addSuccess(__('The rate was added to the rate card.'), __('msg_success'));
@@ -101,6 +103,7 @@ class HourlyRateController extends Controller
     {
         $rate = HourlyRate::findOrFail($id);
         $values = $this->validated($request, $rate);
+        $this->notOwn($rate->user_id, $values['user_id']);
 
         // A rate already used by payrolls keeps its history: the saved lines
         // keep the rate they were paid at, and changing the conditions of a
@@ -124,6 +127,7 @@ class HourlyRateController extends Controller
     public function toggle($id)
     {
         $rate = HourlyRate::findOrFail($id);
+        $this->notOwn($rate->user_id);
         $rate->update(['status' => !$rate->status, 'updated_by' => Auth::id()]);
 
         Flasher::addSuccess($rate->status ? __('The rate is in use again.') : __('The rate is switched off. Payrolls already saved keep their rates.'), __('msg_success'));
@@ -134,6 +138,7 @@ class HourlyRateController extends Controller
     public function destroy($id)
     {
         $rate = HourlyRate::findOrFail($id);
+        $this->notOwn($rate->user_id);
 
         if (PayrollHourLine::where('hourly_rate_id', $rate->id)->exists()) {
             Flasher::addError(__('This rate has been used on payrolls and cannot be deleted. Switch it off instead.'), __('msg_error'));
@@ -145,6 +150,16 @@ class HourlyRateController extends Controller
         Flasher::addSuccess(__('The rate was deleted.'), __('msg_success'));
 
         return redirect()->route('admin.hourly-rate.index');
+    }
+
+    /** A rate that names the signed-in person is their own pay: only a Super Admin sets it. */
+    private function notOwn(...$userIds): void
+    {
+        foreach ($userIds as $userId) {
+            if (OwnRecord::locked($userId)) {
+                throw ValidationException::withMessages(['rate' => OwnRecord::message()]);
+            }
+        }
     }
 
     private function validated(Request $request, ?HourlyRate $current = null): array
