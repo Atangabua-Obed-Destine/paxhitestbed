@@ -146,6 +146,21 @@ if ($none) {
     $check('without the right: no change', $send($none, 'PUT', '/' . ($hod->id ?? $super->id), ['name' => 'HOD', 'rights' => ''])->getStatusCode() === 403);
 }
 
+// Somebody who may only look: everything is shown, nothing can be pressed.
+if ($none) {
+    $look = Role::create(['name' => 'Zz Looker', 'slug' => 'zz-looker']);
+    $look->givePermissionTo('role-view');
+    DB::table('model_has_roles')->insert(['role_id' => $look->id, 'model_type' => User::class, 'model_id' => $none->id]);
+    app(Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+    $list = $send($none, 'GET', '');
+    $check('may look: the list opens', $list->getStatusCode() === 200);
+    $check('may look: no new, copy or delete', !str_contains($list->getContent(), 'role/create') && !str_contains($list->getContent(), 'is-del'));
+    $page = $send($none, 'GET', "/{$look->id}");
+    $check('may look: a role opens', $page->getStatusCode() === 200);
+    $check('may look: nothing to save', !str_contains($page->getContent(), 'roleBar') && !str_contains($page->getContent(), 'data-quick'));
+    $check('may look: cannot change', $send($none, 'GET', "/{$look->id}/edit")->getStatusCode() === 403 && $send($none, 'DELETE', "/{$look->id}")->getStatusCode() === 403);
+}
+
 DB::rollBack();
 app(Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
 echo "\n$ok passed, $bad failed\n";
