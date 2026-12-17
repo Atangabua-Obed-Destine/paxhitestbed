@@ -349,7 +349,7 @@
         </div>
 
         <!-- My Notes -->
-        @if($myNote)
+        @if($myNote && trim((string) $myNote->content) !== "")
         <div class="info-card">
             <h5><i class="fas fa-sticky-note mr-2"></i> Your Notes</h5>
             <div class="notes-preview">
