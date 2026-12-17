@@ -117,8 +117,11 @@ try {
     check('a lecturer starts the class', ($r['status'] ?? '') === 'success', $r);
     $r = $kiosk('start', ['session_id' => $class2->id]);
     check('a second class waits until the first is ended', $r['code'] === 409, $r);
+    $kiosk('scan', ['session_id' => $class->id, 'student_id' => $roster[0]->matricule]);
+    $r = $kiosk('cancel', ['session_id' => $class->id, 'action' => 'not_held']);
+    check('with a student in it, it cannot be called not held', $r['code'] === 400, $r);
     $r = $kiosk('cancel', ['session_id' => $class->id, 'action' => 'undo']);
-    check('the start can be undone', ($r['status'] ?? '') === 'success' && $class->fresh()->status === 'pending', $r);
+    check('the start can be undone, though a student had scanned in', ($r['status'] ?? '') === 'success' && $class->fresh()->status === 'pending', $r);
     check('and nothing is left of it', $class->studentAttendances()->count() === 0 && !$mark($roster[0], $class->subject_id));
     $r = $kiosk('cancel', ['session_id' => $class->id, 'action' => 'not_held', 'reason' => 'Meeting']);
     check('a class can be put down as not held, nobody absent', ($r['status'] ?? '') === 'success' && $class->fresh()->status === 'cancelled' && !$mark($roster[0], $class->subject_id), $r);
@@ -134,12 +137,11 @@ try {
     $r = $kiosk('scan', ['session_id' => $class->id, 'student_id' => 'https://paxhi.org/student/verify/' . $roster[0]->matricule, 'how' => 'camera']);
     check('a card puts the student in', ($r['action'] ?? '') === 'clock_in' && !$r['is_late'], $r);
     check('and on the attendance records at once', optional($mark($roster[0], $class->subject_id))->attendance == 1);
-    $r = $kiosk('cancel', ['session_id' => $class->id, 'action' => 'undo']);
-    check('a class with somebody in it cannot be undone', $r['code'] === 400 && $class->fresh()->status === 'in_progress', $r);
     $r = $kiosk('scan', ['session_id' => $class->id, 'student_id' => $roster[0]->matricule]);
     check('the same card twice does nothing', ($r['status'] ?? '') === 'warning', $r);
     $at('09:30:00');
     $r = $kiosk('scan', ['session_id' => $class->id, 'student_id' => ' ' . strtolower($roster[1]->matricule) . ' ', 'how' => 'typed']);
+    check('after a quarter of an hour the start is no longer undone', $kiosk('cancel', ['session_id' => $class->id, 'action' => 'undo'])['code'] === 400 && $class->fresh()->status === 'in_progress');
     check('a typed matricule works, small letters too; half an hour late is late', ($r['is_late'] ?? null) === true, $r);
     check('the records tell typed from camera', str_starts_with((string) StudentClassAttendance::where('class_session_id', $class->id)->where('student_enroll_id', $roster[1]->id)->value('clock_in_device'), 'Typed'));
     $r = $kiosk('scan', ['session_id' => $class->id, 'student_id' => $left->matricule]);

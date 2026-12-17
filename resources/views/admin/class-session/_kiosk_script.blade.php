@@ -7,6 +7,7 @@
     const activeId = {{ $active_session ? $active_session->id : 'null' }};
     const COOLDOWN = {{ (int) ($settings['scan_cooldown_seconds'] ?? 60) }} * 1000;
     const REFRESH = {{ max(10, (int) ($settings['kiosk_auto_refresh_seconds'] ?? 30)) }} * 1000;
+    const UNDO_MINUTES = {{ \App\Http\Controllers\Admin\ClassSessionController::UNDO_MINUTES }};
     const NEEDS_TOPIC = @json((bool) ($settings['require_logbook_completion'] ?? true));
     const BASE = @json(url('admin/class-session'));
     const CSRF = @json(csrf_token());
@@ -199,13 +200,21 @@
         reload();
     }
 
+    // Once somebody is in, a start can be undone for the first minutes only.
+    function undoable() {
+        const young = now() - new Date(startedAt) < UNDO_MINUTES * 60000;
+        $id('undoStartBtn').style.display = young || !count('presentCount') ? '' : 'none';
+    }
+
     async function undo() {
         after(await call('cancel', { session_id: activeId, action: 'undo' }));
     }
 
     on('undoStartBtn', 'click', async () => {
         const ask = await Swal.fire({
-            title: 'Undo the start?', text: 'The class goes back to not started and nothing is recorded.',
+            title: 'Undo the start?',
+            text: 'The class goes back to not started and nothing is recorded.'
+                + (count('presentCount') ? ` The ${count('presentCount')} already scanned in are taken off this class.` : ''),
             icon: 'question', showCancelButton: true, confirmButtonText: 'Undo the start',
         });
         if (ask.isConfirmed) undo();
@@ -361,8 +370,7 @@
         $id('presentCount').textContent = stats.present;
         if (stats.late !== undefined) $id('lateCount').textContent = stats.late;
         if (stats.total !== undefined) $id('totalCount').textContent = stats.total;
-        // Once somebody is in, the class can be ended but not undone.
-        $id('undoStartBtn').style.display = stats.present > 0 ? 'none' : '';
+        undoable();
     }
 
     async function loadStudents() {

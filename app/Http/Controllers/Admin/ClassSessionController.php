@@ -344,6 +344,9 @@ class ClassSessionController extends Controller
     /** Days a lecturer has to finish the logbook of a class. */
     private const LOGBOOK_DAYS = 7;
 
+    /** Minutes in which a class started by mistake can be undone with students in it. */
+    public const UNDO_MINUTES = 15;
+
     /** Offices and heads of department see every class; a lecturer, their own. */
     private function seesAllClasses(): bool
     {
@@ -559,7 +562,9 @@ class ClassSessionController extends Controller
      * Take a class back: 'undo' one that was started by mistake, say that one
      * was 'not_held', or 'reopen' one that was put down as not held.
      *
-     * A class that was held - somebody scanned in - can only be ended. Before
+     * Once students have scanned in, a start can be undone for UNDO_MINUTES
+     * only: the wrong class is noticed when the first card is refused, not an
+     * hour later. After that the class was held, and can only be ended. Before
      * this there was no way back from a mistaken start but to end the class,
      * which marked the whole room absent.
      */
@@ -597,7 +602,10 @@ class ClassSessionController extends Controller
             return response()->json(['status' => 'success', 'message' => 'The class can be started again.']);
         }
 
-        if (StudentClassAttendance::whereIn('class_session_id', $classes->pluck('id'))->whereNotNull('clock_in_time')->exists()) {
+        $justStarted = $action === 'undo' && $classes->contains(fn ($class) => $class->status === ClassSession::STATUS_IN_PROGRESS
+            && $class->actual_start_time && $class->actual_start_time->gt(now()->subMinutes(self::UNDO_MINUTES)));
+
+        if (!$justStarted && StudentClassAttendance::whereIn('class_session_id', $classes->pluck('id'))->whereNotNull('clock_in_time')->exists()) {
             return $refuse('Students have scanned in to this class. End it instead.');
         }
 
