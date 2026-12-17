@@ -719,7 +719,7 @@ class ClassSession extends Model
             $logbook->save();
 
             // The class record keeps a copy of what it has columns for.
-            $class->update(array_diff_key($fields, ['content_summary' => true]) + ['logbook_filled_by' => $by]);
+            $class->update(array_diff_key($fields, ['content_summary' => true]) + ($fields ? ['logbook_filled_by' => $by] : []));
             $class->setRelation('logbook', $logbook);
             $class->syncLecturerIfReady();
             $count++;
