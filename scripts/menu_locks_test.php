@@ -32,6 +32,10 @@ $pages = [
     'payment-account-report-statement' => ['GET payment-account-report.unlinked', 'GET payment-account-report.statement', 'POST payment-account-report.link'],
 ];
 
+// The live sites serve staff on staff.<school>; the testbed has one address for all.
+$host = parse_url(config('app.url'), PHP_URL_HOST);
+if (!str_contains($host, 'testbed')) { $host = 'staff.' . preg_replace('/^(www|staff)\./', '', $host); }
+
 $ok = 0; $bad = 0;
 $check = function (string $what, bool $yes) use (&$ok, &$bad) { $yes ? $ok++ : $bad++; if (!$yes) { echo "FAIL  $what\n"; } };
 
@@ -43,7 +47,7 @@ $open = function (string $page) use ($app, $http, $person) {
     [$method, $name] = explode(' ', $page);
     $route = app('router')->getRoutes()->getByName('admin.' . $name);
     // No record has the number 0: the lock must answer before the record is looked for.
-    $url = url(preg_replace('/\{\w+\}/', '0', $route->uri()));
+    $url = "https://$host/" . preg_replace('/\{\w+\}/', '0', $route->uri());
     Auth::forgetGuards();
     Auth::guard('web')->setUser(User::find($person->id));
     $request = Illuminate\Http\Request::create($url, $method, [], [], [], ['REMOTE_ADDR' => '127.0.0.1', 'HTTP_ACCEPT' => 'text/html']);
