@@ -214,7 +214,7 @@ body { background: #eef2f9; }
     .payment-container .card-body-custom { padding: 16px; }
 
     /* Sums written in the middle of a sentence are as large as the sentence. */
-    .pcoded-content p > span { font-size: inherit; }
+    .pcoded-content p > span:is(:not([class]), [class^="text-"], [class^="ml-"]):not([class*=h5]) { font-size: inherit; }
 
     /* attendance */
     .table-attendance th:first-child, .table-attendance td:first-child { position: sticky; left: 0; z-index: 1; background: #fff; box-shadow: 1px 0 0 #e2e8f0; }
@@ -358,4 +358,10 @@ body { background: #eef2f9; }
     form.ph-folded { display: none !important; }
     .ph-filter-btn + form .btn { width: 100%; }
     .ph-filter-btn + form label { margin-bottom: 4px; }
+}
+
+/* The narrowest phones: the marks of a course still on one line. */
+@media (max-width: 374px) {
+    table.ph-stack.ph-compact > tbody > tr { padding: 11px 8px; gap: 3px 8px; }
+    table.ph-stack.ph-compact > tbody > tr > td:not(.ph-title) { font-size: 13px; }
 }

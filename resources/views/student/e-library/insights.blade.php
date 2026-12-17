@@ -213,7 +213,7 @@
                 <div class="card border-0 shadow-sm" style="background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);">
                     <div class="card-body text-center text-white py-4">
                         <i class="fas fa-trophy fa-3x mb-3"></i>
-                        <h5 class="mb-3">Reading Goals & Challenges</h5>
+                        <h5 class="mb-3 text-white">Reading Goals & Challenges</h5>
                         <p class="mb-3">
                             Set reading goals and track your progress. Challenge yourself to read more!
                         </p>

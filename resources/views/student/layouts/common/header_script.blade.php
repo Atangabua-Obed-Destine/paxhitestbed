@@ -55,7 +55,7 @@
         <!-- fontawesome icon -->
         <link rel="stylesheet" href="{{ asset('dashboard/fonts/fontawesome/css/fontawesome-all.min.css') }}">
         <!-- the e-library's icon names, drawn with fontawesome -->
-        <link rel="stylesheet" href="{{ asset('dashboard/css/mdi-icons.css') }}">
+        <link rel="stylesheet" href="{{ asset('dashboard/css/mdi-icons.css') }}?v={{ @filemtime(public_path('dashboard/css/mdi-icons.css')) }}">
         <!-- data tables css -->
         <link rel="stylesheet" href="{{ asset('dashboard/plugins/data-tables/css/datatables.min.css') }}">
         <!-- material datetimepicker css -->
