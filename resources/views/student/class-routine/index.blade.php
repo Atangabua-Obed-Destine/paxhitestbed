@@ -18,7 +18,9 @@
   see the shape of the whole week or print it.
 --}}
 @php
-    $timeFormat = $setting->time_format ?? 'h:i A';
+    // The school's setting, unless it is a 12-hour clock with no AM or PM:
+    // that prints one o'clock in the afternoon as 01:00:00. Same rule as the dashboard.
+    $timeFormat = preg_match('/[aA]/', $setting->time_format ?? '') ? 'g:i A' : 'H:i';
     $fmt = fn ($t) => $t ? date($timeFormat, strtotime($t)) : '';
 
     $dayShort = [
@@ -114,6 +116,15 @@
                border-left:3px solid var(--tt-accent); }
     .tt-chip .c { font-weight:700; font-size:.76rem; color:var(--tt-ink); }
     .tt-chip .t { font-size:.7rem; color:var(--tt-muted); }
+
+    /* On a phone the page's name is already in the top bar. */
+    @media (max-width:575px) {
+        .tt-head { padding:12px 14px; }
+        .tt-head h4 { display:none; }
+        .tt-head > div { flex-wrap:nowrap !important; }
+        .tt-rail { flex-basis:58px; }
+        .tt-panel .tt-item:last-child .tt-body { padding-right:0; }
+    }
 
     @media (min-width:992px) {
         .tt-week { display:block; }

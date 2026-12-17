@@ -10,7 +10,10 @@
  *     hide     leave it out on a phone (it repeats something, or is a number)
  *     nonzero  only when it is not zero
  *     full     a line to itself
- * and data-ph="off" on the table keeps it a table.
+ *     status   beside the title, without its heading
+ *     above1   only when it is more than one
+ * and on the table itself, data-ph="off" keeps it a table, "compact" makes a
+ * list of short rows instead of cards.
  */
 (function () {
     'use strict';
@@ -48,7 +51,7 @@
         Array.prototype.forEach.call(row.cells, function (cell) {
             var span = cell.colSpan || 1, col = cols[at] || { label: '', as: '' }, here = at;
             at += span;
-            cell.classList.remove('ph-title', 'ph-full', 'ph-mid', 'ph-hide', 'ph-acts', 'ph-check');
+            cell.classList.remove('ph-title', 'ph-full', 'ph-mid', 'ph-hide', 'ph-acts', 'ph-check', 'ph-status');
 
             var words = (cell.textContent || '').replace(/\s+/g, ' ').trim();
             var tools = cell.querySelector('a.btn, button, form, input:not([type=hidden]), select');
@@ -64,9 +67,15 @@
             if (!words && !tools && !other) { cell.classList.add('ph-hide'); return; }
             if (col.as === 'hide' || (!col.as && /^(#|no\.?|sl)$/i.test(col.label))) { cell.classList.add('ph-hide'); return; }
             if (col.as === 'nonzero' && !/[1-9]/.test(words)) { cell.classList.add('ph-hide'); return; }
+            if (col.as === 'above1' && !(parseFloat(words) > 1)) { cell.classList.add('ph-hide'); return; }
             if (!foot && here === title) { cell.classList.add('ph-title'); return; }
             if (!col.as && (words === '-' || words === '—' || words === 'N/A')) { cell.classList.add('ph-hide'); return; }
-            if (tools && !foot) { cell.classList.add('ph-acts'); return; }
+            if (!foot && (tools || (!col.as && /^actions?$/i.test(col.label)))) { cell.classList.add('ph-acts'); return; }
+            if (!foot && (col.as === 'status' || (!col.as && /^((workflow )?status|result|remark)$/i.test(col.label)))) {
+                cell.classList.add('ph-status');
+                row.classList.add('ph-has-status');
+                return;
+            }
 
             if (col.label) { cell.setAttribute('data-label', col.label); }
             var long = Math.max(words.length, col.label.length * 0.8);
@@ -97,11 +106,27 @@
         table._phCols = cols;
         table._phTitle = pickTitle(cols);
         table.classList.add('ph-stack');
+        if (table.getAttribute('data-ph') === 'compact') { table.classList.add('ph-compact'); }
         dress(table);
         // Searching, paging and pages that add their own rows.
         Array.prototype.forEach.call(table.tBodies, function (body) {
             new MutationObserver(function () { dress(table); }).observe(body, { childList: true });
         });
+    }
+
+    /* The search box and the pages under a table, when they have work to do. */
+    function tools(table) {
+        var wrap = table.closest('.dataTables_wrapper');
+        if (!wrap || !window.jQuery || !jQuery.fn.dataTable || !jQuery.fn.dataTable.isDataTable(table)) { return; }
+        var box = wrap.querySelector('.dataTables_filter input');
+        if (box && !box.placeholder) { box.placeholder = (box.closest('label').textContent || '').replace(/[:\s]+$/, '').trim() || 'Search'; }
+        var say = function () {
+            var info = jQuery(table).DataTable().page.info();
+            wrap.classList.toggle('ph-none', info.recordsTotal === 0);
+            wrap.classList.toggle('ph-one', info.pages < 2);
+        };
+        say();
+        if (!table._phTools) { table._phTools = true; jQuery(table).on('draw.dt', say); }
     }
 
     /* ----------------------------------------------------------- filters */
@@ -154,7 +179,10 @@
     function start() {
         if (!phone.matches) { return; }
         document.querySelectorAll('.pcoded-content table, .modal table').forEach(stack);
+        document.querySelectorAll('.pcoded-content .dataTables_wrapper table').forEach(tools);
         document.querySelectorAll('.pcoded-content form[method=get], .pcoded-content form[method=GET]').forEach(fold);
+        // Every semester closed, so the list is one screen and not ten.
+        document.querySelectorAll('.et-dash details.et-semester[open]').forEach(function (d) { d.open = false; });
         var on = document.querySelector('.app-chip.is-on');
         if (on) { on.parentNode.scrollLeft = on.offsetLeft - (on.parentNode.clientWidth - on.offsetWidth) / 2; }
     }

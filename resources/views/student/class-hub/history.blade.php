@@ -11,6 +11,10 @@
     margin-bottom: 25px;
 }
 
+.history-header h2 {
+    color: inherit;
+}
+
 .filter-card {
     background: white;
     border-radius: 15px;
@@ -82,7 +86,7 @@
                     <p class="mb-0 opacity-75">Browse all your past class sessions</p>
                 </div>
                 <div class="col-md-4 text-right">
-                    <a href="{{ route('student.class-hub.index') }}" class="btn btn-light btn-sm">
+                    <a href="{{ route('student.class-hub.index') }}" class="btn btn-light btn-sm ph-no">
                         <i class="fas fa-arrow-left mr-1"></i> Today's Classes
                     </a>
                 </div>

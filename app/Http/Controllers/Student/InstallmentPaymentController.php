@@ -43,9 +43,6 @@ class InstallmentPaymentController extends Controller
         $data['view'] = $this->view;
         $data['path'] = $this->path;
 
-        // Add setting for currency symbol
-        $data['setting'] = \App\Models\PrintSetting::where('slug', 'fees-receipt')->first();
-
         $user = Student::where('id', Auth::guard('student')->user()->id)->firstOrFail();
 
         // Get installment (ensure it belongs to this student)

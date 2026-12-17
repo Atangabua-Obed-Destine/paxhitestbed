@@ -13,7 +13,7 @@
                         <h5>{{ $title }}</h5>
                     </div>
                     <div class="card-block">
-                        <form class="needs-validation" novalidate method="get" action="{{ route($route) }}">
+                        <form class="needs-validation" novalidate method="get" action="{{ route($route) }}" data-ph="{{ $filtersApplied ? '' : 'start-open' }}">
                             <div class="row gx-2">
                                 <div class="form-group col-md-3">
                                     <label for="session">{{ __('field_session') }}</label>
@@ -175,7 +175,7 @@
 
                                 {{-- Results Table --}}
                                 <div class="table-responsive">
-                                    <table class="table table-bordered table-hover mb-0" id="results-table" style="font-size: 0.9rem;">
+                                    <table class="table table-bordered table-hover mb-0" id="results-table" data-ph="compact" style="font-size: 0.9rem;">
                                         <thead>
                                             <tr style="background: #f8f9fa; color: #333 !important;">
                                                 <th class="text-center" style="width: 4%; vertical-align: middle; color: #333 !important;">#</th>
@@ -304,6 +304,11 @@
                         </div>
                     </div>
                 </div>
+            </div>
+        @elseif(!empty($nothing_published))
+            <div class="alert alert-info" role="status">
+                <i class="fas fa-info-circle mr-1"></i>
+                {{ __('No results have been published for you yet. They will appear here as soon as they are.') }}
             </div>
         @elseif(request()->isMethod('get') && (request()->has('session') || request()->has('semester') || request()->has('exam_type')))
             <div class="row">

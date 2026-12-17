@@ -76,9 +76,18 @@ class EBook extends Model
     
     public function getAuthorsListAttribute()
     {
-        if (is_array($this->authors)) {
-            return implode(', ', $this->authors);
+        $authors = $this->authors;
+
+        // Some books were saved with the list encoded twice, and their author
+        // read ["Erin K. McGuire"] on every page.
+        if (is_string($authors) && is_array($decoded = json_decode($authors, true))) {
+            $authors = $decoded;
         }
-        return $this->authors ?? 'Unknown';
+
+        if (is_array($authors)) {
+            return implode(', ', $authors) ?: 'Unknown';
+        }
+
+        return $authors ?: 'Unknown';
     }
 }

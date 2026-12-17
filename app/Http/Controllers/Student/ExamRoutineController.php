@@ -73,6 +73,25 @@ class ExamRoutineController extends Controller
             }
         }
 
+        // Opened with no exam chosen: the next one on the timetable, or the
+        // last one there was, instead of an empty list.
+        if(isset($enroll) && !$request->has('type')){
+            $mine = ExamRoutine::where('status', '1')
+                            ->where('session_id', $enroll->session_id)
+                            ->where('program_id', $enroll->program_id)
+                            ->where('semester_id', $enroll->semester_id)
+                            ->where('section_id', $enroll->section_id)
+                            ->whereIn('exam_type_id', $data['types']->pluck('id'));
+
+            $type = (clone $mine)->whereDate('date', '>=', now()->toDateString())->orderBy('date')->value('exam_type_id')
+                ?? (clone $mine)->orderByDesc('date')->value('exam_type_id');
+
+            if($type){
+                $request->merge(['type' => $type]);
+                $data['selected_type'] = $type;
+            }
+        }
+
         // Exam Routine
         if(isset($enroll) && !empty($request->type)){
         $data['rows'] = ExamRoutine::where('status', '1')

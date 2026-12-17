@@ -1,0 +1,72 @@
+/*
+ * The e-library was written with Material Design icon names (mdi mdi-star) and
+ * that icon font was never part of this theme, so its buttons showed an empty
+ * square or nothing at all. These are the names it uses, drawn with the Font
+ * Awesome the theme does load. An icon not listed shows a book.
+ */
+.mdi::before {
+    content: "\f02d"; display: inline-block; font-family: "Font Awesome 6 Free"; font-weight: 900;
+    font-style: normal; font-variant: normal; line-height: 1; text-rendering: auto;
+    -webkit-font-smoothing: antialiased;
+}
+.mdi-48px::before { font-size: 48px; }
+.mdi-72px::before { font-size: 72px; }
+.mdi-96px::before { font-size: 96px; }
+/* The outlined ones, so a book that is not a favourite does not look like one. */
+.mdi-heart-outline::before { content: "\f004"; font-weight: 400; }
+.mdi-star-outline::before { content: "\f005"; font-weight: 400; }
+.mdi-star::before { content: "\f005"; }
+.mdi-book::before { content: "\f02d"; }
+.mdi-book-open::before { content: "\f518"; }
+.mdi-heart::before { content: "\f004"; }
+.mdi-eye::before { content: "\f06e"; }
+.mdi-robot::before { content: "\f544"; }
+.mdi-magnify::before { content: "\f002"; }
+.mdi-download::before { content: "\f019"; }
+.mdi-arrow-left::before { content: "\f060"; }
+.mdi-arrow-right::before { content: "\f061"; }
+.mdi-send::before { content: "\f1d8"; }
+.mdi-refresh::before { content: "\f021"; }
+.mdi-open-in-new::before { content: "\f35d"; }
+.mdi-information::before { content: "\f05a"; }
+.mdi-information-outline::before { content: "\f05a"; }
+.mdi-cloud::before { content: "\f0c2"; }
+.mdi-check-circle::before { content: "\f058"; }
+.mdi-book-search::before { content: "\f002"; }
+.mdi-book-remove::before { content: "\f057"; }
+.mdi-book-open-page-variant::before { content: "\f518"; }
+.mdi-book-open-variant::before { content: "\f518"; }
+.mdi-book-multiple::before { content: "\f5db"; }
+.mdi-book-clock::before { content: "\f017"; }
+.mdi-archive::before { content: "\f187"; }
+.mdi-alert::before { content: "\f071"; }
+.mdi-alert-circle::before { content: "\f06a"; }
+.mdi-view-list::before { content: "\f03a"; }
+.mdi-view-grid::before { content: "\f00a"; }
+.mdi-trending-up::before { content: "\f201"; }
+.mdi-plus::before { content: "\2b"; }
+.mdi-minus::before { content: "\f068"; }
+.mdi-new-box::before { content: "\f005"; }
+.mdi-magic::before { content: "\f0d0"; }
+.mdi-library::before { content: "\f5da"; }
+.mdi-history::before { content: "\f1da"; }
+.mdi-heart-broken::before { content: "\f7a9"; }
+.mdi-google::before { content: "\f002"; }
+.mdi-fullscreen::before { content: "\f065"; }
+.mdi-folder-multiple::before { content: "\f07c"; }
+.mdi-filter-variant::before { content: "\f0b0"; }
+.mdi-filter::before { content: "\f0b0"; }
+.mdi-comment-text-outline::before { content: "\f27a"; }
+.mdi-comment-text-multiple::before { content: "\f27a"; }
+.mdi-close::before { content: "\f00d"; }
+.mdi-clock::before { content: "\f017"; }
+.mdi-chevron-right::before { content: "\f054"; }
+.mdi-chevron-left::before { content: "\f053"; }
+.mdi-chart-line::before { content: "\f201"; }
+.mdi-bookshelf::before { content: "\f5db"; }
+.mdi-bookmark-outline::before { content: "\f02e"; }
+.mdi-account-multiple::before { content: "\f500"; }
+.mdi-file-pdf::before { content: "\f1c1"; }
+.mdi-monitor::before { content: "\f108"; }
+.mdi-school::before { content: "\f19d"; }
+.mdi-flask::before { content: "\f0c3"; }

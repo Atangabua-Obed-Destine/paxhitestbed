@@ -1,6 +1,10 @@
 @extends('student.layouts.master')
 @section('title', $title)
 @section('content')
+@php
+    // The school's setting, unless it is a 12-hour clock with no AM or PM: that prints 13:00 as 01:00.
+    $timeFormat = preg_match('/[aA]/', $setting->time_format ?? '') ? 'g:i A' : 'H:i';
+@endphp
 
 <!-- Start Content-->
 <div class="main-body">
@@ -44,7 +48,7 @@
                                     <tr>
                                         <th>#</th>
                                         <th>{{ __('field_subject') }}</th>
-                                        <th>{{ __('field_teacher') }}</th>
+                                        <th data-ph="full">{{ __('field_teacher') }}</th>
                                         <th>{{ __('field_room') }}</th>
                                         <th>{{ __('field_date') }}</th>
                                         <th>{{ __('field_start_time') }}</th>
@@ -74,18 +78,10 @@
                                             @endif
                                         </td>
                                         <td>
-                                            @if(isset($setting->time_format))
-                                            {{ date($setting->time_format, strtotime($row->start_time)) }}
-                                            @else
-                                            {{ date("h:i A", strtotime($row->start_time)) }}
-                                            @endif
+                                            {{ date($timeFormat, strtotime($row->start_time)) }}
                                         </td>
                                         <td>
-                                            @if(isset($setting->time_format))
-                                            {{ date($setting->time_format, strtotime($row->end_time)) }}
-                                            @else
-                                            {{ date("h:i A", strtotime($row->end_time)) }}
-                                            @endif
+                                            {{ date($timeFormat, strtotime($row->end_time)) }}
                                         </td>
                                     </tr>
                                     @endforeach

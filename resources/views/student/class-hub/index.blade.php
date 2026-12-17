@@ -26,6 +26,7 @@
 }
 
 .class-hub-header h2 {
+    color: inherit;
     margin: 0;
     font-weight: 700;
     position: relative;
@@ -192,7 +193,7 @@
     color: #666;
 }
 
-.empty-state i {
+.empty-state > i {
     font-size: 4rem;
     color: #ddd;
     margin-bottom: 20px;
@@ -265,7 +266,7 @@
                         {{ \Carbon\Carbon::today()->format('l, F d, Y') }}
                     </p>
                 </div>
-                <div class="col-md-4 text-right">
+                <div class="col-md-4 text-right ph-no">
                     <a href="{{ route('student.class-hub.history') }}" class="btn btn-light btn-sm">
                         <i class="fas fa-history mr-1"></i> View History
                     </a>

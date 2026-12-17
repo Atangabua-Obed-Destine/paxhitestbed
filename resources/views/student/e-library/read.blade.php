@@ -135,7 +135,7 @@ body {
     <div class="reader-header">
         <div class="book-info">
             @if($book->cover_image)
-                <img src="{{ asset('uploads/e-library/covers/' . $book->cover_image) }}" alt="{{ $book->title }}">
+                <img src="{{ asset('uploads/e-library/covers/' . $book->cover_image) }}" onerror="this.onerror=null;this.src='{{ asset('dashboard/images/book-cover.svg') }}';" alt="{{ $book->title }}">
             @endif
             <div>
                 <h6 class="mb-0">{{ Str::limit($book->title, 40) }}</h6>

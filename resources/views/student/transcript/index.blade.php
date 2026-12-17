@@ -282,18 +282,18 @@
                 <div class="transcript-table-wrapper">
                     <div class="transcript-table-watermark" aria-hidden="true">DRAFT</div>
 
-                    <table class="transcript-academic-table">
+                    <table class="transcript-academic-table" data-ph="compact">
                         <thead>
                             <tr>
                                 <th class="transcript-col-code">{{ __('field_code') }}</th>
-                                <th class="transcript-col-title">{{ __('field_subject') }}</th>
-                                <th class="transcript-col-type">{{ __('field_subject_type') }}</th>
-                                <th class="transcript-col-num">Credit Value</th>
-                                <th class="transcript-col-num">Attempted</th>
+                                <th class="transcript-col-title" data-ph="title">{{ __('field_subject') }}</th>
+                                <th class="transcript-col-type" data-ph="hide">{{ __('field_subject_type') }}</th>
+                                <th class="transcript-col-num" data-ph-label="Credits">Credit Value</th>
+                                <th class="transcript-col-num" data-ph="hide">Attempted</th>
                                 <th class="transcript-col-num">Earned</th>
-                                <th class="transcript-col-num">Grade Pt</th>
-                                <th class="transcript-col-grade">{{ __('field_grade') }}</th>
-                                <th class="transcript-col-num">Quality Pts</th>
+                                <th class="transcript-col-num" data-ph-label="Point">Grade Pt</th>
+                                <th class="transcript-col-grade" data-ph="status">{{ __('field_grade') }}</th>
+                                <th class="transcript-col-num" data-ph-label="Quality">Quality Pts</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -678,6 +678,7 @@
     flex: 1;
 }
 .transcript-institution-name {
+    color: inherit;
     font-size: 15px;
     font-weight: 800;
     letter-spacing: 0.8px;
@@ -707,6 +708,7 @@
     gap: 8px;
 }
 .transcript-document-title {
+    color: inherit;
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 1.5px;

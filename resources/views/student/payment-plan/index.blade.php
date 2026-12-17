@@ -8,7 +8,7 @@
         <!-- [ Main Content ] start -->
         <div class="row">
             <!-- Payment Plans Summary Cards -->
-            <div class="col-md-6 col-xl-3">
+            <div class="col-md-6 col-xl-3 ph-half">
                 <div class="card">
                     <div class="card-block">
                         <div class="row align-items-center">
@@ -24,7 +24,7 @@
                 </div>
             </div>
 
-            <div class="col-md-6 col-xl-3">
+            <div class="col-md-6 col-xl-3 ph-half">
                 <div class="card">
                     <div class="card-block">
                         <div class="row align-items-center">
@@ -43,7 +43,7 @@
                 </div>
             </div>
 
-            <div class="col-md-6 col-xl-3">
+            <div class="col-md-6 col-xl-3 ph-half">
                 <div class="card">
                     <div class="card-block">
                         <div class="row align-items-center">
@@ -62,7 +62,7 @@
                 </div>
             </div>
 
-            <div class="col-md-6 col-xl-3">
+            <div class="col-md-6 col-xl-3 ph-half">
                 <div class="card">
                     <div class="card-block">
                         <div class="row align-items-center">

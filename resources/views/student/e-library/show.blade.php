@@ -28,7 +28,7 @@
                     <div class="row">
                         <div class="col-md-4">
                             @if($book->cover_image)
-                                <img src="{{ asset('uploads/e-library/covers/' . $book->cover_image) }}" alt="{{ $book->title }}" 
+                                <img src="{{ asset('uploads/e-library/covers/' . $book->cover_image) }}" onerror="this.onerror=null;this.src='{{ asset('dashboard/images/book-cover.svg') }}';" alt="{{ $book->title }}" 
                                      class="img-fluid rounded shadow-sm w-100" style="max-height: 500px; object-fit: cover;">
                             @else
                                 <div class="book-cover-placeholder rounded shadow-sm" 

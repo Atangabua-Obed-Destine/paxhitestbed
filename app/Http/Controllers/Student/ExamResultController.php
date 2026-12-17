@@ -13,6 +13,7 @@ use App\Models\Setting;
 use App\Models\StudentAttendance;
 use App\Models\StudentEnroll;
 use App\Models\SubjectMarking;
+use App\Models\SubjectMarkingExamState;
 use App\Services\ResultContributionService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
@@ -31,6 +32,53 @@ class ExamResultController extends Controller
         $this->route = 'student.exam-results.index';
         $this->view = 'student.exam-results';
         $this->path = 'exam-results';
+    }
+
+    /**
+     * The newest semester with something published in it, and the fullest
+     * exam type there: the final if it is out, otherwise the latest of the
+     * others. "Published" is the page's own rule, date and time included.
+     *
+     * Whether the student may see them is not decided here: index() checks
+     * the result block for whatever is selected, this choice included.
+     */
+    private function latestPublished($enrolls): ?array
+    {
+        $states = SubjectMarkingExamState::query()
+            ->join('subject_markings', 'subject_markings.id', '=', 'subject_marking_exam_states.subject_marking_id')
+            ->join('exam_types', 'exam_types.id', '=', 'subject_marking_exam_states.exam_type_id')
+            ->whereIn('subject_markings.student_enroll_id', $enrolls->pluck('id'))
+            ->where('exam_types.status', '1')
+            ->where('subject_marking_exam_states.workflow_state', SubjectMarking::STATE_PUBLISHED)
+            ->where(function ($q) {
+                $q->whereNull('publish_date')
+                    ->orWhereDate('publish_date', '<', now()->toDateString())
+                    ->orWhere(function ($today) {
+                        $today->whereDate('publish_date', '=', now()->toDateString())
+                            ->where(fn ($t) => $t->whereNull('publish_time')
+                                ->orWhereTime('publish_time', '<=', now()->format('H:i:s')));
+                    });
+            })
+            ->distinct()
+            ->get(['subject_markings.student_enroll_id', 'subject_marking_exam_states.exam_type_id', 'exam_types.is_final']);
+
+        if ($states->isEmpty()) {
+            return null;
+        }
+
+        $enroll = \App\Support\EnrolmentOrder::furthest(
+            StudentEnroll::with(['semester', 'session'])->whereIn('id', $states->pluck('student_enroll_id')->unique())->get()
+        );
+
+        if (!$enroll) {
+            return null;
+        }
+
+        $type = $states->where('student_enroll_id', $enroll->id)
+            ->sortByDesc(fn ($s) => [(int) $s->is_final, (int) $s->exam_type_id])
+            ->first();
+
+        return ['session' => $enroll->session_id, 'semester' => $enroll->semester_id, 'exam_type' => $type->exam_type_id];
     }
 
     public function index(Request $request)
@@ -72,6 +120,20 @@ class ExamResultController extends Controller
         }
             
         $enrolls = $enrollsQuery->get();
+
+        // Opened with nothing chosen: show the latest results that are out,
+        // instead of four empty boxes. Choosing works as it always did.
+        if (!$request->hasAny(['session', 'semester', 'exam_type'])) {
+            $latest = $this->latestPublished($enrolls);
+
+            if ($latest) {
+                $data['selected_session'] = (string) $latest['session'];
+                $data['selected_semester'] = (string) $latest['semester'];
+                $data['selected_exam_type'] = (string) $latest['exam_type'];
+            }
+
+            $data['nothing_published'] = !$latest;
+        }
 
         $sessionIds = $enrolls->pluck('session_id')->filter()->unique();
         $semesterIds = $enrolls->pluck('semester_id')->filter()->unique();

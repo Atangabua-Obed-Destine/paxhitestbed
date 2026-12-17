@@ -867,7 +867,7 @@
                     <a href="{{ route('student.course-registration.index') }}" class="btn btn-primary btn-lg" style="background: linear-gradient(135deg, #667eea, #764ba2); border: none; padding: 12px 30px; font-weight: 600; border-radius: 8px;">
                         <i class="fas fa-clipboard-list me-2"></i> Register Courses Now
                     </a>
-                    <button type="button" class="btn btn-light btn-lg" data-dismiss="modal" style="padding: 12px 30px; font-weight: 600; border-radius: 8px; border: 2px solid #e0e0e0;">
+                    <button type="button" class="btn btn-light btn-lg" data-dismiss="modal" data-bs-dismiss="modal" style="padding: 12px 30px; font-weight: 600; border-radius: 8px; border: 2px solid #e0e0e0;">
                         <i class="fas fa-check me-2"></i> I'll Do It Later
                     </button>
                 </div>

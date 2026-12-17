@@ -8,7 +8,6 @@ use Illuminate\Http\Request;
 use App\Models\PaymentPlan;
 use App\Models\PaymentPlanInstallment;
 use App\Models\Student;
-use App\Models\PrintSetting;
 
 class PaymentPlanController extends Controller
 {
@@ -39,9 +38,6 @@ class PaymentPlanController extends Controller
         $data['route'] = $this->route;
         $data['view'] = $this->view;
         $data['path'] = $this->path;
-        
-        // Add setting for currency symbol
-        $data['setting'] = PrintSetting::where('slug', 'fees-receipt')->first();
 
         // Get authenticated student
         $student = Student::where('id', Auth::guard('student')->user()->id)->firstOrFail();
@@ -90,9 +86,6 @@ class PaymentPlanController extends Controller
         $data['route'] = $this->route;
         $data['view'] = $this->view;
         $data['path'] = $this->path;
-        
-        // Add setting for currency symbol
-        $data['setting'] = PrintSetting::where('slug', 'fees-receipt')->first();
 
         // Get authenticated student
         $student = Student::where('id', Auth::guard('student')->user()->id)->firstOrFail();

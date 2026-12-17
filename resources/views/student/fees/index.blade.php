@@ -40,7 +40,7 @@
             @endif
             
             <!-- Statistics Cards -->
-            <div class="col-md-6 col-xl-4">
+            <div class="col-md-6 col-xl-4 ph-half">
                 <div class="card">
                     <div class="card-block">
                         <div class="row align-items-center">
@@ -56,7 +56,7 @@
                 </div>
             </div>
 
-            <div class="col-md-6 col-xl-4">
+            <div class="col-md-6 col-xl-4 ph-half">
                 <div class="card">
                     <div class="card-block">
                         <div class="row align-items-center">
@@ -79,7 +79,7 @@
                 </div>
             </div>
 
-            <div class="col-md-6 col-xl-4">
+            <div class="col-md-6 col-xl-4 ph-half">
                 <div class="card">
                     <div class="card-block">
                         <div class="row align-items-center">
@@ -95,7 +95,7 @@
                 </div>
             </div>
 
-            <div class="col-md-6 col-xl-4">
+            <div class="col-md-6 col-xl-4 ph-half">
                 <div class="card">
                     <div class="card-block">
                         <div class="row align-items-center">
@@ -111,7 +111,7 @@
                 </div>
             </div>
 
-            <div class="col-md-6 col-xl-4">
+            <div class="col-md-6 col-xl-4 ph-half">
                 <div class="card">
                     <div class="card-block">
                         <div class="row align-items-center">
@@ -127,7 +127,7 @@
                 </div>
             </div>
 
-            <div class="col-md-6 col-xl-4">
+            <div class="col-md-6 col-xl-4 ph-half">
                 <div class="card">
                     <div class="card-block">
                         <div class="row align-items-center">
@@ -244,13 +244,13 @@
                                             </div>
                                         </th>
                                         <th>#</th>
-                                        <th>{{ trans_choice('module_program', 1) }}</th>
+                                        <th data-ph="{{ isset($programs) && $programs->count() > 1 ? 'full' : 'hide' }}">{{ trans_choice('module_program', 1) }}</th>
                                         <th>{{ __('field_session') }}</th>
                                         <th>{{ __('field_semester') }}</th>
-                                        <th>{{ __('field_fees_type') }}</th>
+                                        <th data-ph="title">{{ __('field_fees_type') }}</th>
                                         <th>{{ __('field_fee') }}</th>
-                                        <th>{{ __('field_discount') }}</th>
-                                        <th>{{ __('field_fine_amount') }}</th>
+                                        <th data-ph="nonzero">{{ __('field_discount') }}</th>
+                                        <th data-ph="nonzero">{{ __('field_fine_amount') }}</th>
                                         <th>{{ __('field_net_amount') }}</th>
                                         <th>{{ __('field_amount_paid') }}</th>
                                         <th>{{ __('field_remaining_balance') }}</th>
@@ -672,7 +672,7 @@
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title"><i class="fas fa-credit-card"></i> Multi-Fee Payment</h5>
-                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                <button type="button" class="close" data-dismiss="modal" data-bs-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
             </div>
@@ -780,7 +780,7 @@
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-dismiss="modal">
+                    <button type="button" class="btn btn-secondary" data-dismiss="modal" data-bs-dismiss="modal">
                         <i class="fas fa-times"></i> Cancel
                     </button>
                     <button type="submit" class="btn btn-primary" id="submitPaymentBtn">
