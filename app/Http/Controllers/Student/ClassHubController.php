@@ -287,12 +287,13 @@ class ClassHubController extends Controller
             ->orderBy('created_at', 'desc')
             ->get();
 
-        // Get present students count
-        $presentCount = StudentClassAttendance::where('class_session_id', $session->id)
+        // Everybody in the room: the class rep scans every programme of a joint
+        // class, and the count only moved for their own.
+        $presentCount = StudentClassAttendance::whereIn('class_session_id', $jointSessionIds)
             ->whereNotNull('clock_in_time')
             ->count();
-        
-        $totalEnrolled = StudentClassAttendance::where('class_session_id', $session->id)->count();
+
+        $totalEnrolled = StudentClassAttendance::whereIn('class_session_id', $jointSessionIds)->count();
 
         // For joint classes, check delegation across ANY of the joint sessions
         // (delegation is synced across all sessions, but check just in case)

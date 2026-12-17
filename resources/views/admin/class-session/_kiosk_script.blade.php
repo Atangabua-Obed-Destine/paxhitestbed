@@ -160,6 +160,7 @@
     const count = id => parseInt($id(id).textContent, 10) || 0;
 
     on('endSessionBtn', 'click', async () => {
+        await readLogbook();
         if (count('presentCount') === 0 && count('totalCount') > 0) {
             const ask = await Swal.fire({
                 title: 'Nobody has been scanned', icon: 'warning',
@@ -182,7 +183,7 @@
 
         // What was typed in the logbook and not saved is not lost.
         $id('topicCovered').value = ask.value;
-        const saved = await call('update-logbook', logbookFields());
+        const saved = await saveLogbook();
         if (saved.status !== 'success') return problem(saved.message);
         finish(await call('end', { session_id: activeId }));
     });
@@ -411,17 +412,35 @@
 
     // --------------------------------------------------- logbook, class rep
 
-    const logbookFields = () => ({
-        session_id: activeId,
-        topic_covered: $id('topicCovered').value.trim(),
-        content_summary: $id('contentSummary').value.trim(),
-        assignments_given: $id('assignmentsGiven').value.trim(),
-        remarks: $id('remarks').value.trim(),
-    });
+    const liveFields = { topic_covered: 'topicCovered', content_summary: 'contentSummary', assignments_given: 'assignmentsGiven', remarks: 'remarks' };
+
+    // The class rep may be writing in the same book. Only what was changed on
+    // this page is sent, so an empty box here never wipes what they wrote.
+    async function saveLogbook() {
+        const body = { session_id: activeId };
+        Object.entries(liveFields).forEach(([field, id]) => {
+            if ($id(id).value !== $id(id).defaultValue) body[field] = $id(id).value.trim();
+        });
+        const data = await call('update-logbook', body);
+        if (data.status === 'success') Object.values(liveFields).forEach(id => { $id(id).defaultValue = $id(id).value; });
+        return data;
+    }
+
+    /** Bring in what the class rep wrote, in the boxes not being changed here. */
+    async function readLogbook() {
+        const data = await call(activeId + '/details');
+        if (data.status !== 'success') return;
+        Object.entries(liveFields).forEach(([field, id]) => {
+            const box = $id(id);
+            const untouched = box.value === box.defaultValue;
+            box.defaultValue = data.session[field] || '';
+            if (untouched) box.value = box.defaultValue;
+        });
+    }
 
     on('logbookForm', 'submit', async event => {
         event.preventDefault();
-        const data = await call('update-logbook', logbookFields());
+        const data = await saveLogbook();
         data.status === 'success' ? toast(data.message, data.is_completed ? 'success' : 'info') : problem(data.message);
     });
 

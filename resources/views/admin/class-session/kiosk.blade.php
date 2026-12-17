@@ -428,7 +428,7 @@
     .activity-section { padding: 16px; margin-top: 16px; }
     .activity-tabs { margin-bottom: 12px; }
     .activity-tab {
-        flex: 1 1 0;
+        flex: 1 1 auto;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -439,6 +439,7 @@
         white-space: nowrap;
     }
     .activity-tab .badge { margin-left: 0; font-size: 10px; padding: 2px 5px; }
+    .activity-tab > i { display: none; }
     .lecturer-chat-input { padding-top: 12px; }
 
     @media (max-width: 991.98px) {
