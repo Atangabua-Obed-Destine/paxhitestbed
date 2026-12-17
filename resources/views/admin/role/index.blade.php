@@ -132,8 +132,8 @@
         }
         // "delete students" and "student" name the same thing.
         typed = typed.map(function (w) { return w.length > 4 ? w.replace(/s$/, '') : w; });
-        var found = !said ? [] : rights.map(function (r) { return { r: r, s: M.score(r.e, typed) }; }).filter(function (x) { return x.s; })
-            .sort(function (a, b) { return b.s - a.s; }).slice(0, 25);
+        var found = !said ? [] : rights.map(function (r) { return { r: r, s: M.score(r.e, typed), near: typed.some(function (w) { return r.e.far.indexOf(w) === 0; }) }; }).filter(function (x) { return x.s; })
+            .sort(function (a, b) { return b.s - a.s || b.near - a.near || a.r.item.length - b.r.item.length; }).slice(0, 25);
         list.textContent = '';
         found.forEach(function (x) {
             var li = document.createElement('li'), l = document.createElement('div'), b = document.createElement('b'), s = document.createElement('small'), d = document.createElement('div');
