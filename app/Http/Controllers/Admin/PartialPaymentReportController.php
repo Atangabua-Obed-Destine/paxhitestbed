@@ -14,6 +14,12 @@ use Flasher\Prime\FlasherInterface;
 
 class PartialPaymentReportController extends Controller
 {
+    /** The right that shows the page in the menu also opens it. */
+    public function __construct()
+    {
+        $this->middleware('permission:partial-payment-report-view');
+    }
+
     /**
      * Display a listing of partially paid fees.
      *

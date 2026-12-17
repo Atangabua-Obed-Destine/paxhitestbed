@@ -30,6 +30,9 @@ class PaymentAccountReportController extends Controller
         // Apply permissions middleware
         $this->middleware('permission:payment-account-report-view', ['only' => ['index', 'show', 'accountReport', 'transactionReport', 'balanceReport']]);
         $this->middleware('permission:payment-account-report-export', ['only' => ['exportPdf', 'exportExcel']]);
+        $this->middleware('permission:payment-account-report-cashflow', ['only' => ['cashflow']]);
+        $this->middleware('permission:payment-account-report-summary', ['only' => ['summary']]);
+        $this->middleware('permission:payment-account-report-statement', ['only' => ['accountStatement', 'unlinkedTransactions', 'linkTransaction']]);
     }
 
     /**
