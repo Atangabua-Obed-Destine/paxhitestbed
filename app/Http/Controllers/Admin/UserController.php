@@ -14,6 +14,7 @@ use Spatie\Permission\Models\Role;
 use App\Models\WorkShiftType;
 use Illuminate\Http\Request;
 use App\Imports\UsersImport;
+use App\Support\OwnRecord;
 use App\Traits\FileUploader;
 use App\Models\Designation;
 use App\Models\MailSetting;
@@ -544,6 +545,7 @@ class UserController extends Controller
         $data['programs'] = Program::where('status', '1')
                         ->orderBy('title', 'asc')->get();
         $data['userRoles'] = $user->roles->all();
+        $data['ownLocked'] = OwnRecord::locked($user->id);
         $data['provinces'] = Province::where('status', '1')
                         ->orderBy('title', 'asc')->get();
         $data['work_shifts'] = WorkShiftType::where('status', '1')
@@ -567,6 +569,14 @@ class UserController extends Controller
      */
     public function update(Request $request, $id)
     {
+        // Their own record: roles and pay stay as they are, whatever is posted
+        $own = OwnRecord::locked($id);
+        if ($own && OwnRecord::changes(User::findOrFail($id), $request->all())) {
+            Flasher::addError(OwnRecord::message(), __('msg_error'));
+
+            return redirect()->back()->withInput($request->except(['roles', 'basic_salary', 'salary_type']));
+        }
+
         // Field Validation
         $request->validate([
             'staff_id' => 'required|unique:users,staff_id,'.$id,
@@ -580,17 +590,17 @@ class UserController extends Controller
             'joining_date' => 'nullable|date',
             'ending_date' => 'nullable|date|after_or_equal:joining_date',
             'phone' => 'required',
-            'basic_salary' => 'required|numeric',
+            'basic_salary' => $own ? 'nullable' : 'required|numeric',
             'contract_type' => 'required',
-            'salary_type' => 'required',
-            'roles' => 'required',
+            'salary_type' => $own ? 'nullable' : 'required',
+            'roles' => $own ? 'nullable' : 'required',
             'photo' => 'nullable|image',
             'signature' => 'nullable|image',
             'resume' => 'nullable|file|mimes:jpg,jpeg,png,pdf,doc,docx,zip,rar,csv,xls,xlsx,ppt,pptx|max:20480',
             'joining_letter' => 'nullable|file|mimes:jpg,jpeg,png,pdf,doc,docx,zip,rar,csv,xls,xlsx,ppt,pptx|max:20480',
         ]);
 
-        if ($refused = $this->refusedRoles($request->roles)) {
+        if (!$own && $refused = $this->refusedRoles($request->roles)) {
             Flasher::addError(__('Only a Super Admin can assign the :roles role.', [
                 'roles' => implode(', ', $refused),
             ]), __('msg_error'));
@@ -645,10 +655,12 @@ class UserController extends Controller
             $user->experience = $request->experience;
             $user->note = $request->note;
 
-            $user->basic_salary = $request->basic_salary;
+            if (!$own) {
+                $user->basic_salary = $request->basic_salary;
+                $user->salary_type = $request->salary_type;
+            }
             $user->contract_type = $request->contract_type;
             $user->work_shift = $request->work_shift;
-            $user->salary_type = $request->salary_type;
             $user->epf_no = $request->epf_no;
 
             $user->bank_account_name = $request->bank_account_name;
@@ -749,12 +761,14 @@ class UserController extends Controller
             // away: the dropdown does not offer them, so a plain sync would
             // quietly strip an Admin of that role the first time anyone else
             // edited their phone number. Those are carried over untouched.
-            $keep = $user->roles()
-                ->whereNotIn('name', $this->assignableRoles()->pluck('name')->all())
-                ->pluck('roles.id')
-                ->all();
+            if (!$own) {
+                $keep = $user->roles()
+                    ->whereNotIn('name', $this->assignableRoles()->pluck('name')->all())
+                    ->pluck('roles.id')
+                    ->all();
 
-            $user->roles()->sync(array_unique(array_merge((array) $request->roles, $keep)));
+                $user->roles()->sync(array_unique(array_merge((array) $request->roles, $keep)));
+            }
 
             // Attach Update
             $user->programs()->sync($request->programs);
