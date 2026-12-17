@@ -385,17 +385,17 @@ section('Student text cannot execute on the kiosk');
 // The XSS middleware is a whitelist strip_tags that permits <img>, so an
 // onerror payload survives input filtering; these pages render polled content
 // through innerHTML, where it would run in the lecturer's session.
-$kioskView = (string) file_get_contents($root . '/resources/views/admin/class-session/kiosk.blade.php');
+$kioskView = (string) file_get_contents($root . '/resources/views/admin/class-session/_kiosk_script.blade.php');
 $liveRoom = (string) file_get_contents($root . '/resources/views/student/class-hub/live-room.blade.php');
 
-check('the kiosk has an escape helper', str_contains($kioskView, 'function escapeText('));
+check('the kiosk has an escape helper', str_contains($kioskView, 'const esc = value =>'));
 check('and the live room has one', str_contains($liveRoom, 'function escapeText('));
 
 foreach ([
-    'the chat message' => '${escapeText(msg.message)}',
-    'the question text' => '${escapeText(q.question)}',
-    'the alert title' => '${escapeText(a.title)}',
-    'the student name in the roster' => '${escapeText(student.name)}',
+    'the chat message' => '${esc(m.message)}',
+    'the question text' => '${esc(q.question)}',
+    'the alert title' => '${esc(a.title)}',
+    'the student name in the roster' => '${esc(s.name)}',
 ] as $what => $needle) {
     check('the kiosk escapes ' . $what, str_contains($kioskView, $needle));
 }
@@ -404,7 +404,7 @@ check('the live room escapes the chat message',
     str_contains($liveRoom, '${escapeText(msg.message)}'));
 
 check('no question text is interpolated into an inline handler',
-    !str_contains($kioskView, 'selectQuestionToAnswer(' . '$' . '{q.id}'),
+    !preg_match('/onclick\s*=/', $kioskView),
     'a double quote or backslash broke out of that attribute');
 
 // ---------------------------------------------------------------------------

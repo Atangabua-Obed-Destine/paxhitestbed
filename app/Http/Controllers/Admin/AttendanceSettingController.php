@@ -180,10 +180,9 @@ class AttendanceSettingController extends Controller
         try {
             DB::beginTransaction();
             
-            // Delete all existing settings
-            AttendanceSetting::truncate();
-            
-            // Re-seed default settings
+            // Put the defaults back over what is there. Emptying the table first
+            // ended the transaction, so the reset always reported a failure, and
+            // it lost the settings that are not on this page.
             $this->seedDefaultSettings();
             
             DB::commit();
@@ -298,10 +297,7 @@ class AttendanceSettingController extends Controller
 
         $now = now();
         foreach ($settings as $setting) {
-            AttendanceSetting::create(array_merge($setting, [
-                'created_at' => $now,
-                'updated_at' => $now,
-            ]));
+            AttendanceSetting::updateOrCreate(['key' => $setting['key']], $setting + ['updated_at' => $now]);
         }
     }
 }

@@ -18,6 +18,17 @@ return [
         // A whole office shares one address. Measured December 2026: the busiest
         // office minute was 75; the floods from outside were 500 to 1,465.
         'max_requests_per_minute' => 500,
+
+        // Addresses that open pages ask for news at, every few seconds, and
+        // how many of those one internet connection may make in a minute.
+        'polling_paths' => [
+            'student/class-hub/session/*/messages',
+            'admin/class-session/*/stats',
+            'admin/class-session/*/activity',
+            'admin/class-session/*/students',
+        ],
+        'max_polls_per_minute' => env('DDOS_MAX_POLLS', 3000),
+
         'block_duration_minutes' => 10,     // Reduced from 15 for shorter lockouts
         
         // Suspicious activity detection

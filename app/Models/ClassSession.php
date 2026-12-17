@@ -313,6 +313,61 @@ class ClassSession extends Model
         return $query->whereIn('subject_id', \App\Services\Academic\CourseGroups::memberIds((int) $subjectId));
     }
 
+    /**
+     * This class and the other programmes sitting in the same room: one
+     * lecturer, one course (or course group), one date and one start time.
+     */
+    public function jointClass()
+    {
+        return static::where('teacher_id', $this->teacher_id)
+            ->where('date', $this->getRawOriginal('date'))
+            ->sameCourseAs($this->subject_id)
+            ->where('scheduled_start_time', $this->getRawOriginal('scheduled_start_time'));
+    }
+
+    /**
+     * The enrolments that belong on this class's register: active students of
+     * the programme, year, semester and section who registered for the course.
+     * One per matricule, the newest.
+     */
+    public function rosterEnrolments()
+    {
+        return StudentEnroll::where('status', '1')
+            ->where('program_id', $this->program_id)
+            ->where('session_id', $this->session_id)
+            ->where('semester_id', $this->semester_id)
+            ->when($this->section_id, fn ($q) => $q->where('section_id', $this->section_id))
+            ->whereHas('subjects', fn ($q) => $q->where('subject_id', $this->subject_id))
+            ->whereHas('student', fn ($q) => $q->where('status', '1'))
+            ->with('student')
+            ->orderByDesc('id')
+            ->get()
+            ->unique('matricule')
+            ->values();
+    }
+
+    /**
+     * The student number in what was scanned or typed. A card's QR carries a
+     * verification link ending in the matricule; its barcode, and a person at
+     * the keyboard, give the bare matricule.
+     */
+    public static function studentNumber(string $scanned): string
+    {
+        $scanned = trim($scanned);
+
+        if (preg_match('/student(?:\/|%2F)verify(?:\/|%2F)([^%\/\?\s]+)/i', $scanned, $m)) {
+            return urldecode($m[1]);
+        }
+
+        if (filter_var($scanned, FILTER_VALIDATE_URL) && ($path = parse_url($scanned, PHP_URL_PATH))) {
+            $parts = explode('/', trim($path, '/'));
+
+            return end($parts);
+        }
+
+        return $scanned;
+    }
+
     public function scopeForDate($query, $date)
     {
         return $query->whereDate('date', $date);
@@ -390,18 +445,16 @@ class ClassSession extends Model
     }
 
     /**
-     * Get the calculated end time based on first clock-in + scheduled duration
-     * This is the expected end time based on when class actually started (first student clocked in)
+     * When the class is expected to end: its timetabled end.
+     *
+     * The kiosk used to show "first scan + length of the class", while
+     * scanning out, the nightly job and the next class all went by the
+     * timetable. A class that began half an hour late therefore said "30
+     * minutes remaining" at the moment the first student scanning out ended it
+     * for everybody.
      */
     public function getCalculatedEndTimeAttribute()
     {
-        $firstClockIn = $this->first_clock_in_time;
-        
-        if ($firstClockIn && $this->scheduled_duration_minutes > 0) {
-            return Carbon::parse($firstClockIn)->addMinutes($this->scheduled_duration_minutes);
-        }
-        
-        // Fall back to scheduled end time if no students have clocked in yet
         return $this->scheduled_end_time;
     }
 
@@ -452,33 +505,25 @@ class ClassSession extends Model
     }
 
     /**
-     * Get elapsed minutes since first student clocked in
+     * Minutes since the lecturer started the class. The recorded length of the
+     * class counts from there too.
      */
     public function getElapsedMinutesAttribute()
     {
-        $firstClockIn = $this->first_clock_in_time;
-        
-        if ($firstClockIn && $this->status === self::STATUS_IN_PROGRESS) {
-            return Carbon::parse($firstClockIn)->diffInMinutes(Carbon::now());
+        if ($this->actual_start_time && $this->status === self::STATUS_IN_PROGRESS) {
+            return $this->actual_start_time->diffInMinutes(Carbon::now());
         }
-        
+
         return 0;
     }
 
-    /**
-     * Get progress percentage based on elapsed time vs scheduled duration
-     */
+    /** How far the class is, between its start and its timetabled end. */
     public function getProgressPercentageAttribute()
     {
-        $scheduledDuration = $this->scheduled_duration_minutes;
         $elapsed = $this->elapsed_minutes;
-        
-        if ($scheduledDuration > 0 && $elapsed > 0) {
-            $percentage = ($elapsed / $scheduledDuration) * 100;
-            return min(100, round($percentage, 1)); // Cap at 100%
-        }
-        
-        return 0;
+        $whole = $elapsed + (int) $this->remaining_minutes;
+
+        return $whole > 0 ? min(100, round(($elapsed / $whole) * 100, 1)) : 0;
     }
 
     /**
@@ -559,8 +604,15 @@ class ClassSession extends Model
      */
     protected function endSingle($endTime = null)
     {
-        $endTime = $endTime ?? now();
+        $endTime = \Carbon\Carbon::parse($endTime ?? now());
         $startTime = \Carbon\Carbon::parse($this->actual_start_time);
+
+        // A class opened after its timetabled end and closed "at its timetabled
+        // end" by the nightly job cannot finish before it began.
+        if ($endTime->lt($startTime)) {
+            $endTime = $startTime->copy();
+        }
+
         $duration = $startTime->diffInMinutes(\Carbon\Carbon::parse($endTime));
         
         $this->update([
@@ -584,6 +636,159 @@ class ClassSession extends Model
 
         // Mark students who clocked in but never clocked out as Incomplete/Absent
         $this->markIncompleteAttendances();
+
+        // Whichever way the class ended - the End button, a student scanning
+        // out after time, or the nightly job - the lecturer's hour is recorded
+        // here. Only the End button used to do it, so the other two ways lost
+        // the hour for good.
+        $this->syncLecturerIfReady();
+    }
+
+    /**
+     * Record the lecturer's hour, when the class is over and the logbook says
+     * what was taught (unless the school does not ask for a logbook).
+     */
+    public function syncLecturerIfReady(): bool
+    {
+        if ($this->status !== self::STATUS_COMPLETED
+            || !AttendanceSetting::getValue('lecturer_attendance_auto_sync', true)) {
+            return false;
+        }
+
+        if (AttendanceSetting::getValue('require_logbook_completion', true)) {
+            $logbook = $this->logbook()->first();
+
+            if (!$logbook || !$logbook->is_completed) {
+                return false;
+            }
+        }
+
+        return (bool) $this->syncLecturerAttendance();
+    }
+
+    /** What became of the lecturer's hour, in words for the lecturer. */
+    public function hourNote(): string
+    {
+        if ($this->status !== self::STATUS_COMPLETED || !AttendanceSetting::getValue('lecturer_attendance_auto_sync', true)) {
+            return '';
+        }
+
+        if (!$this->lecturer_attendance_synced) {
+            return 'Your hour is recorded once the logbook has a topic.';
+        }
+
+        $ran = 'the class ran for ' . round($this->duration_percentage) . '% of its time';
+
+        return match ((int) $this->lecturer_attendance_status) {
+            self::ATTENDANCE_PRESENT => 'Your hour is recorded.',
+            self::ATTENDANCE_HALF_DAY => "Your hour is recorded as a half: {$ran}.",
+            default => "Your hour is recorded as not taught: {$ran}.",
+        };
+    }
+
+    /**
+     * Write the logbook, for every programme of the class.
+     *
+     * Only the fields given are written: each form shows some of them, and a
+     * form that left the others out used to wipe them. A logbook with a topic
+     * is complete; nothing on any screen ever said so before, so no logbook
+     * was ever complete and no lecturer's hour was ever recorded.
+     *
+     * Returns the number of class records written.
+     */
+    public function fillLogbook(array $fields, string $by = 'lecturer', ?int $repEnrollId = null): int
+    {
+        $allowed = ['topic_covered', 'content_summary', 'learning_objectives', 'teaching_methods',
+            'materials_used', 'assignments_given', 'remarks'];
+        $fields = array_intersect_key($fields, array_flip($allowed));
+        $count = 0;
+
+        foreach ($this->jointClass()->whereIn('status', [self::STATUS_IN_PROGRESS, self::STATUS_COMPLETED])->get() as $class) {
+            $logbook = ClassLogbook::firstOrNew(['class_session_id' => $class->id]);
+            $logbook->fill($fields);
+            $logbook->created_by ??= $class->teacher_id;
+            $logbook->updated_by = $by === 'lecturer' ? auth('web')->id() : null;
+
+            if ($repEnrollId) {
+                $logbook->class_rep_student_id = $repEnrollId;
+            }
+
+            $complete = $logbook->hasMinimumContent();
+            $logbook->completed_at = $complete ? ($logbook->completed_at ?? now()) : null;
+            $logbook->is_completed = $complete;
+            $logbook->save();
+
+            // The class record keeps a copy of what it has columns for.
+            $class->update(array_diff_key($fields, ['content_summary' => true]) + ['logbook_filled_by' => $by]);
+            $class->setRelation('logbook', $logbook);
+            $class->syncLecturerIfReady();
+            $count++;
+        }
+
+        return $count;
+    }
+
+    /**
+     * Take back a class that was started by mistake: its register, its logbook
+     * and what it wrote to the attendance records all go, and it is left
+     * waiting to be started, as before.
+     */
+    public function undoStart(): void
+    {
+        $this->clearRegister();
+        $this->logbook()->delete();
+        $this->update([
+            'status' => self::STATUS_PENDING,
+            'actual_start_time' => null,
+            'actual_end_time' => null,
+            'actual_duration_minutes' => null,
+            'class_rep_enroll_id' => null,
+            'logbook_delegated' => false,
+            'attendance_delegated' => false,
+            'remarks' => null,
+        ]);
+    }
+
+    /** Remove this class's register, and the attendance records it wrote. */
+    public function clearRegister(): void
+    {
+        foreach ($this->studentAttendances()->get() as $attendance) {
+            $row = $this->registerRow($attendance);
+
+            if ($row && $this->writtenByKiosk($row) && !$this->attendedAnotherToday($attendance)) {
+                $row->delete();
+            }
+
+            $attendance->delete();
+        }
+    }
+
+    /** The student's attendance record for this course on this day, if any. */
+    protected function registerRow($attendance)
+    {
+        return StudentAttendance::where('student_enroll_id', $attendance->student_enroll_id)
+            ->where('subject_id', $this->subject_id)
+            ->where('date', $this->getRawOriginal('date'))
+            ->first();
+    }
+
+    /** Was this attendance record written by the kiosk, and not by a person? */
+    protected function writtenByKiosk(StudentAttendance $row): bool
+    {
+        return str_contains((string) $row->note, '(Class Session)')
+            || $row->note === 'Auto-synced from Class Session Tracking';
+    }
+
+    /** Did the student scan in to another class of this course today? */
+    protected function attendedAnotherToday($attendance): bool
+    {
+        return StudentClassAttendance::where('student_enroll_id', $attendance->student_enroll_id)
+            ->where('id', '!=', $attendance->id)
+            ->whereNotNull('clock_in_time')
+            ->where('status', '!=', StudentClassAttendance::STATUS_INCOMPLETE)
+            ->whereHas('classSession', fn ($q) => $q->where('subject_id', $this->subject_id)
+                ->where('date', $this->getRawOriginal('date')))
+            ->exists();
     }
 
     /**
@@ -664,6 +869,16 @@ class ClassSession extends Model
      */
     protected function syncIncompleteToStudentAttendance($attendance)
     {
+        // The attendance records hold one mark per student, course and day.
+        // Somebody who sat through the morning class was turned absent by
+        // missing the afternoon one; and a student the office had excused, or
+        // the lecturer had marked by hand, was turned absent for not scanning.
+        $row = $this->registerRow($attendance);
+
+        if (($row && !$this->writtenByKiosk($row)) || $this->attendedAnotherToday($attendance)) {
+            return;
+        }
+
         // Mark as Absent (2) in main attendance table
         StudentAttendance::updateOrCreate(
             [

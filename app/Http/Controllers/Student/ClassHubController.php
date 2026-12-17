@@ -909,26 +909,14 @@ class ClassHubController extends Controller
             'remarks' => 'nullable|string|max:1000',
         ]);
 
-        // Update the session logbook fields
-        $session->update([
-            'topic_covered' => $request->topic_covered,
-            'learning_objectives' => $request->content_summary,
-            'assignments_given' => $request->assignments_given,
-            'remarks' => $request->remarks,
-            'logbook_filled_by' => 'class_rep',
-        ]);
-
-        // Also update or create the logbook record if exists
-        if ($session->logbook) {
-            $session->logbook->update([
-                'topic_covered' => $request->topic_covered,
-                'learning_objectives' => $request->content_summary,
-                'assignments_given' => $request->assignments_given,
-                'remarks' => $request->remarks,
-                'class_rep_student_id' => $enrollment->id,
-                'updated_by' => null, // Filled by student
-            ]);
-        }
+        // The same book the lecturer writes in, for every programme in the
+        // room. The rep's summary used to go in another field, on their own
+        // programme's record only, so the lecturer never saw it.
+        $session->fillLogbook(
+            $request->only(['topic_covered', 'content_summary', 'assignments_given', 'remarks']),
+            'class_rep',
+            $enrollment->id
+        );
 
         return response()->json([
             'status' => 'success',
@@ -973,26 +961,7 @@ class ClassHubController extends Controller
             'student_id' => 'required|string',
         ]);
 
-        // Extract student ID from scanned data (same logic as admin kiosk)
-        $scannedData = trim($request->student_id);
-        $studentIdentifier = $scannedData;
-        
-        // Check if scanned data is a URL containing student/verify/
-        if (preg_match('/student\/verify\/([^\/\?\s]+)/i', $scannedData, $matches)) {
-            $studentIdentifier = $matches[1];
-        }
-        // Also handle URL-encoded data
-        elseif (preg_match('/student%2Fverify%2F([^%\/\?\s]+)/i', $scannedData, $matches)) {
-            $studentIdentifier = urldecode($matches[1]);
-        }
-        // Check if it's just a full URL with the matricule at the end
-        elseif (filter_var($scannedData, FILTER_VALIDATE_URL)) {
-            $urlPath = parse_url($scannedData, PHP_URL_PATH);
-            if ($urlPath) {
-                $segments = explode('/', trim($urlPath, '/'));
-                $studentIdentifier = end($segments);
-            }
-        }
+        $studentIdentifier = ClassSession::studentNumber($request->student_id);
 
         // For joint classes, find all sessions with same subject/time that are in progress
         $jointSessionIds = [$session->id];
@@ -1052,30 +1021,11 @@ class ClassHubController extends Controller
             ]);
         }
 
-        // Clock in the student
-        $now = now();
-        $isLate = false;
-        $lateMinutes = 0;
-
-        // Check if late (if class has started more than 15 minutes ago)
-        if ($session->actual_start_time) {
-            $startTime = \Carbon\Carbon::parse($session->actual_start_time);
-            $gracePeriod = 15; // minutes
-            $lateMinutes = $now->diffInMinutes($startTime);
-            if ($lateMinutes > $gracePeriod) {
-                $isLate = true;
-            }
-        }
-
-        $attendance->update([
-            'clock_in_time' => $now,
-            'status' => $isLate ? StudentClassAttendance::STATUS_LATE : StudentClassAttendance::STATUS_PRESENT,
-            'is_late' => $isLate,
-            'late_minutes' => $isLate ? $lateMinutes : 0,
-            'marked_by_class_rep' => true,
-            'clock_in_device' => 'Class Rep Scanner',
-            'clock_in_ip' => $request->ip(),
-        ]);
+        // The same clock-in as the lecturer's scanner: one rule for "late" (it
+        // was a fixed 15 minutes here), and the attendance record is written
+        // at once instead of when the class ends.
+        $attendance->clockIn('Class Rep Scanner', $request->ip());
+        $attendance->update(['marked_by_class_rep' => true]);
 
         return response()->json([
             'status' => 'success',
@@ -1083,8 +1033,8 @@ class ClassHubController extends Controller
             'student' => $studentName,
             'matricule' => $attendance->matricule,
             'program' => $programName,
-            'clock_in_time' => $now->format('H:i'),
-            'is_late' => $isLate,
+            'clock_in_time' => $attendance->clock_in_time->format('H:i'),
+            'is_late' => $attendance->is_late,
             'action' => 'clock_in',
         ]);
     }

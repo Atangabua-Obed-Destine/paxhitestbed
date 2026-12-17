@@ -20,7 +20,7 @@ class EndExpiredClassSessions extends Command
      *
      * @var string
      */
-    protected $description = 'End all class sessions that are still in progress but have passed their scheduled end time. Marks students who clocked in but never clocked out as Absent.';
+    protected $description = 'End all class sessions that are still in progress but have passed their scheduled end time. Students who scanned in stay present unless automatic clock-out is switched off; the others are marked absent.';
 
     /**
      * Execute the console command.
@@ -55,6 +55,11 @@ class EndExpiredClassSessions extends Command
         
         $processed = 0;
         foreach ($expiredSessions as $session) {
+            // Ended a moment ago with the other programmes of its joint class.
+            if ($session->refresh()->status !== ClassSession::STATUS_IN_PROGRESS) {
+                continue;
+            }
+
             // Calculate the scheduled end time
             $scheduledEndTime = $session->scheduled_end_time;
             if ($scheduledEndTime instanceof Carbon) {
@@ -65,7 +70,7 @@ class EndExpiredClassSessions extends Command
             
             // Only end if we're past the scheduled end time
             if (now()->gt($endDateTime)) {
-                $subjectName = $session->subject->subject_name ?? 'Unknown';
+                $subjectName = $session->subject->code ?? 'Unknown';
                 $this->line("  - Ending session ID {$session->id}: {$subjectName} ({$session->scheduled_start_time} - {$session->scheduled_end_time})");
                 
                 // End the session at the scheduled end time
@@ -75,7 +80,7 @@ class EndExpiredClassSessions extends Command
         }
         
         $this->info("Processed {$processed} session(s).");
-        $this->info('All incomplete student attendances have been marked as Absent.');
+        $this->info('Students who scanned in stay present; the others are absent.');
         
         return Command::SUCCESS;
     }

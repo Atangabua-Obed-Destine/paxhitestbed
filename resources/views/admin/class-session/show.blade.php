@@ -232,7 +232,7 @@
                             </div>
                             <div class="col-6">
                                 <h6 class="text-muted">Head of Department</h6>
-                                @if($session->hod)
+                                @if($session->hod && \App\Models\AttendanceSetting::getValue('show_hod_on_logbook', true))
                                 <p class="mb-0">
                                     <strong>{{ $session->hod->first_name }} {{ $session->hod->last_name }}</strong>
                                 </p>
@@ -439,11 +439,8 @@
                         <div class="callout callout-{{ $question->answer ? 'success' : 'warning' }} py-2">
                             <div class="d-flex justify-content-between">
                                 <small class="text-muted">
-                                    {{ $question->student->first_name ?? 'Student' }} - {{ $question->created_at->format('H:i') }}
+                                    {{ $question->is_anonymous ? 'Anonymous' : ($question->student->first_name ?? 'Student') }} - {{ $question->created_at->format('H:i') }}
                                 </small>
-                                @if($question->is_anonymous)
-                                <span class="badge badge-secondary">Anonymous</span>
-                                @endif
                             </div>
                             <p class="mb-1"><strong>Q:</strong> {{ $question->question }}</p>
                             @if($question->answer)

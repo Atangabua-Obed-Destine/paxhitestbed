@@ -39,10 +39,15 @@ class ClassSessionController extends Controller
         // finalise the whole room's attendance), getActivity (which returns
         // the chat and the questioners' identities), toggleDelegation and
         // sendMessage/answerQuestion.
-        $this->middleware('permission:'.$this->access.'-view', ['only' => ['index', 'show', 'getDetails', 'getStudents', 'getStats', 'getActivity']]);
-        $this->middleware('permission:'.$this->access.'-create', ['only' => ['kiosk', 'startSession', 'endSession', 'createExtraClass', 'scan', 'scanClockOut', 'approveEarlyClockOut']]);
-        $this->middleware('permission:'.$this->access.'-edit', ['only' => ['updateLogbook', 'updateClassRep', 'toggleDelegation', 'sendMessage', 'answerQuestion']]);
-        $this->middleware('permission:'.$this->access.'-delete', ['only' => ['cancelSession']]);
+        //
+        // Everything a lecturer does to their own class on the kiosk goes by
+        // -create (or -edit, for the offices). The logbook, class rep, chat and
+        // answers asked for -edit alone, which no lecturer holds at either
+        // school, so every lecturer was refused them. Each of these actions
+        // also checks that the class is the caller's own.
+        $own = 'permission:'.$this->access.'-create|'.$this->access.'-edit';
+        $this->middleware('permission:'.$this->access.'-view', ['only' => ['index', 'show']]);
+        $this->middleware($own, ['only' => ['kiosk', 'startSession', 'endSession', 'cancelSession', 'createExtraClass', 'scan', 'scanClockOut', 'approveEarlyClockOut', 'updateLogbook', 'updateClassRep', 'toggleDelegation', 'sendMessage', 'answerQuestion', 'getDetails', 'getStudents', 'getStats', 'getActivity']]);
     }
 
     /**
@@ -70,13 +75,18 @@ class ClassSessionController extends Controller
         $data['faculties'] = Faculty::where('status', '1')->orderBy('title', 'asc')->get();
         $data['programs'] = Program::where('status', '1')->orderBy('title', 'asc')->get();
         $data['sessions'] = Session::where('status', '1')->orderBy('id', 'desc')->get();
-        $data['teachers'] = User::where('status', '1')
-            ->where('salary_type', 2) // Hourly staff
+        // Anybody who has held a class. Only staff paid by the hour used to be
+        // listed, so a full-time lecturer's classes could not be filtered.
+        $data['teachers'] = User::whereIn('id', ClassSession::query()->distinct()->select('teacher_id'))
             ->orderBy('first_name', 'asc')
             ->get();
 
         // Build query
         $query = ClassSession::with(['teacher', 'subject', 'program', 'semester', 'section', 'logbook']);
+
+        if (!$this->seesAllClasses()) {
+            $query->where('teacher_id', Auth::id());
+        }
 
         if ($program !== '0') {
             $query->where('program_id', $program);
@@ -141,6 +151,10 @@ class ClassSessionController extends Controller
             'alerts.student'
         ])->findOrFail($id);
 
+        // The page carries the class chat and who asked what, so a lecturer
+        // opens their own classes only - as on the kiosk.
+        abort_unless($this->seesAllClasses() || $data['session']->teacher_id === Auth::id(), 403);
+
         // Get student notes count for this session
         $data['notesCount'] = \App\Models\StudentClassNote::where('class_session_id', $id)
             ->whereNotNull('content')
@@ -180,11 +194,23 @@ class ClassSessionController extends Controller
         $dayName = strtolower(date('l', strtotime($today)));
         $dayOfWeek = $dayMapping[$dayName] ?? null;
         
+        // This year's timetable only. Last year's stays active, and its classes
+        // used to be offered here among today's, sometimes joined to them. A
+        // class whose programme has nobody in that semester is left out too:
+        // that is how the first semester's classes go once the second begins.
+        $currentYear = \App\Services\Academic\AssignedCourses::currentSession();
+
         $scheduledRoutines = collect();
-        if ($dayOfWeek) {
+        if ($dayOfWeek && $currentYear) {
             $scheduledRoutines = ClassRoutine::where('teacher_id', $teacherId)
+                ->where('session_id', $currentYear->id)
                 ->where('day', $dayOfWeek)
                 ->where('status', 1)
+                ->whereExists(fn ($q) => $q->selectRaw('1')->from('student_enrolls')
+                    ->where('student_enrolls.status', '1')
+                    ->whereColumn('student_enrolls.program_id', 'class_routines.program_id')
+                    ->whereColumn('student_enrolls.session_id', 'class_routines.session_id')
+                    ->whereColumn('student_enrolls.semester_id', 'class_routines.semester_id'))
                 ->with(['subject', 'program', 'semester', 'section', 'session'])
                 ->orderBy('start_time', 'asc')
                 ->get();
@@ -215,11 +241,21 @@ class ClassSessionController extends Controller
                 ]
             );
             
-            $session->load(['subject', 'program', 'semester', 'section', 'studentAttendances']);
+            // A class moved on the timetable after the kiosk was first opened
+            // today takes its new times, until it is started.
+            if ($session->status === ClassSession::STATUS_PENDING && !$session->wasRecentlyCreated) {
+                $session->update([
+                    'scheduled_start_time' => $routine->start_time,
+                    'scheduled_end_time' => $routine->end_time,
+                ]);
+            }
+
+            $session->load(['subject', 'program', 'semester', 'section', 'logbook']);
+            $session->registered = $session->rosterEnrolments()->count();
             $data['scheduled_sessions'][] = $session;
             
             // Group by time slot + subject for joint class detection
-            $key = $routine->start_time . '_' . $routine->end_time . '_' . \App\Services\Academic\CourseGroups::key((int) $routine->subject_id);
+            $key = $routine->start_time . '_' . \App\Services\Academic\CourseGroups::key((int) $routine->subject_id);
             if (!isset($data['joint_sessions'][$key])) {
                 $data['joint_sessions'][$key] = [
                     'subject' => $routine->subject,
@@ -233,23 +269,14 @@ class ClassSessionController extends Controller
             $data['joint_sessions'][$key]['programs'][] = $routine->program;
         }
         
-        // Mark sessions that are part of a joint class (more than one program)
-        foreach ($data['joint_sessions'] as $key => $jointGroup) {
-            $isJoint = count($jointGroup['sessions']) > 1;
-            foreach ($jointGroup['sessions'] as $session) {
-                $session->is_joint_class = $isJoint;
-                $session->joint_programs = $isJoint ? $jointGroup['programs'] : [];
-                $session->joint_key = $key;
-            }
-        }
-
         // Get any extra classes added for today
         $data['extra_sessions'] = ClassSession::where('teacher_id', $teacherId)
             ->where('date', $today)
             ->where('is_extra_class', true)
-            ->with(['subject', 'program', 'semester', 'section', 'studentAttendances'])
+            ->with(['subject', 'program', 'semester', 'section', 'logbook'])
             ->orderBy('scheduled_start_time', 'asc')
-            ->get();
+            ->get()
+            ->each(fn ($s) => $s->registered = $s->rosterEnrolments()->count());
 
         // Group extra sessions for joint class detection (same subject + start time)
         $data['extra_joint_sessions'] = [];
@@ -268,87 +295,79 @@ class ClassSessionController extends Controller
             $data['extra_joint_sessions'][$key]['programs'][] = $extraSession->program;
         }
 
-        // Mark extra sessions that are part of a joint class (more than one program)
-        foreach ($data['extra_joint_sessions'] as $key => $jointGroup) {
-            $isJoint = count($jointGroup['sessions']) > 1;
-            foreach ($jointGroup['sessions'] as $extraSession) {
-                $extraSession->is_joint_class = $isJoint;
-                $extraSession->joint_programs = $isJoint ? $jointGroup['programs'] : [];
-                $extraSession->joint_key = $key;
-            }
-        }
-
-        // Get current active session if any
-        $data['active_session'] = ClassSession::where('teacher_id', $teacherId)
+        // The class being taken: the one asked for (?class=), or whichever runs.
+        $running = ClassSession::where('teacher_id', $teacherId)
             ->where('date', $today)
             ->where('status', ClassSession::STATUS_IN_PROGRESS)
-            ->with(['subject', 'program', 'semester', 'section', 'studentAttendances.studentEnroll.student'])
-            ->first();
+            ->with(['subject', 'program', 'semester', 'section', 'logbook'])
+            ->orderBy('scheduled_start_time')->orderBy('id')
+            ->get();
+        $data['active_session'] = $running->firstWhere('id', (int) $request->query('class')) ?? $running->first();
 
-        // For joint classes, get ALL active sessions and ALL students across programs
-        $data['joint_active_sessions'] = [];
-        $data['all_joint_students'] = collect();
-        $data['joint_session_ids'] = [];
-        
-        if ($data['active_session']) {
-            // Find the joint key for this active session
-            $activeJointKey = null;
-            foreach ($data['joint_sessions'] as $key => $jointGroup) {
-                foreach ($jointGroup['sessions'] as $jSession) {
-                    if ($jSession->id === $data['active_session']->id) {
-                        $activeJointKey = $key;
-                        break 2;
-                    }
-                }
-            }
-            
-            if ($activeJointKey && count($data['joint_sessions'][$activeJointKey]['sessions']) > 1) {
-                // This is a joint class - get all active sessions in this joint group
-                $data['joint_active_sessions'] = ClassSession::where('teacher_id', $teacherId)
-                    ->where('date', $today)
-                    ->where('status', ClassSession::STATUS_IN_PROGRESS)
-                    ->where('subject_id', $data['active_session']->subject_id)
-                    ->where('scheduled_start_time', $data['active_session']->scheduled_start_time)
-                    ->with(['subject', 'program', 'semester', 'section', 'studentAttendances.studentEnroll.student'])
-                    ->get();
-                
-                $data['joint_session_ids'] = $data['joint_active_sessions']->pluck('id')->toArray();
-                
-                // Collect all students from all joint sessions
-                foreach ($data['joint_active_sessions'] as $jSession) {
-                    foreach ($jSession->studentAttendances as $attendance) {
-                        $attendance->session_program = $jSession->program;
-                        $data['all_joint_students']->push($attendance);
-                    }
-                }
-            }
-        }
+        // Earlier classes that still want something from the lecturer: never
+        // ended, or ended without a topic, which keeps the hour unrecorded.
+        $needLogbook = AttendanceSetting::getValue('require_logbook_completion', true);
+        $data['unfinished'] = ClassSession::where('teacher_id', $teacherId)
+            ->whereBetween('date', [now()->subDays(self::LOGBOOK_DAYS)->toDateString(), now()->subDay()->toDateString()])
+            ->where(fn ($q) => $q->where('status', ClassSession::STATUS_IN_PROGRESS)
+                ->when($needLogbook, fn ($q) => $q->orWhere(fn ($q) => $q->where('status', ClassSession::STATUS_COMPLETED)
+                    ->whereDoesntHave('logbook', fn ($l) => $l->where('is_completed', true)))))
+            ->with(['subject', 'program'])
+            ->orderByDesc('date')->orderBy('scheduled_start_time')
+            ->get()
+            ->unique(fn ($s) => $s->getRawOriginal('date') . $s->getRawOriginal('scheduled_start_time')
+                . \App\Services\Academic\CourseGroups::key((int) $s->subject_id))
+            ->values();
 
         // Settings
         $data['settings'] = AttendanceSetting::getAllAsArray();
         $data['allow_extra_classes'] = AttendanceSetting::getValue('allow_extra_classes', true);
 
-        // Available subjects and programs for extra class
-        $data['subjects'] = Subject::where('status', 1)
-            ->with(['classes', 'programs'])
-            ->whereHas('classes', function($query) use ($teacherId) {
-                $query->where('teacher_id', $teacherId);
-            })
-            ->orderBy('code', 'asc')
+        // What an extra class can be for: the courses this lecturer teaches
+        // this year, with or without a class hour on the timetable.
+        $teacherClasses = $this->taughtThisYear($teacherId)
+            ->with(['subject', 'program', 'session', 'semester', 'section'])
             ->get();
+        $byCourse = $teacherClasses->groupBy('subject_id');
 
-        // Get all programs, sessions, semesters the teacher has classes for
-        $teacherClasses = ClassRoutine::where('teacher_id', $teacherId)
-            ->where('status', 1)
-            ->with(['program', 'session', 'semester', 'section'])
-            ->get();
-        
+        $data['subjects'] = $teacherClasses->pluck('subject')->filter(fn ($s) => $s && $s->status == 1)
+            ->unique('id')->sortBy('code')->values()
+            ->each(fn ($subject) => $subject->setRelation('classes', $byCourse->get($subject->id, collect())));
         $data['programs'] = $teacherClasses->pluck('program')->filter()->unique('id')->values();
         $data['academic_sessions'] = $teacherClasses->pluck('session')->filter()->unique('id')->values();
         $data['semesters'] = $teacherClasses->pluck('semester')->filter()->unique('id')->values();
         $data['sections'] = $teacherClasses->pluck('section')->filter()->unique('id')->values();
 
         return view($this->view.'.kiosk', $data);
+    }
+
+    /** Days a lecturer has to finish the logbook of a class. */
+    private const LOGBOOK_DAYS = 7;
+
+    /** Offices and heads of department see every class; a lecturer, their own. */
+    private function seesAllClasses(): bool
+    {
+        $user = Auth::user();
+
+        return $user->can($this->access.'-edit') || $user->can($this->access.'-delete');
+    }
+
+    /** The classes, timetabled or not, this lecturer teaches this year. */
+    private function taughtThisYear(int $teacherId)
+    {
+        return ClassRoutine::withAssigned()->where('teacher_id', $teacherId)
+            ->where('status', 1)
+            ->where('session_id', optional(\App\Services\Academic\AssignedCourses::currentSession())->id);
+    }
+
+    /** The student's line on the register of any of these classes. */
+    private function registerLine(array $sessionIds, string $number): ?StudentClassAttendance
+    {
+        return StudentClassAttendance::whereIn('class_session_id', $sessionIds)
+            ->where(fn ($q) => $q->where('matricule', $number)
+                ->orWhereHas('studentEnroll.student', fn ($s) => $s->where('student_id', $number)))
+            ->with(['studentEnroll.student', 'classSession.program'])
+            ->first();
     }
 
     /**
@@ -371,6 +390,28 @@ class ClassSessionController extends Controller
                 ], 403);
             }
 
+            if ($session->getRawOriginal('date') !== date('Y-m-d')) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => "Only today's classes can be started."
+                ], 400);
+            }
+
+            // One class at a time. A second one used to start behind the first,
+            // and the kiosk had no way to reach it.
+            $open = ClassSession::where('teacher_id', Auth::id())
+                ->where('date', $session->getRawOriginal('date'))
+                ->where('status', ClassSession::STATUS_IN_PROGRESS)
+                ->whereNotIn('id', $session->jointClass()->pluck('id'))
+                ->with('subject')->first();
+
+            if ($open) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'End ' . ($open->subject->code ?? 'the running class') . ' first. It is still running.'
+                ], 409);
+            }
+
             // Check if already started
             if ($session->status !== ClassSession::STATUS_PENDING) {
                 return response()->json([
@@ -390,33 +431,9 @@ class ClassSessionController extends Controller
         $session->start();
 
         // Create logbook entry
-        ClassLogbook::create([
-            'class_session_id' => $session->id,
-            'created_by' => Auth::id(),
-        ]);
+        ClassLogbook::firstOrCreate(['class_session_id' => $session->id], ['created_by' => Auth::id()]);
 
-        // Get enrolled students for this class
-        $enrolledStudents = StudentEnroll::where('status', '1')
-            ->where('program_id', $session->program_id)
-            ->where('session_id', $session->session_id)
-            ->where('semester_id', $session->semester_id)
-            ->when($session->section_id, function($query) use ($session) {
-                $query->where('section_id', $session->section_id);
-            })
-            ->with('subjects')
-            ->whereHas('subjects', function($query) use ($session) {
-                $query->where('subject_id', $session->subject_id);
-            })
-            ->with('student')
-            ->whereHas('student', function($query) {
-                $query->where('status', '1');
-            })
-            ->get();
-
-        // Group by unique matricule
-        $uniqueStudents = $enrolledStudents->groupBy('matricule')->map(function($group) {
-            return $group->sortByDesc('id')->first();
-        });
+        $uniqueStudents = $session->rosterEnrolments();
 
         // Pre-create attendance records for all enrolled students
         foreach ($uniqueStudents as $enroll) {
@@ -482,6 +499,7 @@ class ClassSessionController extends Controller
     {
         $request->validate([
             'session_id' => 'required|exists:class_sessions,id',
+            'topic_covered' => 'nullable|string|max:500',
         ]);
 
         $session = ClassSession::findOrFail($request->session_id);
@@ -502,80 +520,57 @@ class ClassSessionController extends Controller
             ], 400);
         }
 
-        // Find all joint sessions (same teacher, date, subject, start time) that are in progress
-        $jointSessions = ClassSession::where('teacher_id', $session->teacher_id)
-            ->where('date', $session->getRawOriginal('date'))
-            ->sameCourseAs($session->subject_id)
-            ->where('scheduled_start_time', $session->getRawOriginal('scheduled_start_time'))
-            ->where('status', ClassSession::STATUS_IN_PROGRESS)
-            ->get();
-
-        $endedCount = 0;
-        $totalPresent = 0;
-        $totalClockedOut = 0;
-
-        foreach ($jointSessions as $jointSession) {
-            // End the session
-            $jointSession->end();
-            $endedCount++;
-
-            // (The close of anyone still clocked in happens inside end(),
-            // before absentees are marked. It used to be here, after end()
-            // had already finalised everyone, where it could never match.)
-
-            // Mark students who never clocked in as absent
-            $jointSession->studentAttendances()
-                ->whereNull('clock_in_time')
-                ->update(['status' => StudentClassAttendance::STATUS_ABSENT]);
-
-            // Sync lecturer attendance if enabled and logbook is complete (or not required)
-            $requireLogbook = AttendanceSetting::getValue('require_logbook_completion', true);
-            $autoSync = AttendanceSetting::getValue('lecturer_attendance_auto_sync', true);
-            
-            if ($autoSync) {
-                $logbook = $jointSession->logbook;
-                if (!$requireLogbook || ($logbook && $logbook->is_completed)) {
-                    $jointSession->syncLecturerAttendance();
-                }
-            }
-
-            $totalPresent += $jointSession->present_count;
-            $totalClockedOut += $jointSession->clocked_out_count;
+        // A topic typed as the class is ended goes in the logbook first, so the
+        // lecturer's hour is recorded with it.
+        if ($request->filled('topic_covered')) {
+            $session->fillLogbook(['topic_covered' => $request->topic_covered]);
         }
 
-        // Refresh the original session for response data
+        $ids = $session->jointClass()->where('status', ClassSession::STATUS_IN_PROGRESS)->pluck('id');
+
+        // Ends every programme in the room. A class left open on an earlier
+        // day closes at its timetabled end, not days long.
+        $session->refresh();
+        $session->end($session->getRawOriginal('date') < date('Y-m-d') ? $session->scheduled_end_time : now());
         $session->refresh();
 
-        $message = $endedCount > 1 
-            ? "Joint class ended successfully! ({$endedCount} sessions)" 
-            : 'Class session ended successfully!';
+        $classes = StudentClassAttendance::whereIn('class_session_id', $ids);
+        $count = $ids->count();
 
         return response()->json([
             'status' => 'success',
-            'message' => $message,
+            'message' => $count > 1 ? "Joint class ended ({$count} programmes)." : 'Class ended.',
             'session' => [
                 'id' => $session->id,
                 'end_time' => $session->actual_end_time->format('H:i:s'),
                 'duration_minutes' => $session->actual_duration_minutes,
                 'duration_percentage' => $session->duration_percentage,
-                'present_count' => $endedCount > 1 ? $totalPresent : $session->present_count,
-                'clocked_out_count' => $endedCount > 1 ? $totalClockedOut : $session->clocked_out_count,
-                'ended_sessions_count' => $endedCount,
+                'present_count' => (clone $classes)->whereNotNull('clock_in_time')->count(),
+                'total_count' => (clone $classes)->count(),
+                'ended_sessions_count' => $count,
+                'hour_note' => $session->hourNote(),
             ]
         ]);
     }
 
     /**
-     * Cancel a class session.
+     * Take a class back: 'undo' one that was started by mistake, say that one
+     * was 'not_held', or 'reopen' one that was put down as not held.
+     *
+     * A class that was held - somebody scanned in - can only be ended. Before
+     * this there was no way back from a mistaken start but to end the class,
+     * which marked the whole room absent.
      */
     public function cancelSession(Request $request)
     {
         $request->validate([
             'session_id' => 'required|exists:class_sessions,id',
+            'action' => 'nullable|in:undo,not_held,reopen',
             'reason' => 'nullable|string|max:500',
         ]);
 
         $session = ClassSession::findOrFail($request->session_id);
+        $action = $request->action ?? 'not_held';
 
         // Verify teacher owns this session
         if ($session->teacher_id !== Auth::id()) {
@@ -585,22 +580,47 @@ class ClassSessionController extends Controller
             ], 403);
         }
 
-        // Cannot cancel completed sessions
-        if ($session->status === ClassSession::STATUS_COMPLETED) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Cannot cancel a completed session.'
-            ], 400);
+        $refuse = fn (string $why) => response()->json(['status' => 'error', 'message' => $why], 400);
+
+        if ($session->getRawOriginal('date') !== date('Y-m-d')) {
+            return $refuse("Only today's classes can be changed.");
         }
 
-        $session->update([
-            'status' => ClassSession::STATUS_CANCELLED,
-            'remarks' => $request->reason ?? 'Cancelled by lecturer',
-        ]);
+        $classes = $session->jointClass()->get();
+
+        if ($action === 'reopen') {
+            $classes->where('status', ClassSession::STATUS_CANCELLED)
+                ->each(fn ($class) => $class->update(['status' => ClassSession::STATUS_PENDING, 'remarks' => null]));
+
+            return response()->json(['status' => 'success', 'message' => 'The class can be started again.']);
+        }
+
+        if (StudentClassAttendance::whereIn('class_session_id', $classes->pluck('id'))->whereNotNull('clock_in_time')->exists()) {
+            return $refuse('Students have scanned in to this class. End it instead.');
+        }
+
+        if ($classes->contains(fn ($class) => $class->lecturer_attendance_synced)) {
+            return $refuse('Your hour for this class is already recorded, so it cannot be taken back.');
+        }
+
+        \Illuminate\Support\Facades\DB::transaction(function () use ($classes, $action, $request) {
+            foreach ($classes as $class) {
+                if ($class->status !== ClassSession::STATUS_PENDING) {
+                    $class->undoStart();
+                }
+
+                if ($action === 'not_held') {
+                    $class->update([
+                        'status' => ClassSession::STATUS_CANCELLED,
+                        'remarks' => $request->reason ?: 'Not held',
+                    ]);
+                }
+            }
+        });
 
         return response()->json([
             'status' => 'success',
-            'message' => 'Class session cancelled.'
+            'message' => $action === 'undo' ? 'The class is back to not started. Nothing was recorded.' : 'Put down as not held.'
         ]);
     }
 
@@ -633,7 +653,34 @@ class ClassSessionController extends Controller
         }
 
         // Determine program IDs - support both single and multiple
-        $programIds = $request->program_ids ?? [$request->program_id];
+        $programIds = array_unique($request->program_ids ?? [$request->program_id]);
+
+        // Their own courses only, this year. The form lists nothing else, but
+        // the register, and the lecturer's hour, hang on what is posted here.
+        $taught = $this->taughtThisYear($teacherId)
+            ->where('subject_id', $request->subject_id)
+            ->where('semester_id', $request->semester_id)
+            ->pluck('program_id')->map(fn ($id) => (int) $id)->all();
+
+        if ((int) $request->session_id !== (int) optional(\App\Services\Academic\AssignedCourses::currentSession())->id
+            || array_diff(array_map('intval', $programIds), $taught)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'You do not teach this course to that programme and semester this year.'
+            ], 403);
+        }
+
+        // The same class twice, or one already on today's list.
+        $clash = ClassSession::where('teacher_id', $teacherId)->where('date', $today)
+            ->where('subject_id', $request->subject_id)->whereIn('program_id', $programIds)
+            ->whereTime('scheduled_start_time', $request->start_time)->exists();
+
+        if ($clash) {
+            return response()->json([
+                'status' => 'error',
+                'message' => "This class is already on today's list at that time."
+            ], 422);
+        }
         $createdSessions = [];
 
         // Create a session for each program (joint class support)
@@ -703,28 +750,7 @@ class ClassSessionController extends Controller
             ], 400);
         }
 
-        // Extract student ID from scanned data
-        // ID cards contain verification URLs like: http://localhost/paxhitest/student/verify/PAX25ABC001
-        // We need to extract just the matricule from it
-        $scannedData = trim($request->student_id);
-        $studentIdentifier = $scannedData;
-        
-        // Check if scanned data is a URL containing student/verify/
-        if (preg_match('/student\/verify\/([^\/\?\s]+)/i', $scannedData, $matches)) {
-            $studentIdentifier = $matches[1];
-        }
-        // Also handle URL-encoded data
-        elseif (preg_match('/student%2Fverify%2F([^%\/\?\s]+)/i', $scannedData, $matches)) {
-            $studentIdentifier = urldecode($matches[1]);
-        }
-        // Check if it's just a full URL with the matricule at the end
-        elseif (filter_var($scannedData, FILTER_VALIDATE_URL)) {
-            $urlPath = parse_url($scannedData, PHP_URL_PATH);
-            if ($urlPath) {
-                $segments = explode('/', trim($urlPath, '/'));
-                $studentIdentifier = end($segments);
-            }
-        }
+        $studentIdentifier = ClassSession::studentNumber($request->student_id);
 
         // For joint classes, find all sessions with same subject/time that are in progress
         $jointSessionIds = [$session->id];
@@ -740,30 +766,46 @@ class ClassSessionController extends Controller
             $jointSessionIds = $jointSessions;
         }
 
-        // Find student attendance record - look across all joint sessions
-        $attendance = StudentClassAttendance::whereIn('class_session_id', $jointSessionIds)
-            ->where(function($query) use ($studentIdentifier) {
-                $query->where('matricule', $studentIdentifier)
-                    ->orWhereHas('studentEnroll.student', function($q) use ($studentIdentifier) {
-                        $q->where('student_id', $studentIdentifier);
-                    });
-            })
-            ->with(['studentEnroll.student', 'classSession.program'])
-            ->first();
+        $attendance = $this->registerLine($jointSessionIds, $studentIdentifier);
+
+        // Registered for the course since the class was started: add them now.
+        if (!$attendance) {
+            foreach (ClassSession::whereIn('id', $jointSessionIds)->get() as $class) {
+                $enrol = $class->rosterEnrolments()->first(fn ($e) => strcasecmp((string) $e->matricule, $studentIdentifier) === 0
+                    || strcasecmp((string) optional($e->student)->student_id, $studentIdentifier) === 0);
+
+                if ($enrol) {
+                    StudentClassAttendance::firstOrCreate(
+                        ['class_session_id' => $class->id, 'student_enroll_id' => $enrol->id],
+                        ['matricule' => $enrol->matricule, 'status' => StudentClassAttendance::STATUS_ABSENT]
+                    );
+                    $attendance = $this->registerLine([$class->id], $studentIdentifier);
+                    break;
+                }
+            }
+        }
 
         if (!$attendance) {
-            $programInfo = count($jointSessionIds) > 1 ? ' (checked ' . count($jointSessionIds) . ' programs)' : '';
+            $enrol = StudentEnroll::where('matricule', $studentIdentifier)
+                ->orWhereHas('student', fn ($q) => $q->where('student_id', $studentIdentifier))
+                ->with('student')->latest('id')->first();
+            $student = optional($enrol)->student;
+
             return response()->json([
                 'status' => 'error',
-                'message' => 'Student not found in this class. Scanned: ' . $studentIdentifier . $programInfo
+                'message' => $student
+                    ? $student->first_name . ' ' . $student->last_name . ' is not registered for '
+                        . ($session->subject->code ?? 'this course') . '. Send them to the registry.'
+                    : 'No student has the number "' . \Illuminate\Support\Str::limit($studentIdentifier, 40) . '".'
             ], 404);
         }
-        
+
         // Use the session from the found attendance (important for joint classes)
         $attendanceSession = $attendance->classSession ?? $session;
 
-        // Get device info
-        $device = $request->header('User-Agent') ?? 'Unknown';
+        // How it came in: the records tell a card from a number typed by hand
+        // (a handheld scanner types too).
+        $device = ($request->how === 'typed' ? 'Typed - ' : 'Camera - ') . ($request->header('User-Agent') ?? 'Unknown');
         $ip = $request->ip();
 
         // Toggle scan
@@ -817,20 +859,6 @@ class ClassSessionController extends Controller
             ->where('has_clocked_out', true)->count();
         $totalCount = StudentClassAttendance::whereIn('class_session_id', $jointSessionIds)->count();
 
-        // Check if this was the first clock-in (to initialize the session timer)
-        $isFirstClockIn = $result['action'] === 'clock_in' && $presentCount === 1;
-        $firstClockInTime = null;
-        $calculatedEndTime = null;
-        $scheduledDurationMinutes = null;
-        
-        if ($isFirstClockIn) {
-            // Refresh the session to get the updated first_clock_in_time
-            $session->refresh();
-            $firstClockInTime = $session->first_clock_in_time ? $session->first_clock_in_time->toISOString() : null;
-            $calculatedEndTime = $session->calculated_end_time ? $session->calculated_end_time->toISOString() : null;
-            $scheduledDurationMinutes = $session->scheduled_duration_minutes;
-        }
-
         return response()->json([
             'status' => 'success',
             'message' => $result['message'],
@@ -841,12 +869,11 @@ class ClassSessionController extends Controller
             'program' => $programName,
             'is_late' => $attendance->is_late,
             'is_joint_class' => count($jointSessionIds) > 1,
-            'is_first_clock_in' => $isFirstClockIn,
-            'first_clock_in_time' => $firstClockInTime,
-            'calculated_end_time' => $calculatedEndTime,
-            'scheduled_duration_minutes' => $scheduledDurationMinutes,
+            // Scanning out after the timetabled end can end the class for all.
+            'session_ended' => $session->fresh()->status === ClassSession::STATUS_COMPLETED,
             'stats' => [
                 'present' => $presentCount,
+                'late' => StudentClassAttendance::whereIn('class_session_id', $jointSessionIds)->where('is_late', true)->count(),
                 'clocked_out' => $clockedOutCount,
                 'total' => $totalCount,
             ]
@@ -960,63 +987,32 @@ class ClassSessionController extends Controller
             ], 403);
         }
 
-        // Find all joint sessions (same teacher, date, subject, start time)
-        $jointSessions = ClassSession::where('teacher_id', $session->teacher_id)
-            ->where('date', $session->getRawOriginal('date'))
-            ->sameCourseAs($session->subject_id)
-            ->where('scheduled_start_time', $session->getRawOriginal('scheduled_start_time'))
-            ->get();
-
-        $updatedCount = 0;
-        $logbook = null;
-
-        foreach ($jointSessions as $jointSession) {
-            $logbook = ClassLogbook::updateOrCreate(
-                ['class_session_id' => $jointSession->id],
-                [
-                    'topic_covered' => $request->topic_covered,
-                    'content_summary' => $request->content_summary,
-                    'learning_objectives' => $request->learning_objectives,
-                    'teaching_methods' => $request->teaching_methods,
-                    'materials_used' => $request->materials_used,
-                    'assignments_given' => $request->assignments_given,
-                    'remarks' => $request->remarks,
-                    'updated_by' => Auth::id(),
-                ]
-            );
-
-            // Also update all logbook fields in session for quick reference
-            $jointSession->update([
-                'topic_covered' => $request->topic_covered,
-                'learning_objectives' => $request->learning_objectives,
-                'teaching_methods' => $request->teaching_methods,
-                'materials_used' => $request->materials_used,
-                'assignments_given' => $request->assignments_given,
-                'remarks' => $request->remarks,
-            ]);
-
-            // Check if should mark as complete
-            if ($request->mark_complete && $logbook->hasMinimumContent()) {
-                $logbook->markAsCompleted();
-                
-                // Sync lecturer attendance if session is completed
-                if ($jointSession->status === ClassSession::STATUS_COMPLETED) {
-                    $jointSession->syncLecturerAttendance();
-                }
-            }
-
-            $updatedCount++;
+        if ($session->getRawOriginal('date') < now()->subDays(self::LOGBOOK_DAYS)->toDateString()) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'The logbook of a class can be filled for ' . self::LOGBOOK_DAYS . ' days. Ask the office.'
+            ], 403);
         }
 
-        $message = $updatedCount > 1 
-            ? "Logbook updated for all {$updatedCount} joint sessions!" 
-            : 'Logbook updated successfully!';
+        $count = $session->fillLogbook($request->only(['topic_covered', 'content_summary', 'learning_objectives',
+            'teaching_methods', 'materials_used', 'assignments_given', 'remarks']));
+
+        if (!$count) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Start the class first.'
+            ], 400);
+        }
+
+        $session->refresh();
+        $complete = (bool) optional($session->logbook)->is_completed;
 
         return response()->json([
             'status' => 'success',
-            'message' => $message,
-            'is_completed' => $logbook ? $logbook->is_completed : false,
-            'updated_sessions_count' => $updatedCount,
+            'message' => $complete ? 'Logbook saved.' : 'Logbook saved, but it has no topic yet, so it is not complete.',
+            'is_completed' => $complete,
+            'hour_note' => $session->hourNote(),
+            'updated_sessions_count' => $count,
         ]);
     }
 
@@ -1040,13 +1036,17 @@ class ClassSessionController extends Controller
             ], 403);
         }
 
-        // Find all joint sessions (same teacher, date, subject, start time)
-        $jointSessions = ClassSession::where('teacher_id', $session->teacher_id)
-            ->where('date', $session->getRawOriginal('date'))
-            ->sameCourseAs($session->subject_id)
-            ->where('scheduled_start_time', $session->getRawOriginal('scheduled_start_time'))
-            ->get();
-        
+        $jointSessions = $session->jointClass()->get();
+
+        // The rep can be handed the register, so it is one of this class.
+        if ($request->class_rep_enroll_id && !StudentClassAttendance::whereIn('class_session_id', $jointSessions->pluck('id'))
+            ->where('student_enroll_id', $request->class_rep_enroll_id)->exists()) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'The class representative must be a student of this class.'
+            ], 422);
+        }
+
         // Update all joint sessions
         foreach ($jointSessions as $jointSession) {
             $jointSession->update(['class_rep_enroll_id' => $request->class_rep_enroll_id]);
@@ -1327,12 +1327,11 @@ class ClassSessionController extends Controller
             ], 403);
         }
         
-        // Check if session is from today (only allow editing on same day)
-        $today = date('Y-m-d');
-        if ($session->date->format('Y-m-d') !== $today) {
+        // The logbook can be finished for a week; the register is today's only.
+        if ($session->getRawOriginal('date') < now()->subDays(self::LOGBOOK_DAYS)->toDateString()) {
             return response()->json([
                 'status' => 'error',
-                'message' => 'This session is locked. You can only edit sessions from today.'
+                'message' => 'The logbook of a class can be filled for ' . self::LOGBOOK_DAYS . ' days. Ask the office.'
             ], 403);
         }
 
@@ -1366,6 +1365,8 @@ class ClassSessionController extends Controller
                     'clock_in_time' => $attendance->clock_in_time ? $attendance->clock_in_time->format('H:i:s') : null,
                     'clock_out_time' => $attendance->clock_out_time ? $attendance->clock_out_time->format('H:i:s') : null,
                     'has_clocked_out' => $attendance->has_clocked_out,
+                    'status' => $attendance->status,
+                    'status_label' => $attendance->status_label,
                 ]);
             }
         }
@@ -1381,6 +1382,11 @@ class ClassSessionController extends Controller
                 'program' => $session->program,
                 'actual_start_time' => $session->actual_start_time ? $session->actual_start_time->format('H:i:s') : null,
                 'actual_end_time' => $session->actual_end_time ? $session->actual_end_time->format('H:i:s') : null,
+                'date' => $session->date->format('D, d M Y'),
+                'is_today' => $session->getRawOriginal('date') === date('Y-m-d'),
+                'hour_note' => $session->hourNote(),
+                'content_summary' => $logbook->content_summary ?? null,
+                'assignments_given' => $logbook->assignments_given ?? $session->assignments_given,
                 'topic_covered' => $logbook->topic_covered ?? $session->topic_covered,
                 'learning_objectives' => $logbook->learning_objectives ?? $session->learning_objectives,
                 'teaching_methods' => $logbook->teaching_methods ?? $session->teaching_methods,
@@ -1422,38 +1428,9 @@ class ClassSessionController extends Controller
             ], 403);
         }
         
-        // Extract student ID from scanned data (same logic as scan method)
-        $scannedData = trim($request->student_id);
-        $studentIdentifier = $scannedData;
-        
-        // Check if scanned data is a URL containing student/verify/
-        if (preg_match('/student\/verify\/([^\/\?\s]+)/i', $scannedData, $matches)) {
-            $studentIdentifier = $matches[1];
-        }
-        // Also handle URL-encoded data
-        elseif (preg_match('/student%2Fverify%2F([^%\/\?\s]+)/i', $scannedData, $matches)) {
-            $studentIdentifier = urldecode($matches[1]);
-        }
-        // Check if it's just a full URL with the matricule at the end
-        elseif (filter_var($scannedData, FILTER_VALIDATE_URL)) {
-            $urlPath = parse_url($scannedData, PHP_URL_PATH);
-            if ($urlPath) {
-                $segments = explode('/', trim($urlPath, '/'));
-                $studentIdentifier = end($segments);
-            }
-        }
-        
-        // Find student attendance record
-        $attendance = StudentClassAttendance::where('class_session_id', $session->id)
-            ->where(function($query) use ($studentIdentifier) {
-                $query->where('matricule', $studentIdentifier)
-                    ->orWhereHas('studentEnroll.student', function($q) use ($studentIdentifier) {
-                        $q->where('student_id', $studentIdentifier);
-                    });
-            })
-            ->with('studentEnroll.student')
-            ->first();
-        
+        $studentIdentifier = ClassSession::studentNumber($request->student_id);
+        $attendance = $this->registerLine($session->jointClass()->pluck('id')->all(), $studentIdentifier);
+
         if (!$attendance) {
             return response()->json([
                 'status' => 'error',
@@ -1477,7 +1454,10 @@ class ClassSessionController extends Controller
         }
         
         // Check if already clocked out
-        if ($attendance->has_clocked_out) {
+        // "Incomplete" is somebody who scanned in, left without scanning out,
+        // and was put down as absent when the class ended: the one case this
+        // is for. They were marked as clocked out too, so it refused them all.
+        if ($attendance->has_clocked_out && $attendance->status !== StudentClassAttendance::STATUS_INCOMPLETE) {
             return response()->json([
                 'status' => 'warning',
                 'message' => $studentName . ' has already clocked out at ' . $attendance->clock_out_time->format('H:i:s'),
@@ -1489,11 +1469,13 @@ class ClassSessionController extends Controller
         // Clock out via QR scan
         $clockOutTime = now()->format('H:i:s');
         $attendance->update([
-            'clock_out_time' => $clockOutTime,
+            'clock_out_time' => now(),
+            'status' => $attendance->is_late ? StudentClassAttendance::STATUS_LATE : StudentClassAttendance::STATUS_PRESENT,
             'has_clocked_out' => true,
             'clock_out_device' => 'QR Scan - ' . ($request->header('User-Agent') ?? 'Unknown'),
             'clock_out_ip' => $request->ip(),
         ]);
+        $attendance->syncToStudentAttendance();
         
         return response()->json([
             'status' => 'success',
@@ -1583,7 +1565,10 @@ class ClassSessionController extends Controller
                 return [
                     'id' => $q->id,
                     'question' => $q->question,
-                    'student_name' => $q->student ? $q->student->first_name . ' ' . $q->student->last_name : 'Unknown',
+                    // An anonymous question stays anonymous: the name used to be
+                    // sent and only hidden on the screen.
+                    'student_name' => $q->is_anonymous ? null
+                        : ($q->student ? $q->student->first_name . ' ' . $q->student->last_name : 'Unknown'),
                     'program' => $program,
                     'is_anonymous' => $q->is_anonymous,
                     'is_answered' => $q->is_answered,

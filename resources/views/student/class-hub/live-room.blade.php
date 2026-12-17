@@ -701,7 +701,7 @@
                         <div class="form-group">
                             <label><i class="fas fa-list-ul mr-1"></i> Content Summary</label>
                             <textarea class="form-control" name="content_summary" id="delegateContentSummary" rows="3" 
-                                      placeholder="Brief summary of what was taught...">{{ $session->learning_objectives ?? '' }}</textarea>
+                                      placeholder="Brief summary of what was taught...">{{ $session->logbook->content_summary ?? '' }}</textarea>
                         </div>
                         <div class="form-group">
                             <label><i class="fas fa-tasks mr-1"></i> Assignments Given</label>
@@ -1328,7 +1328,6 @@ function appendMessage(msg, isOwn = false) {
         </div>
     `;
     container.appendChild(div);
-    lastMessageId = msg.id;
 }
 
 function scrollChatToBottom() {
@@ -1338,13 +1337,20 @@ function scrollChatToBottom() {
     }
 }
 
-// Poll for new messages every 3 seconds
+// Look for new messages every 10 seconds, and not while the page is hidden. At
+// every 3 seconds, one class on the campus Wi-Fi made enough requests to have
+// the whole campus locked out by the flood limit.
 setInterval(function() {
-    fetch(`{{ route('student.class-hub.get-messages', $session->id) }}?last_id=${lastMessageId}`)
+    if (document.hidden) return;
+
+    fetch(`{{ route('student.class-hub.get-messages', $session->id) }}?last_id=${lastMessageId}`, { headers: { 'Accept': 'application/json' } })
     .then(response => response.json())
     .then(data => {
         if (data.messages && data.messages.length > 0) {
             data.messages.forEach(msg => {
+                // Only what the server sends moves the mark on: sending a
+                // message used to move it past others not yet shown.
+                lastMessageId = Math.max(lastMessageId, msg.id);
                 if (msg.student_id != studentId) {
                     appendMessage(msg, false);
                 }
@@ -1353,7 +1359,7 @@ setInterval(function() {
         }
     })
     .catch(error => console.error('Poll messages error:', error));
-}, 3000);
+}, 10000);
 
 // Auto-save notes
 document.getElementById('noteContent')?.addEventListener('input', function() {

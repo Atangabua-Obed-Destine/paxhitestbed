@@ -47,8 +47,14 @@ class DDoSProtection
         }
         
         // Rate limiting - use config value
-        $requests = $this->countWithin('ddos_protection:' . $ip, 60);
-        $maxRequests = config('security.ddos.max_requests_per_minute', 500);
+        // The pages that look for news by themselves (class chat, the kiosk)
+        // are counted apart, with a limit of their own: a few classes on one
+        // campus connection must not use up the allowance of everybody else.
+        $polling = $request->isMethod('GET') && $request->is(config('security.ddos.polling_paths', []));
+        $requests = $this->countWithin(($polling ? 'ddos_polling:' : 'ddos_protection:') . $ip, 60);
+        $maxRequests = $polling
+            ? config('security.ddos.max_polls_per_minute', 3000)
+            : config('security.ddos.max_requests_per_minute', 500);
         
         if ($requests > $maxRequests) {
             // Log the attack attempt

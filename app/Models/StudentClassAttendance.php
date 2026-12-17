@@ -286,6 +286,12 @@ class StudentClassAttendance extends Model
             return ['success' => false, 'message' => "Please wait {$remainingSeconds} seconds before scanning again.", 'action' => 'cooldown'];
         }
 
+        // Schools that only take the first scan: a second one changes nothing.
+        if ($this->clock_in_time && !$lecturerApproved
+            && AttendanceSetting::getValue('student_multi_scan_mode', 'toggle') === 'first_in') {
+            return ['success' => false, 'message' => 'Already recorded at ' . $this->clock_in_time->format('H:i') . '.', 'action' => 'already_in'];
+        }
+
         // If not clocked in yet, clock in
         if (!$this->clock_in_time) {
             $this->clockIn($device, $ip);
