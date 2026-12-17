@@ -31,6 +31,9 @@ class InstallmentPaymentVerificationController extends Controller
         $this->view = 'admin.installment-payment-verification';
         $this->path = 'installment-receipts';
         $this->access = 'payment-plan';
+
+        // The same right as the payment verification screen, which does this too.
+        $this->middleware('permission:payment-receipt-verify');
     }
 
     /**

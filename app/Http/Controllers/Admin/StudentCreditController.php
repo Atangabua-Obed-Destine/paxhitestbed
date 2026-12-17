@@ -23,6 +23,11 @@ class StudentCreditController extends Controller
         $this->view = 'admin.student-credits';
         $this->access = 'student-credits';
         $this->creditService = $creditService;
+
+        // Seen by whoever sees the fees report (the menu asks for the same);
+        // money is moved by whoever receives fees.
+        $this->middleware('permission:fees-student-report|fees-student-quick-received');
+        $this->middleware('permission:fees-student-quick-received', ['except' => ['index', 'show', 'studentCredits', 'pendingRefunds', 'approvedRefunds']]);
     }
 
     /**

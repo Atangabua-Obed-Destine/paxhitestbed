@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Pages whose right used to control only the menu: without it they stay shut,
+ * Pages whose right used to control only the menu, or that asked for none: without it they stay shut,
  * with it they open. Rolled back: php scripts/menu_locks_test.php
  */
 
@@ -29,6 +29,15 @@ $pages = [
     'partial-payment-report-view' => ['GET partial-payment-report.index', 'GET partial-payment-report.export'],
     'payment-account-report-cashflow' => ['GET payment-account-report.cashflow'],
     'payment-account-report-summary' => ['GET payment-account-report.summary'],
+    'fees-student-report' => ['GET student-credits.index', 'GET student-credits.show'],
+    'fees-student-quick-received' => ['POST student-credits.request-refund', 'POST student-credits.approve-refund', 'POST student-credits.reject-refund', 'POST student-credits.process-refund', 'POST student-credits.apply-to-fee'],
+    'payment-receipt-verify' => ['GET installment-payment-verification.show', 'POST installment-payment-verification.approve', 'POST installment-payment-verification.reject'],
+    'fixed-asset-list' => ['GET fixed-assets.register', 'GET fixed-assets.depreciation-report', 'GET fixed-assets.depreciation-summary'],
+    'fixed-asset-dispose' => ['POST fixed-assets.dispose'],
+    // Posting it is not tried with the right: on a live site it would really be worked out.
+    'fixed-asset-depreciation' => ['POST fixed-assets.calculate-depreciation', 'POST fixed-assets.post-depreciation'],
+    'income-view' => ['GET income.report'],
+    'expense-view' => ['GET expense.report'],
     'payment-account-report-statement' => ['GET payment-account-report.unlinked', 'GET payment-account-report.statement', 'POST payment-account-report.link'],
 ];
 
@@ -50,7 +59,7 @@ $open = function (string $page) use ($app, $http, $person, $host) {
     $url = "https://$host/" . preg_replace('/\{\w+\}/', '0', $route->uri());
     Auth::forgetGuards();
     Auth::guard('web')->setUser(User::find($person->id));
-    $request = Illuminate\Http\Request::create($url, $method, [], [], [], ['REMOTE_ADDR' => '127.0.0.1', 'HTTP_ACCEPT' => 'text/html']);
+    $request = Illuminate\Http\Request::create($url, $method, $method === 'POST' ? ['reviewed' => 1] : [], [], [], ['REMOTE_ADDR' => '127.0.0.1', 'HTTP_ACCEPT' => 'text/html']);
     $session = app('session')->driver('array'); $session->flush(); $session->start(); $request->setLaravelSession($session);
     $level = ob_get_level(); ob_start();
     $code = $http->handle($request)->getStatusCode();
@@ -60,7 +69,13 @@ $open = function (string $page) use ($app, $http, $person, $host) {
 };
 
 foreach ($pages as $right => $list) {
-    foreach ($list as $page) { $code = $open($page); $check("without $right: $page gave $code", $code === 403); }
+    foreach ($list as $page) {
+        if ($page === 'POST fixed-assets.dispose') { // the asset is looked for first, so ask the route itself
+            $check('fixed-assets.dispose asks for its right', in_array("permission:$right", app('router')->getRoutes()->getByName('admin.fixed-assets.dispose')->gatherMiddleware(), true));
+            continue;
+        }
+        $code = $open($page); $check("without $right: $page gave $code", $code === 403);
+    }
 }
 
 // The same person, given each right directly, gets in (an empty form is sent back, record 0 is not found).
@@ -69,7 +84,7 @@ foreach ($pages as $right => $list) {
 }
 app(Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
 foreach ($pages as $right => $list) {
-    foreach ($list as $page) { $code = $open($page); $check("with $right: $page gave $code", in_array($code, str_ends_with($page, '.summary') ? [200, 500] : [200, 302, 404], true)); } // the summary page was never built
+    foreach ($list as $page) { if ($right === 'fixed-asset-depreciation') { continue; } $code = $open($page); $check("with $right: $page gave $code", in_array($code, str_ends_with($page, '.summary') ? [200, 500] : [200, 302, 404], true)); } // the summary page was never built
 }
 DB::rollBack();
 
