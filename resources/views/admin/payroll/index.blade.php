@@ -205,7 +205,9 @@
                             <table class="display table nowrap table-striped table-hover" style="width:100%">
                                 <thead>
                                     <tr>
+                                        @can($access.'-action')
                                         <th style="width: 28px;"><input type="checkbox" id="payrollPickAll" title="{{ __('Tick all') }}"></th>
+                                        @endcan
                                         <th>{{ __('field_staff_id') }}</th>
                                         <th>{{ __('field_name') }}</th>
                                         <th>{{ __('field_department') }}</th>
@@ -220,7 +222,9 @@
                                   @foreach( $rows as $key => $row )
                                   @if($row->status == 1)
                                     <tr>
+                                        @can($access.'-action')
                                         <td><input type="checkbox" class="payroll-pick" name="users[]" value="{{ $row->id }}" form="payrollBulkForm"></td>
+                                        @endcan
                                         <td>
                                             <a href="{{ route('admin.user.show', $row->id) }}">
                                                 #{{ $row->staff_id }}

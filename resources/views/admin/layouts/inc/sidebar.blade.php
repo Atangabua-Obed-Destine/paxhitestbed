@@ -727,8 +727,7 @@
                 <li class="{{ Request::is('admin/staff/staff-note*') ? 'active' : '' }}"><a href="{{ route('admin.staff-note.index') }}" class="">{{ trans_choice('module_staff_note', 2) }}</a></li>
                 @endcanany
 
-                {{-- the page itself asks for all three rights --}}
-                @can(['payroll-view', 'payroll-action', 'payroll-print'])
+                @can('payroll-view')
                 <li class="{{ Request::is('admin/staff/payroll') ? 'active' : '' }}"><a href="{{ route('admin.payroll.index') }}" class="">{{ trans_choice('module_payroll', 2) }}</a></li>
                 @endcan
 

@@ -56,11 +56,12 @@ class PayrollController extends Controller
         $this->access = 'payroll';
 
 
-        $this->middleware('permission:'.$this->access.'-action', ['only' => ['index','generate','preview','store','pay','unpay','bulk','bankFile','emailPayslip']]);
+        // Looking at the list asks for -view alone; every button on it asks for its own right.
+        $this->middleware('permission:'.$this->access.'-action', ['only' => ['generate','preview','store','pay','unpay','bulk','bankFile','emailPayslip']]);
         $this->middleware('permission:'.$this->access.'-approve', ['only' => ['approve']]);
         $this->middleware('permission:'.$this->access.'-view', ['only' => ['index']]);
         $this->middleware('permission:'.$this->access.'-report', ['only' => ['report']]);
-        $this->middleware('permission:'.$this->access.'-print', ['only' => ['index','print']]);
+        $this->middleware('permission:'.$this->access.'-print', ['only' => ['print']]);
     }
 
     /**
