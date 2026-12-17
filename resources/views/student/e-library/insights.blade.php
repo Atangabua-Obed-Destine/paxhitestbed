@@ -1,4 +1,5 @@
 @extends('student.layouts.master')
+@section('title', __('Reading Insights'))
 @section('content')
 
 <!-- Page Header -->
@@ -45,7 +46,7 @@
     @else
         <!-- Statistics Cards -->
         <div class="row mb-4">
-            <div class="col-md-3 col-sm-6 mb-3">
+            <div class="col-md-3 col-6 mb-3">
                 <div class="card border-0 shadow-sm text-center">
                     <div class="card-body">
                         <div class="text-primary mb-2">
@@ -56,7 +57,7 @@
                     </div>
                 </div>
             </div>
-            <div class="col-md-3 col-sm-6 mb-3">
+            <div class="col-md-3 col-6 mb-3">
                 <div class="card border-0 shadow-sm text-center">
                     <div class="card-body">
                         <div class="text-success mb-2">
@@ -67,7 +68,7 @@
                     </div>
                 </div>
             </div>
-            <div class="col-md-3 col-sm-6 mb-3">
+            <div class="col-md-3 col-6 mb-3">
                 <div class="card border-0 shadow-sm text-center">
                     <div class="card-body">
                         <div class="text-warning mb-2">
@@ -78,7 +79,7 @@
                     </div>
                 </div>
             </div>
-            <div class="col-md-3 col-sm-6 mb-3">
+            <div class="col-md-3 col-6 mb-3">
                 <div class="card border-0 shadow-sm text-center">
                     <div class="card-body">
                         <div class="text-info mb-2">
@@ -156,7 +157,7 @@
                         <div class="d-flex mb-3 pb-3 border-bottom">
                             <div class="mr-3">
                                 @if($activity->book->cover_image)
-                                <img src="{{ asset('uploads/e-library/covers/' . $activity->book->cover_image) }}" 
+                                <img src="{{ $activity->book->cover_url }}" onerror="this.onerror=null;this.src='{{ asset('dashboard/images/book-cover.svg') }}';" 
                                      alt="{{ $activity->book->title }}" 
                                      class="rounded" 
                                      style="width: 50px; height: 70px; object-fit: cover;">
@@ -169,7 +170,7 @@
                             </div>
                             <div class="flex-fill">
                                 <h6 class="mb-1">{{ $activity->book->title }}</h6>
-                                <small class="text-muted">{{ $activity->book->authors }}</small>
+                                <small class="text-muted">{{ $activity->book->authors_list }}</small>
                                 <div class="progress mt-2" style="height: 5px;">
                                     <div class="progress-bar bg-success" 
                                          role="progressbar" 
@@ -197,7 +198,7 @@
                 <div class="card border-0 shadow-sm" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);">
                     <div class="card-body text-center text-white py-4">
                         <i class="fas fa-magic fa-3x mb-3"></i>
-                        <h5 class="mb-3">Get Personalized Recommendations</h5>
+                        <h5 class="mb-3 text-white">Get Personalized Recommendations</h5>
                         <p class="mb-3">
                             Based on your reading history, our AI can suggest books tailored to your taste.
                         </p>
@@ -212,7 +213,7 @@
                 <div class="card border-0 shadow-sm" style="background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);">
                     <div class="card-body text-center text-white py-4">
                         <i class="fas fa-trophy fa-3x mb-3"></i>
-                        <h5 class="mb-3">Reading Goals & Challenges</h5>
+                        <h5 class="mb-3 text-white">Reading Goals & Challenges</h5>
                         <p class="mb-3">
                             Set reading goals and track your progress. Challenge yourself to read more!
                         </p>

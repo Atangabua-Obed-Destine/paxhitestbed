@@ -54,6 +54,8 @@
 
         <!-- fontawesome icon -->
         <link rel="stylesheet" href="{{ asset('dashboard/fonts/fontawesome/css/fontawesome-all.min.css') }}">
+        <!-- the e-library's icon names, drawn with fontawesome -->
+        <link rel="stylesheet" href="{{ asset('dashboard/css/mdi-icons.css') }}?v={{ @filemtime(public_path('dashboard/css/mdi-icons.css')) }}">
         <!-- data tables css -->
         <link rel="stylesheet" href="{{ asset('dashboard/plugins/data-tables/css/datatables.min.css') }}">
         <!-- material datetimepicker css -->
@@ -74,6 +76,9 @@
 
         {{-- Page specific styles --}}
         @stack('styles')
+
+        {{-- The portal on a phone. The media attribute is what keeps it off a laptop. --}}
+        <link rel="stylesheet" media="screen and (max-width: 991px)" href="{{ asset('dashboard/css/student-phone.css') }}?v={{ @filemtime(public_path('dashboard/css/student-phone.css')) }}">
 
         <!-- Custom notification badge styles -->
         <style>

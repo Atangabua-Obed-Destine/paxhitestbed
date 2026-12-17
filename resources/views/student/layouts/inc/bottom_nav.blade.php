@@ -32,10 +32,10 @@
         <span class="app-tab-ico">
             <i class="{{ $tab['icon'] }}" aria-hidden="true"></i>
             @if($tab['badge'])
-            {{-- Something is owed. A dot, not a figure: the figure belongs on
-                 the Fees screen, and it carries a label for a reader who
-                 cannot see it. --}}
-            <span class="app-tab-dot" role="img" aria-label="{{ __('nav_fees_due') }}"></span>
+            {{-- Something is owed, or a class is on. A dot, not a figure: the
+                 figure belongs on the screen itself, and it carries a label
+                 for a reader who cannot see it. --}}
+            <span class="app-tab-dot" role="img" aria-label="{{ $tab['badge'] }}"></span>
             @endif
         </span>
         <span>{{ $tab['label'] }}</span>

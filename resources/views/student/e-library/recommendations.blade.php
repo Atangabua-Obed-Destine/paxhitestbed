@@ -1,4 +1,5 @@
 @extends('student.layouts.master')
+@section('title', __('AI Book Recommendations'))
 @section('content')
 
 <!-- Page Header -->

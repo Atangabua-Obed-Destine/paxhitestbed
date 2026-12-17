@@ -2,7 +2,7 @@
     <a href="{{ route('student.e-library.show', $book->id) }}" class="text-decoration-none">
         <div class="position-relative">
             @if($book->cover_image)
-                <img src="{{ asset('uploads/e-library/covers/' . $book->cover_image) }}" class="card-img-top book-cover" alt="{{ $book->title }}">
+                <img src="{{ $book->cover_url }}" onerror="this.onerror=null;this.src='{{ asset('dashboard/images/book-cover.svg') }}';" class="card-img-top book-cover" alt="{{ $book->title }}">
             @else
                 <div class="book-cover-placeholder" style="background: linear-gradient(135deg, {{ $book->category->color ?? '#667eea' }}88, {{ $book->category->color ?? '#764ba2' }}AA);">
                     <i class="mdi mdi-book mdi-48px text-white"></i>

@@ -406,7 +406,7 @@
 
                             <div class="cr-table-flush">
                                 <div class="table-responsive">
-                                    <table class="table cr-table">
+                                    <table class="table cr-table" data-ph="compact">
                                         <thead>
                                             <tr>
                                                 <th>{{ __('field_code') }}</th>
@@ -492,7 +492,7 @@
                         <div class="card-block">
                             <div class="cr-table-flush">
                                 <div class="table-responsive">
-                                    <table class="table cr-table">
+                                    <table class="table cr-table" data-ph="compact">
                                         <thead>
                                             <tr>
                                                 <th>{{ __('field_code') }}</th>

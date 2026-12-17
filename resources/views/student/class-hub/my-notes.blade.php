@@ -11,6 +11,10 @@
     margin-bottom: 25px;
 }
 
+.notes-header h2 {
+    color: inherit;
+}
+
 .note-card {
     background: white;
     border-radius: 15px;
@@ -103,7 +107,7 @@
     box-shadow: 0 5px 15px rgba(0,0,0,0.08);
 }
 
-.empty-notes i {
+.empty-notes > i {
     font-size: 4rem;
     color: #ddd;
     margin-bottom: 20px;
@@ -132,7 +136,7 @@
                     </div>
                 </div>
                 <div class="col-md-4 text-right">
-                    <a href="{{ route('student.class-hub.index') }}" class="btn btn-light btn-sm">
+                    <a href="{{ route('student.class-hub.index') }}" class="btn btn-light btn-sm ph-no">
                         <i class="fas fa-arrow-left mr-1"></i> Class Hub
                     </a>
                     @if($notes->count() > 0)
@@ -255,7 +259,7 @@
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title">Delete Note</h5>
-                <button type="button" class="close" data-dismiss="modal">
+                <button type="button" class="close" data-dismiss="modal" data-bs-dismiss="modal">
                     <span>&times;</span>
                 </button>
             </div>
@@ -263,7 +267,7 @@
                 <p>Are you sure you want to delete this note? This action cannot be undone.</p>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-secondary" data-dismiss="modal" data-bs-dismiss="modal">Cancel</button>
                 <form id="deleteNoteForm" method="POST" style="display:inline;">
                     @csrf
                     @method('DELETE')

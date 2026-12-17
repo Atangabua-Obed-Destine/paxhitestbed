@@ -42,6 +42,7 @@
         <a href="{{ route('student.leave-impersonation') }}" class="btn btn-sm btn-danger ml-3">Leave Impersonation Mode</a>
     </div>
     <style>
+        :root { --imp-h: 50px; }   /* read by the phone stylesheet */
         .site-announcement { top: 50px !important; }
         /* Add some extra top padding when impersonating */
         .pcoded-header { top: calc(50px + var(--notice-h, 0px)) !important; }
@@ -111,18 +112,14 @@
             </a>
             @endif
             @endif
-            {{-- Phones only (CSS): the session/semester chips are hidden there,
-                 so the same facts sit here, beside the menu button. --}}
-            @if(!empty($currentSemesterTitle) || $currentSession)
-            <div class="m-context" title="{{ $currentSemesterTitle }}{{ $currentSemesterTitle && $currentSession ? ' · ' : '' }}{{ $currentSession->title ?? '' }}">
-                @if(!empty($currentSemesterTitle))
-                <span class="m-context-main">{{ $currentSemesterTitle }}</span>
-                @endif
-                @if($currentSession)
-                <span class="m-context-sub"><i class="fas fa-graduation-cap"></i>{{ $currentSession->title }}</span>
+            {{-- Phones only (CSS): which page this is, and under it the facts
+                 the session/semester chips carry on a laptop. --}}
+            <div class="m-context">
+                <span class="m-context-main">@yield('title', $setting->title ?? config('app.name'))</span>
+                @if(!empty($currentSemesterTitle) || $currentSession)
+                <span class="m-context-sub">{{ collect([$currentSession->title ?? null, $currentSemesterTitle])->filter()->implode(' · ') }}</span>
                 @endif
             </div>
-            @endif
         </div>
         <!-- mobile-header button hidden by CSS -->
         <a class="mobile-menu" id="mobile-header" href="#!">
@@ -603,6 +600,8 @@
                         @include('student.layouts.inc.registration-deadline')
                     @endunless
 
+                    @include('student.layouts.inc.section_tabs')
+
                     <!-- Start Content-->
                     @yield('content')
                     <!-- End Content-->
@@ -868,7 +867,7 @@
                     <a href="{{ route('student.course-registration.index') }}" class="btn btn-primary btn-lg" style="background: linear-gradient(135deg, #667eea, #764ba2); border: none; padding: 12px 30px; font-weight: 600; border-radius: 8px;">
                         <i class="fas fa-clipboard-list me-2"></i> Register Courses Now
                     </a>
-                    <button type="button" class="btn btn-light btn-lg" data-dismiss="modal" style="padding: 12px 30px; font-weight: 600; border-radius: 8px; border: 2px solid #e0e0e0;">
+                    <button type="button" class="btn btn-light btn-lg" data-dismiss="modal" data-bs-dismiss="modal" style="padding: 12px 30px; font-weight: 600; border-radius: 8px; border: 2px solid #e0e0e0;">
                         <i class="fas fa-check me-2"></i> I'll Do It Later
                     </button>
                 </div>
@@ -1076,6 +1075,7 @@
                     
                     // Always show the button
                     $('#progression-button-container').fadeIn();
+                    $('#appMoreProgression').prop('hidden', false).find('span').text($.trim($('#progression-button').clone().children('span').remove().end().text()));
 
                     // And raise the modal itself when there is something to see:
                     // either they can move, or something is holding them up
@@ -1096,6 +1096,7 @@
                         .addClass('btn-outline-secondary')
                         .html('<i class="fas fa-tasks"></i> {{ __("Progression Status") }}');
                     $('#progression-button-container').fadeIn();
+                    $('#appMoreProgression').prop('hidden', false).find('span').text($.trim($('#progression-button').clone().children('span').remove().end().text()));
                 }
             });
         }

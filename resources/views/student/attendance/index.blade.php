@@ -70,6 +70,8 @@
                         @php
                         $start = $selected_year.'-'.$selected_month.'-01';
                         $date = $selected_year.'-'.$selected_month.'-01';
+                        // The days a register was taken. A phone shows these and the totals; the empty days only push them off the screen.
+                        $register_days = collect($attendances)->map(fn ($mark) => (int) date('j', strtotime($mark->date)))->unique()->flip();
                         @endphp
                         <!-- [ Data table ] start -->
                         <div class="table-responsive">
@@ -79,7 +81,7 @@
                                         <th>{{ __('field_subject') }}</th>
                                         @for($i = 0; $i < \Carbon\Carbon::parse($start)->daysInMonth; ++$i)
 
-                                            <th class='text-center'>
+                                            <th class="text-center {{ $register_days->has($i + 1) ? '' : 'ph-no' }}">
                                                 {{ date('d', strtotime($date)) }}
                                             </th>
 
@@ -102,7 +104,7 @@
                                     <tr>
                                         <td>{{ $row->code }}</td>
                                         @for($i = 0; $i < \Carbon\Carbon::parse($start)->daysInMonth; ++$i)
-                                        <td>
+                                        <td class="{{ $register_days->has($i + 1) ? '' : 'ph-no' }}">
                                             @if(isset($attendances))
                                             @foreach($attendances as $attendance)
                                                 @if($attendance->subject_id == $row->id && date("Y-m-d", strtotime($attendance->date)) == $atten_date)

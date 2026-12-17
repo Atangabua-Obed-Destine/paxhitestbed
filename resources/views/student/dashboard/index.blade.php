@@ -498,8 +498,8 @@
                             <span>{{ optional($sem['session'])->title }} · {{ trans_choice('{1} one course|[2,*] :n courses', count($sem['courses']), ['n' => count($sem['courses'])]) }} · {{ __(':n passed', ['n' => $passedHere]) }}</span>
                         </summary>
                         <div class="et-table-wrap">
-                            <table class="et-table">
-                                <thead><tr><th>{{ __('Code') }}</th><th>{{ __('Course') }}</th><th class="num">{{ __('Credits') }}</th><th>{{ __('Type') }}</th><th>{{ __('Result') }}</th><th class="num">{{ __('Mark') }}</th><th class="num">{{ __('Attempt') }}</th></tr></thead>
+                            <table class="et-table" data-ph="compact">
+                                <thead><tr><th>{{ __('Code') }}</th><th>{{ __('Course') }}</th><th class="num">{{ __('Credits') }}</th><th>{{ __('Type') }}</th><th>{{ __('Result') }}</th><th class="num">{{ __('Mark') }}</th><th class="num" data-ph="above1">{{ __('Attempt') }}</th></tr></thead>
                                 <tbody>
                                     @foreach($sem['courses'] as $course)
                                     @php $type = $typeMap[$course['type']] ?? [__('Other'), 'muted']; @endphp
@@ -529,7 +529,7 @@
         @endif
 
         {{-- ══ Everything in the portal ══ --}}
-        <section class="et-section" aria-labelledby="et-dir-title">
+        <section class="et-section ph-no" aria-labelledby="et-dir-title">
             <div class="et-section-head">
                 <h2 class="et-section-title" id="et-dir-title">{{ __('Everything in your portal') }}</h2>
             </div>

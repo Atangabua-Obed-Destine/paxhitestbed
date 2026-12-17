@@ -587,8 +587,8 @@ class ELibraryController extends Controller
             'total_downloads' => EBook::sum('downloads_count'),
             'total_favorites' => EBook::sum('favorites_count'),
             'active_readers' => EBookReading::where('last_read_at', '>=', now()->subDays(30))
-                                            ->distinct('user_id')
-                                            ->count('user_id'),
+                                            ->selectRaw("COUNT(DISTINCT COALESCE(CONCAT('s', student_id), CONCAT('u', user_id))) as n")
+                                            ->value('n'),
             'total_reviews' => EBookReview::count(),
             'avg_rating' => EBook::where('rating_avg', '>', 0)->avg('rating_avg') ?? 0,
             'completed_reads' => EBookReading::whereNotNull('completed_at')->count(),
@@ -633,12 +633,13 @@ class ELibraryController extends Controller
                 'date' => now()->subDays($i)->format('M d'),
                 'views' => 0, // In production, track daily views
                 'downloads' => 0, // In production, track daily downloads
-                'new_readers' => EBookReading::whereDate('started_at', $date)->distinct('user_id')->count('user_id'),
+                'new_readers' => EBookReading::whereDate('started_at', $date)->selectRaw("COUNT(DISTINCT COALESCE(CONCAT('s', student_id), CONCAT('u', user_id))) as n")->value('n'),
             ]);
         }
         
         // Recent Activity
         $data['recentActivity'] = collect();
+        $who = fn ($record) => $record->student ? trim($record->student->first_name . ' ' . $record->student->last_name) : ($record->user->name ?? __('Someone'));
         
         // Recent books added
         $recentBooks = EBook::orderBy('created_at', 'desc')->take(5)->get();
@@ -651,27 +652,27 @@ class ELibraryController extends Controller
         }
         
         // Recent reviews
-        $recentReviews = EBookReview::with(['book', 'user'])
+        $recentReviews = EBookReview::with(['book', 'user', 'student'])
                                     ->orderBy('created_at', 'desc')
                                     ->take(5)
                                     ->get();
         foreach ($recentReviews as $review) {
             $data['recentActivity']->push([
                 'type' => 'review',
-                'message' => "{$review->user->name} reviewed '{$review->book->title}'",
+                'message' => "{$who($review)} reviewed '{$review->book->title}'",
                 'time' => $review->created_at->diffForHumans(),
             ]);
         }
         
         // Recent reading activity
-        $recentReadings = EBookReading::with(['book', 'user'])
+        $recentReadings = EBookReading::with(['book', 'user', 'student'])
                                       ->orderBy('last_read_at', 'desc')
                                       ->take(5)
                                       ->get();
         foreach ($recentReadings as $reading) {
             $data['recentActivity']->push([
                 'type' => 'reading',
-                'message' => "{$reading->user->name} is reading '{$reading->book->title}' ({$reading->progress_percentage}%)",
+                'message' => "{$who($reading)} is reading '{$reading->book->title}' ({$reading->progress_percentage}%)",
                 'time' => $reading->last_read_at->diffForHumans(),
             ]);
         }

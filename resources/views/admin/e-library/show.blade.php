@@ -27,7 +27,7 @@
                     <div class="row">
                         <div class="col-md-3">
                             @if($book->cover_image)
-                                <img src="{{ asset('uploads/e-library/covers/' . $book->cover_image) }}" alt="{{ $book->title }}" class="img-thumbnail w-100" style="max-height: 400px; object-fit: cover;">
+                                <img src="{{ $book->cover_url }}" alt="{{ $book->title }}" class="img-thumbnail w-100" style="max-height: 400px; object-fit: cover;">
                             @else
                                 <div class="bg-light d-flex align-items-center justify-content-center" style="height: 400px;">
                                     <i class="mdi mdi-book mdi-48px text-muted"></i>
@@ -195,7 +195,7 @@
                                 <tbody>
                                     @foreach($book->reviews as $review)
                                         <tr>
-                                            <td>{{ $review->student ? $review->student->name : ($review->user ? $review->user->name : 'Unknown') }}</td>
+                                            <td>{{ $review->student ? trim($review->student->first_name . ' ' . $review->student->last_name) : ($review->user ? $review->user->name : 'Unknown') }}</td>
                                             <td>
                                                 @for($i = 1; $i <= 5; $i++)
                                                     <i class="mdi mdi-star{{ $i <= $review->rating ? '' : '-outline' }} text-warning"></i>
@@ -281,7 +281,7 @@
                                 <div class="list-group-item px-0">
                                     <div class="d-flex justify-content-between align-items-center">
                                         <div>
-                                            <strong>{{ $reading->student ? $reading->student->name : ($reading->user ? $reading->user->name : 'Unknown') }}</strong>
+                                            <strong>{{ $reading->student ? trim($reading->student->first_name . ' ' . $reading->student->last_name) : ($reading->user ? $reading->user->name : 'Unknown') }}</strong>
                                             <br>
                                             <small class="text-muted">{{ $reading->last_read_at ? $reading->last_read_at->diffForHumans() : 'N/A' }}</small>
                                         </div>

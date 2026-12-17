@@ -26,7 +26,8 @@
                             </h5>
                             <p class="mb-2">{{ __('msg_partial_payment_reminder_message') }}</p>
                             
-                            <div class="table-responsive mt-3">
+                            {{-- Not on a phone: the same fees, with the same button, are the first cards below. --}}
+                            <div class="table-responsive mt-3 ph-no">
                                 <table class="table table-sm table-bordered bg-white">
                                     <thead class="thead-light">
                                         <tr>
@@ -102,9 +103,7 @@
                             </div>
                         </div>
                     </div>
-                    <button type="button" class="close" data-dismiss="alert" aria-label="Close">
-                        <span aria-hidden="true">&times;</span>
-                    </button>
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="{{ __('Close') }}"></button>
                 </div>
             </div>
         </div>
@@ -128,8 +127,8 @@
                                         <th>{{ __('field_semester') }}</th>
                                         <th>{{ __('field_fees_type') }}</th>
                                         <th>{{ __('field_fee') }}</th>
-                                        <th>{{ __('field_discount') }}</th>
-                                        <th>{{ __('field_fine_amount') }}</th>
+                                        <th data-ph="nonzero">{{ __('field_discount') }}</th>
+                                        <th data-ph="nonzero">{{ __('field_fine_amount') }}</th>
                                         <th>{{ __('field_net_amount') }}</th>
                                         <th>{{ __('field_paid_amount') }}</th>
                                         <th>{{ __('field_remaining_balance') }}</th>

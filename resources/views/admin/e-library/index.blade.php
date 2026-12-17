@@ -159,7 +159,7 @@
                                     <tr>
                                         <td>
                                             @if($book->cover_image)
-                                                <img src="{{ asset('uploads/e-library/covers/' . $book->cover_image) }}" alt="{{ $book->title }}" class="img-thumbnail" style="width: 50px; height: 70px; object-fit: cover;">
+                                                <img src="{{ $book->cover_url }}" alt="{{ $book->title }}" class="img-thumbnail" style="width: 50px; height: 70px; object-fit: cover;">
                                             @else
                                                 <div class="bg-light d-flex align-items-center justify-content-center" style="width: 50px; height: 70px;">
                                                     <i class="mdi mdi-book mdi-24px text-muted"></i>

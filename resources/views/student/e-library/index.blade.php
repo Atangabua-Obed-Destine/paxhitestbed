@@ -9,7 +9,7 @@
         <div class="container-fluid py-5">
             <div class="row align-items-center">
                 <div class="col-md-8">
-                    <h1 class="display-4 mb-3">
+                    <h1 class="display-4 mb-3 text-white">
                         <i class="mdi mdi-book-open-page-variant"></i> Welcome to E-Library
                     </h1>
                     <p class="lead mb-4">Discover thousands of books, read online, and expand your knowledge</p>
@@ -41,7 +41,7 @@
                     <div class="card-body text-white">
                         <div class="row align-items-center">
                             <div class="col-md-8">
-                                <h5 class="mb-2">
+                                <h5 class="mb-2 text-white">
                                     <i class="mdi mdi-robot"></i> Discover AI-Powered Features
                                 </h5>
                                 <p class="mb-0">
@@ -86,7 +86,7 @@
                                     <div class="card book-card h-100">
                                         <div class="position-relative">
                                             @if($book->cover_image)
-                                                <img src="{{ asset('uploads/e-library/covers/' . $book->cover_image) }}" class="card-img-top book-cover" alt="{{ $book->title }}">
+                                                <img src="{{ $book->cover_url }}" onerror="this.onerror=null;this.src='{{ asset('dashboard/images/book-cover.svg') }}';" class="card-img-top book-cover" alt="{{ $book->title }}">
                                             @else
                                                 <div class="book-cover-placeholder">
                                                     <i class="mdi mdi-book mdi-48px"></i>
@@ -195,7 +195,7 @@
                             <div class="d-flex mb-3 pb-3 border-bottom">
                                 <div class="flex-shrink-0">
                                     @if($book->cover_image)
-                                        <img src="{{ asset('uploads/e-library/covers/' . $book->cover_image) }}" alt="{{ $book->title }}" 
+                                        <img src="{{ $book->cover_url }}" onerror="this.onerror=null;this.src='{{ asset('dashboard/images/book-cover.svg') }}';" alt="{{ $book->title }}" 
                                              class="rounded" style="width: 60px; height: 80px; object-fit: cover;">
                                     @else
                                         <div class="bg-light d-flex align-items-center justify-content-center rounded" 
@@ -243,7 +243,7 @@
                             <div class="d-flex mb-3 pb-3 border-bottom">
                                 <div class="flex-shrink-0">
                                     @if($book->cover_image)
-                                        <img src="{{ asset('uploads/e-library/covers/' . $book->cover_image) }}" alt="{{ $book->title }}" 
+                                        <img src="{{ $book->cover_url }}" onerror="this.onerror=null;this.src='{{ asset('dashboard/images/book-cover.svg') }}';" alt="{{ $book->title }}" 
                                              class="rounded" style="width: 60px; height: 80px; object-fit: cover;">
                                     @else
                                         <div class="bg-light d-flex align-items-center justify-content-center rounded" 
@@ -281,6 +281,12 @@
 
 @push('styles')
 <style>
+/* The theme has no such class, so the white welcome stood on a white page. */
+.page-header.bg-gradient-primary {
+    background: linear-gradient(135deg, #312e81 0%, #4f46e5 100%);
+    border-radius: 14px;
+}
+
 .book-card {
     transition: transform 0.3s, box-shadow 0.3s;
 }
@@ -385,21 +391,21 @@ searchInput.addEventListener('input', function() {
     }
     
     searchTimeout = setTimeout(() => {
-        fetch(`{{ route('student.e-library.search') }}?query=${encodeURIComponent(query)}`)
+        fetch(`{{ route('student.e-library.search') }}?q=${encodeURIComponent(query)}`)
             .then(response => response.json())
-            .then(data => {
-                if (data.books && data.books.length > 0) {
-                    suggestionsDiv.innerHTML = data.books.map(book => `
+            .then(books => {
+                if (books.length > 0) {
+                    suggestionsDiv.innerHTML = books.map(book => `
                         <div class="suggestion-item" onclick="window.location.href='/student/e-library/book/${book.id}'">
                             <div class="d-flex align-items-center">
-                                <img src="${book.cover || '/images/book-placeholder.png'}" 
+                                <img src="${book.cover_url || '{{ asset('dashboard/images/book-cover.svg') }}'}" 
                                      alt="${book.title}" 
                                      class="me-3 rounded"
                                      style="width: 40px; height: 55px; object-fit: cover;">
                                 <div>
                                     <strong>${book.title}</strong>
                                     <br>
-                                    <small class="text-muted">${book.authors}</small>
+                                    <small class="text-muted">${book.authors_list || ''}</small>
                                 </div>
                             </div>
                         </div>

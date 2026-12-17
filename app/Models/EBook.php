@@ -74,11 +74,35 @@ class EBook extends Model
         $this->increment('downloads_count');
     }
     
+    /**
+     * Where the cover is: books brought in from Open Library or Google keep a
+     * full address, books uploaded here a file name.
+     */
+    public function getCoverUrlAttribute(): ?string
+    {
+        if (!$this->cover_image) {
+            return null;
+        }
+
+        return preg_match('#^https?://#i', $this->cover_image)
+            ? $this->cover_image
+            : asset('uploads/e-library/covers/' . $this->cover_image);
+    }
+
     public function getAuthorsListAttribute()
     {
-        if (is_array($this->authors)) {
-            return implode(', ', $this->authors);
+        $authors = $this->authors;
+
+        // Some books were saved with the list encoded twice, and their author
+        // read ["Erin K. McGuire"] on every page.
+        if (is_string($authors) && is_array($decoded = json_decode($authors, true))) {
+            $authors = $decoded;
         }
-        return $this->authors ?? 'Unknown';
+
+        if (is_array($authors)) {
+            return implode(', ', $authors) ?: 'Unknown';
+        }
+
+        return $authors ?: 'Unknown';
     }
 }

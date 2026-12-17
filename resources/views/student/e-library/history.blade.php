@@ -48,7 +48,7 @@
                                         <tr>
                                             <td>
                                                 @if($book->cover_image)
-                                                    <img src="{{ asset('uploads/e-library/covers/' . $book->cover_image) }}" alt="{{ $book->title }}" 
+                                                    <img src="{{ $book->cover_url }}" onerror="this.onerror=null;this.src='{{ asset('dashboard/images/book-cover.svg') }}';" alt="{{ $book->title }}" 
                                                          class="img-thumbnail" style="width: 60px; height: 80px; object-fit: cover;">
                                                 @else
                                                     <div class="bg-light d-flex align-items-center justify-content-center" 
@@ -123,7 +123,7 @@
 
                         <!-- Statistics -->
                         <div class="row mt-4">
-                            <div class="col-md-3">
+                            <div class="col-md-3 col-6">
                                 <div class="card bg-gradient-primary text-white">
                                     <div class="card-body text-center">
                                         <i class="mdi mdi-book-multiple mdi-36px mb-2"></i>
@@ -132,7 +132,7 @@
                                     </div>
                                 </div>
                             </div>
-                            <div class="col-md-3">
+                            <div class="col-md-3 col-6">
                                 <div class="card bg-gradient-success text-white">
                                     <div class="card-body text-center">
                                         <i class="mdi mdi-check-circle mdi-36px mb-2"></i>
@@ -141,7 +141,7 @@
                                     </div>
                                 </div>
                             </div>
-                            <div class="col-md-3">
+                            <div class="col-md-3 col-6">
                                 <div class="card bg-gradient-warning text-white">
                                     <div class="card-body text-center">
                                         <i class="mdi mdi-book-open mdi-36px mb-2"></i>
@@ -150,7 +150,7 @@
                                     </div>
                                 </div>
                             </div>
-                            <div class="col-md-3">
+                            <div class="col-md-3 col-6">
                                 <div class="card bg-gradient-info text-white">
                                     <div class="card-body text-center">
                                         <i class="mdi mdi-clock mdi-36px mb-2"></i>

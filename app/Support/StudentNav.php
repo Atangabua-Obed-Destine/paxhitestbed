@@ -34,6 +34,9 @@ class StudentNav
     /** @var bool|null  memoised, because the bar renders on every page */
     private static ?bool $owes = null;
 
+    /** @var int|null  memoised: the sidebar and the bar both ask */
+    private static ?int $live = null;
+
     /**
      * Every destination, in the sidebar's own order.
      *
@@ -101,6 +104,9 @@ class StudentNav
             self::item('e-library', 'E-Library', 'fas fa-book-reader',
                 'student.e-library.index', ['student/e-library*'], null, 'library'),
 
+            self::item('mailbox', __('Messages'), 'fas fa-envelope',
+                'student.mailbox.index', ['student/mailbox*'], null, 'school'),
+
             self::item('notice', trans_choice('module_notice', 2), 'fas fa-bullhorn',
                 'student.notice.index', ['student/notice*'], 'panel_notice', 'school'),
 
@@ -132,7 +138,7 @@ class StudentNav
      * A tab whose destination is switched off is dropped and the bar lays out
      * what remains, rather than leaving a gap or linking to a 403.
      *
-     * @return array<int, array{key:string, label:string, icon:string, url:string, active:bool, badge:bool}>
+     * @return array<int, array{key:string, label:string, icon:string, url:string, active:bool, badge:?string}>
      */
     public static function tabs(): array
     {
@@ -167,7 +173,11 @@ class StudentNav
                 'icon' => $icon,
                 'url' => $by[$key]['url'],
                 'active' => self::matches($patterns),
-                'badge' => $key === 'fees' && self::owesMoney(),
+                'badge' => match (true) {
+                    $key === 'fees' && self::owesMoney() => __('nav_fees_due'),
+                    $key === 'class-routine' && self::liveClasses() > 0 => __('A class is on now'),
+                    default => null,
+                },
             ];
         }
 
@@ -211,6 +221,111 @@ class StudentNav
     }
 
     /**
+     * The screens beside the one the student is on.
+     *
+     * A phone has no sidebar, so moving from the timetable to attendance meant
+     * opening More and finding the line again. These are drawn as a row of
+     * links at the top of every page in a section. They are the same
+     * destinations as everywhere else, plus the few second-level screens (the
+     * class hub's history, the e-library's shelves) only the sidebar reached.
+     *
+     * Empty for pages that belong to no section: home, messages, profile.
+     *
+     * @return array<int, array{label:string, icon:string, url:string, active:bool}>
+     */
+    public static function sections(): array
+    {
+        $by = array_column(self::available(), null, 'key');
+
+        $pick = function (array $spec) use ($by): array {
+            $out = [];
+
+            foreach ($spec as $key => $label) {
+                if (!isset($by[$key])) {
+                    continue;
+                }
+
+                $out[] = [
+                    'label' => $label,
+                    'icon' => $by[$key]['icon'],
+                    'url' => $by[$key]['url'],
+                    'patterns' => $by[$key]['patterns'],
+                ];
+            }
+
+            return $out;
+        };
+
+        $leaf = fn (string $label, string $icon, string $route, array $patterns): array => [
+            'label' => $label, 'icon' => $icon, 'url' => route($route), 'patterns' => $patterns,
+        ];
+
+        if (self::matches(['student/e-library*', 'student/library*'])) {
+            $links = array_merge([
+                $leaf(__('E-Library'), 'fas fa-book-reader', 'student.e-library.index',
+                    ['student/e-library', 'student/e-library/category*']),
+                $leaf(__('Browse'), 'fas fa-search', 'student.e-library.browse',
+                    ['student/e-library/browse*', 'student/e-library/search*']),
+                $leaf(__('Favorites'), 'fas fa-heart', 'student.e-library.favorites', ['student/e-library/favorites*']),
+                $leaf(__('History'), 'fas fa-history', 'student.e-library.history', ['student/e-library/history*']),
+                $leaf(__('For you'), 'fas fa-magic', 'student.e-library.ai.recommendations', ['student/e-library/ai/recommendations*']),
+                $leaf(__('Insights'), 'fas fa-chart-line', 'student.e-library.ai.insights', ['student/e-library/ai/insights*']),
+            ], $pick(['library' => __('Borrowed books')]));
+        } elseif (self::matches([
+            'student/class-routine*', 'student/class-hub*', 'student/attendance*',
+            'student/course-registration*', 'student/assignment*', 'student/exam-routine*',
+        ])) {
+            $hub = $pick(['class-hub' => __('Class Hub')]);
+            $hub[0]['patterns'] = ['student/class-hub', 'student/class-hub/session*', 'student/class-hub/live*'];
+
+            $links = array_merge(
+                $pick(['class-routine' => __('Timetable')]),
+                $hub,
+                [
+                    $leaf(__('Past classes'), 'fas fa-history', 'student.class-hub.history', ['student/class-hub/history*']),
+                    $leaf(__('My notes'), 'fas fa-sticky-note', 'student.class-hub.my-notes', ['student/class-hub/my-notes*']),
+                ],
+                $pick([
+                    'attendance' => __('Attendance'),
+                    'assignment' => __('Assignments'),
+                    'exam-routine' => __('Exam timetable'),
+                    'course-registration' => __('Registration'),
+                ])
+            );
+        } elseif (self::matches([
+            'student/exam-results*', 'student/transcript*', 'student/resit*',
+            'student/form-a2*', 'student/form-a3*',
+        ])) {
+            $links = $pick([
+                'exam-results' => __('Exam Results'),
+                'transcript' => trans_choice('module_transcript', 1),
+                'resit' => __('Resits'),
+                'form-a2' => __('Form A2'),
+                'form-a3' => __('Form A3'),
+            ]);
+        } elseif (self::matches([
+            'student/fees*', 'student/payment-plan*', 'student/manual-payment*',
+            'student/multi-payment*', 'student/installment-payment*',
+        ])) {
+            $links = $pick([
+                'fees' => __('My fees'),
+                'manual-payment' => __('Receipts'),
+                'multi-payment' => __('Pay several'),
+                'payment-plan' => __('Payment Plans'),
+            ]);
+        } else {
+            return [];
+        }
+
+        return array_map(fn (array $l) => [
+            'label' => $l['label'],
+            'icon' => $l['icon'],
+            'url' => $l['url'],
+            'active' => self::matches($l['patterns']),
+        ], $links);
+    }
+
+    /**
      * Is anything still owed on the enrolment the student is looking at?
      *
      * One exists() on an indexed column, memoised, because the bar renders on
@@ -224,15 +339,45 @@ class StudentNav
             return self::$owes;
         }
 
-        $enrollment = session('student_enrollment_id');
+        // The key SelectEnrollmentMiddleware writes. This used to read a key
+        // nothing ever set, so the dot never lit for anyone.
+        $enrollment = session('selected_enrollment_id');
 
         if (!$enrollment) {
             return self::$owes = false;
         }
 
         return self::$owes = \App\Models\Fee::where('student_enroll_id', $enrollment)
-            ->where('status', '!=', 1)
+            ->whereIn('status', [0, 2])     // unpaid, part paid; 3 is cancelled
             ->exists();
+    }
+
+    /**
+     * How many of the student's classes are on at this moment.
+     *
+     * The class hub's own rule: programme, semester and year of the enrolment,
+     * and either the whole year group or the student's section.
+     */
+    public static function liveClasses(): int
+    {
+        if (self::$live !== null) {
+            return self::$live;
+        }
+
+        $enrollment = session('selected_enrollment_id')
+            ? \App\Models\StudentEnroll::find(session('selected_enrollment_id'))
+            : null;
+
+        if (!$enrollment) {
+            return self::$live = 0;
+        }
+
+        return self::$live = \App\Models\ClassSession::where('status', 'in_progress')
+            ->where('program_id', $enrollment->program_id)
+            ->where('semester_id', $enrollment->semester_id)
+            ->where('session_id', $enrollment->session_id)
+            ->where(fn ($q) => $q->whereNull('section_id')->orWhere('section_id', $enrollment->section_id))
+            ->count();
     }
 
     /** Forget what was memoised — for a test that renders twice. */
@@ -240,6 +385,7 @@ class StudentNav
     {
         self::$gates = null;
         self::$owes = null;
+        self::$live = null;
     }
 
     /**

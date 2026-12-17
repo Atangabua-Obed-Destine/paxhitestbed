@@ -8,7 +8,6 @@ use App\Models\MultiPayment;
 use App\Models\MultiPaymentDistribution;
 use App\Models\Fee;
 use App\Models\Student;
-use App\Models\PrintSetting;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -250,7 +249,6 @@ class MultiPaymentController extends Controller
         $data = [
             'title' => 'Multi-Payment Details',
             'payment' => $payment,
-            'setting' => PrintSetting::where('slug', 'fees-receipt')->first(),
         ];
 
         return view('student.multi-payment.show', $data);
@@ -271,7 +269,6 @@ class MultiPaymentController extends Controller
         $data = [
             'title' => 'My Multi-Payments',
             'payments' => $payments,
-            'setting' => PrintSetting::where('slug', 'fees-receipt')->first(),
         ];
 
         return view('student.multi-payment.index', $data);

@@ -118,7 +118,7 @@
                                         </td>
                                         <td>
                                             @if($request->fee_amount > 0)
-                                                {{ number_format($request->fee_amount, 2) }} {{ __('field_currency_symbol') }}
+                                                {{ number_format($request->fee_amount, 2) }} {!! $setting->currency_symbol ?? '' !!}
                                             @else
                                                 <span class="text-muted">N/A</span>
                                             @endif

@@ -198,10 +198,29 @@
         .app-group .app-link:first-of-type { border-top: 0; }
         .app-link:active { background: #f7f9fc; }
         .app-link:hover { color: var(--app-ink); text-decoration: none; }
+        .app-link[hidden] { display: none; }
+        button.app-link { width: 100%; background: none; border-width: 1px 0 0; font-family: inherit; text-align: left; }
         .app-link i { width: 22px; text-align: center; color: var(--app-muted); font-size: .95rem; }
         .app-link .chev { margin-left: auto; color: #c3cbd8; font-size: .75rem; }
         .app-link.is-on { color: var(--app-on); }
         .app-link.is-on i { color: var(--app-on); }
+
+        /* Who is signed in, and for which programme. */
+        .app-me { display: flex; align-items: center; gap: .85rem; margin: 0 1.15rem; padding: .75rem .85rem; border-radius: 14px; background: #f1f4f9; }
+        .app-me img { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; }
+        .app-me-who { flex: 1 1 auto; min-width: 0; }
+        .app-me-who b, .app-me-who span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .app-me-who b { font-size: .95rem; color: var(--app-ink); }
+        .app-me-who span { font-size: .8rem; color: #526075; }
+        .app-me-out { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border: 1px solid #d3dae6; border-radius: 10px; background: #fff; color: #b42318; font-size: .82rem; font-weight: 700; }
+
+        .app-prog { align-items: flex-start; padding: .7rem 0; }
+        .app-prog > i { margin-top: 3px; }
+        .app-prog small { display: block; font-weight: 500; font-size: .78rem; color: var(--app-muted); }
+        .app-prog .now { margin-left: auto; flex: 0 0 auto; padding: 2px 9px; border-radius: 10px; background: #dcfce7; color: #166534; font-size: .7rem; font-weight: 700; }
+        .app-langs { display: flex; flex-wrap: wrap; gap: 8px; padding: .3rem 0 .6rem; }
+        .app-lang { display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border: 1px solid #d3dae6; border-radius: 20px; color: var(--app-ink); font-size: .85rem; font-weight: 600; text-decoration: none; }
+        .app-lang.is-on { background: var(--app-wash); border-color: var(--app-on); color: var(--app-on); }
 
         /* ---- every other dialog, as a sheet ----------------------------- */
 
@@ -256,6 +275,7 @@
     /* Desktop keeps the sidebar and never sees any of this. */
     @media (min-width: 992px) {
         .app-nav, .app-sheet { display: none !important; }
+        .ph-only { display: none !important; }
     }
 </style>
 @endpush

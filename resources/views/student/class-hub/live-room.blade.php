@@ -45,6 +45,7 @@
 }
 
 .live-card-header h5 {
+    color: #fff;
     margin: 0;
     font-weight: 600;
 }
@@ -67,6 +68,7 @@
 }
 
 .session-info-header h4 {
+    color: #fff;
     margin: 0 0 10px 0;
     font-weight: 700;
 }
@@ -894,7 +896,7 @@
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title"><i class="fas fa-bell mr-2"></i>Add Alert/Reminder</h5>
-                <button type="button" class="close" data-dismiss="modal">&times;</button>
+                <button type="button" class="close" data-dismiss="modal" data-bs-dismiss="modal">&times;</button>
             </div>
             <div class="modal-body">
                 <form id="alertForm">
@@ -933,7 +935,7 @@
                 </form>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-secondary" data-dismiss="modal" data-bs-dismiss="modal">Cancel</button>
                 <button type="button" class="btn btn-primary" id="saveAlertBtn">
                     <i class="fas fa-plus mr-1"></i> Add Alert
                 </button>

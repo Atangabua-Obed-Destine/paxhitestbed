@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Student;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use App\Models\ClassRoutine;
 use App\Models\ClassSession;
 use App\Models\ClassSessionMessage;
 use App\Models\ClassSessionAlert;
@@ -160,8 +161,9 @@ class ClassHubController extends Controller
         $enrollment = $data['enrollment'];
         
         if (!$enrollment) {
-            $data['todaySessions'] = collect();
-            $data['liveSessions'] = collect();
+            foreach (['todaySessions', 'liveSessions', 'upcomingSessions', 'completedSessions', 'plannedClasses'] as $list) {
+                $data[$list] = collect();
+            }
             return view($this->view . '.index', $data);
         }
 
@@ -190,8 +192,32 @@ class ClassHubController extends Controller
         $data['liveSessions'] = $todaySessions->where('status', ClassSession::STATUS_IN_PROGRESS);
         $data['upcomingSessions'] = $todaySessions->where('status', ClassSession::STATUS_PENDING);
         $data['completedSessions'] = $todaySessions->where('status', ClassSession::STATUS_COMPLETED);
+        $data['plannedClasses'] = $this->notOpenedToday($enrollment, $todaySessions);
 
         return view($this->view . '.index', $data);
+    }
+
+    /**
+     * Today's classes on the timetable that no lecturer has opened yet.
+     *
+     * A class only exists as a session once its lecturer has been to the
+     * kiosk, so this page told students they had no classes today on days
+     * when the timetable showed four.
+     */
+    private function notOpenedToday(StudentEnroll $enrollment, $todaySessions)
+    {
+        $opened = $todaySessions->pluck('class_routine_id')->filter()->all();
+
+        return ClassRoutine::with(['subject', 'teacher', 'room'])
+            ->where('status', '1')
+            ->where('session_id', $enrollment->session_id)
+            ->where('program_id', $enrollment->program_id)
+            ->where('semester_id', $enrollment->semester_id)
+            ->where('section_id', $enrollment->section_id)
+            ->where('day', (string) ClassRoutineController::todayNumber())
+            ->whereNotIn('id', $opened)
+            ->orderBy('start_time')
+            ->get();
     }
 
     /**

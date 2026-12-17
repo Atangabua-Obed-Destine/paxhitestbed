@@ -1,0 +1,368 @@
+/*
+ * The student portal on a phone.
+ *
+ * Linked with media="screen and (max-width: 991px)", so nothing in this file
+ * can reach a laptop or a printed page. public/dashboard/js/student-phone.js
+ * prepares the two things CSS cannot do alone: naming each table cell after
+ * its column, and folding the filter forms away.
+ *
+ *   1. Top bar        4. Cards, headings and forms
+ *   2. Spacing        5. Tables as cards (phones only, 767px and below)
+ *   3. Section links  6. Table tools, filters, small things
+ */
+
+/* ---- 1. top bar ---------------------------------------------------------- */
+
+/* Everything the side menu reaches is in the tab bar, the section links and
+   the More sheet. The menu itself opened under its own dark cover on a phone. */
+.pcoded-header .m-header #mobile-collapse1,
+.pcoded-navbar,
+.sidebar-overlay { display: none !important; }
+
+/* Language and programme have their place in the More sheet. */
+.pcoded-header .hdr-lang,
+.pcoded-header .program-switcher-dropdown { display: none !important; }
+.pcoded-header .navbar-nav.ms-auto > li:has(> .hdr-lang),
+.pcoded-header .navbar-nav.ms-auto > li:has(> .program-switcher-dropdown) { display: none !important; }
+
+.pcoded-header .m-header { flex: 1 1 0 !important; padding: 0 8px 0 12px; overflow: hidden; }
+.pcoded-header .m-header .b-brand { flex: 0 0 auto; }
+.pcoded-header .m-header .b-brand img { max-height: 30px; max-width: 46px; object-fit: contain; }
+.pcoded-header .m-context { flex: 1 1 0; min-width: 0; margin-left: 10px; gap: 1px; }
+.pcoded-header .m-context-main { font-size: 15px; font-weight: 700; line-height: 1.25; }
+.pcoded-header .m-context-sub { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 11.5px; color: rgba(255, 255, 255, .78); }
+
+.pcoded-header .collapse .navbar-nav.ms-auto { gap: 6px; padding-right: 10px; }
+.pcoded-header .navbar-nav.ms-auto > li > a,
+.pcoded-header .navbar-nav.ms-auto > li > .dropdown > .dropdown-toggle {
+    width: 38px !important; height: 38px !important; justify-content: center;
+    border-radius: 10px !important;
+}
+.pcoded-header .drp-user > .dropdown-toggle { border-radius: 50% !important; }
+
+/* The progression button as an icon; its colour still says how things stand,
+   and the same thing is spelled out in the More sheet. */
+#progression-button { font-size: 0 !important; padding: 0 !important; margin: 0 !important; box-shadow: none !important; display: flex !important; align-items: center; gap: 0; }
+#progression-button > i { font-size: 16px; margin: 0; }
+#progression-button > .position-absolute { padding: 5px !important; left: auto !important; right: -3px; top: -3px !important; transform: none !important; }
+
+/* Said already by the top bar, the section links or the More sheet. */
+.ph-no { display: none !important; }
+
+/* ---- 2. spacing ---------------------------------------------------------- */
+
+/* The notice bar pushed the page down by the header's height, and so did the
+   header: a finger's width of nothing at the top of every screen. */
+.pcoded-header.headerpos-fixed ~ .pcoded-main-container {
+    margin-top: 0 !important;
+    padding-top: calc(var(--stu-header-height) + var(--notice-h, 0px) + var(--imp-h, 0px)) !important;
+}
+.pcoded-main-container { min-height: 0; background: none !important; }   /* its tint stopped where a short page ended */
+body { background: #eef2f9; }
+.pcoded-content { padding: 12px 12px 76px !important; }   /* the last row clears the activity bubble */
+.pcoded-inner-content, .main-body, .page-wrapper { padding: 0 !important; }
+.pcoded-content .container-fluid { padding-left: 0; padding-right: 0; }
+
+/* Spacing names the pages use and this Bootstrap no longer has. */
+.pcoded-content .mr-1 { margin-right: .25rem; }
+.pcoded-content .mr-2, .pcoded-content .mr-3 { margin-right: .5rem; }
+.pcoded-content .ml-1 { margin-left: .25rem; }
+.pcoded-content .ml-2, .pcoded-content .ml-3 { margin-left: .5rem; }
+
+/* The activity bubble, a little smaller: it floats over the page here. */
+.pax-act-btn { width: 48px; height: 48px; font-size: 20px; }
+.pax-actw.pax-act-hot::before { width: 48px; height: 48px; }
+
+/* ---- 3. section links ---------------------------------------------------- */
+
+.app-chips {
+    display: flex; gap: 8px; margin: 0 -12px 12px; padding: 2px 12px 4px;
+    overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+}
+.app-chips::-webkit-scrollbar { display: none; }
+.app-chip {
+    flex: 0 0 auto; display: inline-flex; align-items: center; gap: 7px;
+    min-height: 40px; padding: 0 14px; border-radius: 20px;
+    background: #fff; border: 1px solid #dbe2ec; color: #334155;
+    font-size: 13.5px; font-weight: 600; white-space: nowrap; text-decoration: none;
+    touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.app-chip i { font-size: 12px; color: #64748b; }
+.app-chip:hover { color: #334155; text-decoration: none; }
+.app-chip.is-on { background: #312e81; border-color: #312e81; color: #fff; }
+.app-chip.is-on i { color: #c7d2fe; }
+
+/* ---- 4. cards, headings and forms ---------------------------------------- */
+
+.pcoded-content .card { margin-bottom: 12px; border-radius: 14px; }
+.pcoded-content .card > .card-header { padding: 14px 16px; }
+.pcoded-content .card > .card-header:first-child { border-radius: 14px 14px 0 0; }
+.pcoded-content .card > .card-block,
+.pcoded-content .card > .card-body { padding: 14px 16px; }
+
+/* :where() keeps these as weak as the theme's own h1 to h5, so a page that
+   sized its headings still decides. */
+:where(.pcoded-content) h1 { font-size: 22px; line-height: 1.3; overflow-wrap: anywhere; }
+:where(.pcoded-content) h2 { font-size: 20px; line-height: 1.3; overflow-wrap: anywhere; }
+:where(.pcoded-content) h3 { font-size: 18px; line-height: 1.3; overflow-wrap: anywhere; }
+:where(.pcoded-content) h4 { font-size: 17px; }
+:where(.pcoded-content) h5 { font-size: 16px; }
+.pcoded-content .display-4 { font-size: 22px; font-weight: 700; }
+.pcoded-content .lead { font-size: 15px; }
+.pcoded-content .alert { overflow-wrap: anywhere; }
+.pcoded-content img { max-width: 100%; }
+
+/* Below 16px an iPhone zooms the page in when a field is tapped. */
+.pcoded-content input.form-control, .pcoded-content select, .pcoded-content textarea,
+.modal input.form-control, .modal select, .modal textarea,
+.dataTables_wrapper input[type=search], .dataTables_wrapper select { font-size: 16px !important; }
+.pcoded-content .form-group { margin-bottom: 12px; }
+.pcoded-content .form-control, .pcoded-content select.form-control, .pcoded-content .form-select { min-height: 44px; }
+
+.pcoded-content .btn:not(.btn-link):not(.btn-close) { padding: 10px 16px; height: auto; margin-bottom: 0; box-shadow: none; }
+.pcoded-content .btn.btn-sm:not(.btn-link):not(.btn-close) { padding: 9px 13px; font-size: 13.5px; line-height: 1.35; }
+.pcoded-content .btn.btn-icon:not(.btn-link):not(.btn-close) { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; width: auto; height: 40px; padding: 0 12px; }
+
+/* A heading and its button share the line, or take two; never overlap. */
+.pcoded-content .card > .card-header .btn { position: static; float: none; }
+
+/* Page headers with their own colours: the side they push their buttons to is
+   the left, once there is no second column. */
+@media (max-width: 767px) {
+    .pcoded-content .row > [class*=col-md-].text-right { text-align: left !important; }
+    .class-hub-header, .history-header, .notes-header { padding: 16px !important; margin-bottom: 14px !important; }
+    .class-hub-header .date-display { font-size: 14px !important; }
+
+    /* Figures side by side, not one to a line. */
+    .ph-half { flex: 0 0 50%; max-width: 50%; width: 50%; }
+    .ph-half:nth-child(odd of .ph-half) { padding-right: 5px; }
+    .ph-half:nth-child(even of .ph-half) { padding-left: 5px; }
+    .ph-half .card { height: calc(100% - 10px); margin-bottom: 10px; }
+    .ph-half .card-block { padding: 12px !important; }
+    .ph-half [class*=col-8] { width: 100%; flex: 0 0 100%; max-width: 100%; }
+    .ph-half [class*=col-4] { display: none; }
+    .ph-half h4 { font-size: 16px; font-weight: 700; margin-bottom: 2px; }
+    .ph-half h6 { font-size: 12.5px; }
+}
+
+/* ---- pages with something of their own ----------------------------------- */
+
+@media (max-width: 767px) {
+    /* class hub */
+    .quick-stats { display: grid !important; grid-template-columns: repeat(4, 1fr); gap: 8px !important; margin-bottom: 14px !important; }
+    .quick-stats .stat-item { min-width: 0; padding: 10px 4px; }
+    .quick-stats .number { font-size: 20px; line-height: 1.2; }
+    .quick-stats .label { font-size: 11.5px; line-height: 1.25; }
+    .session-card, .history-item, .note-card { padding: 14px 16px !important; }
+    .session-card .text-center, .history-item .text-center { text-align: left !important; margin-top: 10px; }
+    .session-card .col-md-2, .history-item .col-md-2.text-right { margin-top: 10px; }
+    .btn-join-class { display: block; text-align: center; }
+    .meta-info { gap: 4px 14px !important; }
+    .empty-state, .empty-notes { padding: 28px 12px !important; }
+    .empty-state > i, .empty-notes > i { font-size: 44px !important; }
+    .note-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .note-actions .btn { margin: 0 !important; }
+
+    .live-room-container { min-height: 0 !important; }
+    .session-header { padding: 16px !important; margin-bottom: 14px !important; }
+    .session-header .breadcrumb { display: none; }
+    .session-header h2 { font-size: 19px; }
+    .session-header .col-md-4 { margin-top: 12px; }
+    .info-card { height: auto !important; padding: 16px !important; margin-bottom: 14px !important; }
+    .info-card h5 { margin-bottom: 10px !important; }
+
+    /* dashboard */
+    .et-dash .et-mast { padding: 16px !important; }
+    .et-dash .et-clock { display: none; }   /* the date stands beside it */
+    .et-dash .et-mast-side { flex-wrap: wrap; }
+    .et-dash .et-date-week { font-size: 10px; letter-spacing: .04em; }
+    .et-dash .et-figure { padding: 14px; }
+    .et-dash .et-figure-value { font-size: 22px; }
+    .et-dash .et-figure-label { font-size: 11px; letter-spacing: .03em; align-items: flex-start; }
+    .et-dash .et-panel-title, .et-dash .et-section-title { font-size: 17px; }
+
+    /* transcript */
+    .transcript-student-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
+    .transcript-summary-strip { display: grid !important; grid-template-columns: repeat(4, 1fr); padding: 12px 8px !important; }
+    .transcript-summary-item { width: auto !important; padding: 0 4px !important; justify-content: space-between; text-align: center; }
+    .transcript-summary-divider { display: none; }
+    .transcript-field-label, .transcript-summary-label { font-size: 11px !important; letter-spacing: .02em !important; }
+    .transcript-footer-gpa td.ph-full { flex: 1 1 40% !important; min-width: 0 !important; }
+    .et-dash .et-figures { grid-template-columns: 1fr 1fr !important; gap: 10px; }
+
+    /* fees: the cart covers the screen, so it also covers the tab bar that
+       was hiding its own payment button */
+    .fee-cart-sidebar { z-index: 10650 !important; visibility: hidden; transition: right .3s ease, visibility .3s !important; }
+    .fee-cart-sidebar.active { visibility: visible; }
+
+    /* e-library */
+    .content-wrapper .page-header { padding: 0 0 8px; }
+    .content-wrapper .page-header.bg-gradient-primary { padding: 18px 16px; }
+    .content-wrapper .page-header .py-5, .page-header.py-5 { padding-top: 16px !important; padding-bottom: 16px !important; }
+    .page-header.py-5 { border-radius: 14px; margin-bottom: 14px; }
+    .page-title-icon, .content-wrapper .breadcrumb { display: none; }
+    .content-wrapper .sticky-top { position: static; }
+    .content-wrapper .mb-4 { margin-bottom: 12px !important; }
+    .book-cover, .book-cover-placeholder { height: 170px !important; }
+    .content-wrapper .btn-group .btn { flex: 1 1 auto; }
+    .content-wrapper .col-md-3.col-sm-6 { width: 50%; }
+    .content-wrapper .input-group-lg > .btn { font-size: 15px; }
+    .content-wrapper .col-md-4 > img.img-fluid.w-100 { max-height: 230px !important; width: auto !important; display: block; margin: 0 auto 14px; }
+
+    /* the platform fee */
+    .payment-container { padding-left: 0 !important; padding-right: 0 !important; }
+    .content-wrapper .card-header-custom, .payment-container .card-header-custom { padding: 13px 16px; }
+    .payment-container .card-body-custom { padding: 16px; }
+
+    /* Sums written in the middle of a sentence are as large as the sentence. */
+    .pcoded-content p > span:is(:not([class]), [class^="text-"], [class^="ml-"]):not([class*=h5]) { font-size: inherit; }
+
+    /* attendance */
+    .table-attendance th:first-child, .table-attendance td:first-child { position: sticky; left: 0; z-index: 1; background: #fff; box-shadow: 1px 0 0 #e2e8f0; }
+    .table-attendance th:first-child { background: #3f9ddb; }
+    .table-attendance th, .table-attendance td { padding: 9px 8px !important; font-size: 13.5px; color: #1e293b; }
+    .table-attendance th { color: #fff; }
+    .card-header > p > span { font-size: 14px; font-weight: 700; }
+}
+
+/* The book reader stops where the tab bar starts. */
+.reader-wrapper { bottom: var(--app-nav-total, 0px) !important; }
+
+/* ---- 5. tables as cards -------------------------------------------------- */
+
+@media (max-width: 767px) {
+    table.ph-stack { display: block !important; width: 100% !important; border: 0 !important; margin: 0 !important; background: transparent !important; white-space: normal; min-width: 0 !important; }
+    table.ph-stack > thead, table.ph-stack > colgroup { display: none !important; }
+    table.ph-stack > tbody, table.ph-stack > tfoot { display: block; width: 100%; border: 0 !important; }
+
+    table.ph-stack > tbody > tr,
+    table.ph-stack > tfoot > tr {
+        display: flex; flex-wrap: wrap; gap: 10px 12px; position: relative;
+        padding: 12px 14px; margin: 0 0 10px; width: 100%;
+        background: #fff !important; border: 1px solid #e2e8f0; border-radius: 12px;
+    }
+    table.ph-stack > tfoot > tr { background: #f5f7fb !important; }
+    table.ph-stack > tbody > tr:last-child { margin-bottom: 4px; }
+
+    table.ph-stack > tbody > tr > td, table.ph-stack > tbody > tr > th,
+    table.ph-stack > tfoot > tr > td, table.ph-stack > tfoot > tr > th {
+        display: block; flex: 1 1 calc(33.33% - 8px); min-width: calc(33.33% - 8px); max-width: 100%;
+        width: auto !important; height: auto; padding: 0 !important; border: 0 !important;
+        background: transparent !important; box-shadow: none !important; position: static;
+        text-align: left !important; white-space: normal !important; overflow-wrap: anywhere;
+        font-size: 14px; line-height: 1.4; vertical-align: top;
+    }
+    table.ph-stack td:not([class*=text-]):not([style*=color]), table.ph-stack th:not([class*=text-]):not([style*=color]) { color: #0f172a !important; }
+    table.ph-stack td::before, table.ph-stack th::before { display: none; }
+    table.ph-stack > tbody > tr > [data-label]::before,
+    table.ph-stack > tfoot > tr > [data-label]::before {
+        content: attr(data-label); display: block; margin-bottom: 1px;
+        font-size: 11.5px; font-weight: 600; line-height: 1.35; color: #64748b;
+    }
+    table.ph-stack > tbody > tr > .ph-mid { flex-basis: calc(50% - 6px); min-width: calc(50% - 6px); }
+    table.ph-stack > * > tr > .ph-full { flex-basis: 100%; min-width: 100%; }
+    table.ph-stack > * > tr > .ph-hide { display: none !important; }
+
+    /* The name of the thing, across the top of its card. */
+    table.ph-stack > tbody > tr > .ph-title {
+        order: -2; flex: 1 1 100%; min-width: 0; font-size: 15px; font-weight: 700; line-height: 1.35;
+    }
+    table.ph-stack > tbody > tr > .ph-title::before { display: none; }
+    /* How it stands, beside the name. */
+    table.ph-stack > tbody > tr.ph-has-status > .ph-title { flex-basis: 55%; }
+    table.ph-stack > tbody > tr.ph-has-status::after { content: ''; order: -1; flex: 0 0 100%; height: 0; margin-top: -10px; }   /* the rest starts on the next line */
+    table.ph-stack > tbody > tr > .ph-status { order: -1; flex: 0 1 auto; min-width: 0; max-width: calc(45% - 16px); margin-left: auto; text-align: right !important; }
+    table.ph-stack > tbody > tr > .ph-status::before, table.ph-stack > tbody > tr > .ph-status br { display: none; }
+    /* A tick box sits beside the title instead of on a line of its own. */
+    table.ph-stack > tbody > tr > .ph-check { order: -3; flex: 0 0 26px; min-width: 26px; }
+    table.ph-stack > tbody > tr > .ph-check::before { display: none; }
+    table.ph-stack > tbody > tr > .ph-check input { width: 22px; height: 22px; margin: 0; position: static; }
+    table.ph-stack > tbody > tr > .ph-check .form-check { padding: 0; margin: 0; min-height: 0; }
+    table.ph-stack > tbody > tr > .ph-check ~ .ph-title { flex-basis: 50%; }
+
+    /* What can be done about it, along the bottom. */
+    table.ph-stack > tbody > tr > .ph-acts {
+        order: 5; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+        flex-basis: 100%; min-width: 100%; padding-top: 10px !important; border-top: 1px solid #eef2f7 !important;
+    }
+    table.ph-stack > tbody > tr > .ph-acts::before { display: none; }
+    table.ph-stack > tbody > tr > .ph-acts br { display: none; }
+    table.ph-stack > tbody > tr > .ph-acts .btn { margin: 0; }
+    table.ph-stack > tbody > tr > .ph-acts form { margin: 0 !important; }
+
+    /* Long lists of courses: one line for the name, one for the figures, and
+       a rule between courses instead of a box around each. */
+    table.ph-stack.ph-compact > tbody > tr { margin: 0; padding: 11px 14px; gap: 3px 13px; border-width: 0 0 1px; border-radius: 0; }
+    table.ph-stack.ph-compact > tbody > tr.ph-has-status::after { margin-top: -3px; }
+    table.ph-stack.ph-compact > tbody > tr:last-child { border-bottom: 0; }
+    table.ph-stack.ph-compact > tfoot > tr { margin: 0; gap: 3px 18px; border-width: 1px 0 0; border-radius: 0; }
+    table.ph-stack.ph-compact > tbody > tr > td, table.ph-stack.ph-compact > tbody > tr > th,
+    table.ph-stack.ph-compact > tfoot > tr > td, table.ph-stack.ph-compact > tfoot > tr > th { flex: 0 1 auto; min-width: 0; font-size: 13.5px; }
+    table.ph-stack.ph-compact > tbody > tr > .ph-title { flex: 1 1 100%; font-size: 14.5px; }
+    table.ph-stack.ph-compact > tbody > tr.ph-has-status > .ph-title { flex-basis: 55%; }
+    table.ph-stack.ph-compact > tbody > tr > .ph-acts { flex-basis: 100%; padding-top: 6px !important; border-top: 0 !important; }
+    table.ph-stack.ph-compact > * > tr > .ph-full { flex-basis: 100%; }
+
+    /* "Nothing here" rows. */
+    table.ph-stack > tbody > tr > td.dataTables_empty,
+    table.ph-stack > tbody > tr > td[colspan].text-center { flex-basis: 100%; text-align: center !important; color: #64748b; padding: 14px 0 !important; }
+
+    table.ph-stack .badge { white-space: normal; text-align: left; }
+
+    /* The frame around a table that has become cards. */
+    .table-responsive:has(> table.ph-stack), .dt-responsive:has(table.ph-stack) { overflow: visible; border: 0; box-shadow: none; background: transparent; }
+
+    /* A table that stays a table: what hides to the right is hinted at. */
+    .table-responsive:not(:has(table.ph-stack)) {
+        background:
+            linear-gradient(to right, #fff 30%, rgba(255, 255, 255, 0)) 0 0,
+            linear-gradient(to left, #fff 30%, rgba(255, 255, 255, 0)) 100% 0,
+            radial-gradient(farthest-side at 0 50%, rgba(15, 23, 42, .2), transparent) 0 0,
+            radial-gradient(farthest-side at 100% 50%, rgba(15, 23, 42, .2), transparent) 100% 0;
+        background-repeat: no-repeat;
+        background-size: 40px 100%, 40px 100%, 14px 100%, 14px 100%;
+        background-attachment: local, local, scroll, scroll;
+    }
+
+    /* ---- 6. table tools, filters, small things --------------------------- */
+
+    .dataTables_wrapper { padding: 0 !important; }
+    .dataTables_wrapper > .row { margin: 0; }
+    .dataTables_wrapper > .row > [class*=col-] { padding: 0; width: 100%; flex: 0 0 100%; max-width: 100%; }
+    .dataTables_wrapper .dataTables_length { display: none; }
+    .dataTables_wrapper .dataTables_filter { float: none !important; width: 100%; text-align: left; margin: 0 0 12px; }
+    .dataTables_wrapper .dataTables_filter label { display: block; width: 100% !important; margin: 0; font-size: 0; }
+    .dataTables_wrapper .dataTables_filter input { display: block; width: 100% !important; max-width: none; margin: 0 !important; min-height: 44px; }
+    .dataTables_wrapper .dataTables_info { padding: 6px 0 8px; text-align: center; white-space: normal; font-size: 13px; float: none !important; }
+    .dataTables_wrapper .dataTables_paginate { float: none !important; text-align: center !important; }
+    .dataTables_wrapper .dataTables_paginate .pagination { justify-content: center !important; flex-wrap: wrap; gap: 4px; margin: 0; }
+    .dataTables_wrapper .dataTables_paginate .page-link { min-width: 40px; min-height: 40px; display: flex; align-items: center; justify-content: center; }
+    .dataTables_wrapper .dt-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; float: none; }
+    /* Copying a table to a spreadsheet is not something done on a phone; the PDF and printing stay. */
+    .dataTables_wrapper .buttons-copy, .dataTables_wrapper .buttons-excel, .dataTables_wrapper .buttons-csv { display: none; }
+    /* Nothing to search or page through. */
+    .dataTables_wrapper.ph-none .dataTables_filter, .dataTables_wrapper.ph-none .dt-buttons,
+    .dataTables_wrapper.ph-none .dataTables_info, .dataTables_wrapper.ph-one .dataTables_paginate,
+    .dataTables_wrapper.ph-none .dataTables_paginate { display: none !important; }
+
+    .ph-filter-btn {
+        display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px;
+        padding: 8px 14px; margin: 0; border: 1px solid #dbe2ec; border-radius: 12px;
+        background: #f8fafc; color: #1e293b; font-size: 14px; font-weight: 600; text-align: left;
+        touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+    }
+    .ph-filter-btn > i:first-child { color: #4f46e5; }
+    .ph-filter-btn .ph-filter-now { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: #475569; }
+    .ph-filter-btn .chev { font-size: 12px; color: #64748b; transition: transform .15s; }
+    .ph-filter-btn[aria-expanded=true] .chev { transform: rotate(180deg); }
+    .ph-filter-btn[aria-expanded=true] { margin-bottom: 14px; }
+    form.ph-folded { display: none !important; }
+    .ph-filter-btn + form .btn { width: 100%; }
+    .ph-filter-btn + form label { margin-bottom: 4px; }
+}
+
+/* The narrowest phones: the marks of a course still on one line. */
+@media (max-width: 374px) {
+    table.ph-stack.ph-compact > tbody > tr { padding: 11px 8px; gap: 3px 8px; }
+    table.ph-stack.ph-compact > tbody > tr > td:not(.ph-title) { font-size: 13px; }
+}

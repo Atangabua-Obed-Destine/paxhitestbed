@@ -106,7 +106,7 @@
                         </div>
 
                         <!-- Action Buttons -->
-                        <button type="submit" class="btn btn-gradient-primary w-100 mb-2">
+                        <button type="submit" class="btn btn-primary w-100 mb-2">
                             <i class="mdi mdi-filter"></i> Apply Filters
                         </button>
                         <a href="{{ route('student.e-library.browse') }}" class="btn btn-light w-100">
@@ -219,7 +219,7 @@
                                     <div class="row align-items-center">
                                         <div class="col-md-2">
                                             @if($book->cover_image)
-                                                <img src="{{ asset('uploads/e-library/covers/' . $book->cover_image) }}" alt="{{ $book->title }}" 
+                                                <img src="{{ $book->cover_url }}" onerror="this.onerror=null;this.src='{{ asset('dashboard/images/book-cover.svg') }}';" alt="{{ $book->title }}" 
                                                      class="img-fluid rounded" style="max-height: 150px;">
                                             @else
                                                 <div class="bg-light d-flex align-items-center justify-content-center rounded" 

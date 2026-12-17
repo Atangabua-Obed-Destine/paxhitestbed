@@ -227,14 +227,14 @@ class ELibraryController extends Controller
      */
     public function toggleFavorite($id)
     {
-        if (!Auth::check()) {
+        if (!$this->isStudentAuthenticated()) {
             return response()->json(['error' => 'Please login to add favorites'], 401);
         }
         
         $book = EBook::findOrFail($id);
-        $userId = Auth::id();
+        $studentId = $this->getStudentId();
         
-        $favorite = EBookFavorite::where('user_id', $userId)
+        $favorite = EBookFavorite::where('student_id', $studentId)
                                  ->where('e_book_id', $id)
                                  ->first();
         
@@ -245,7 +245,7 @@ class ELibraryController extends Controller
             $favorited = false;
         } else {
             EBookFavorite::create([
-                'user_id' => $userId,
+                'student_id' => $studentId,
                 'e_book_id' => $id
             ]);
             $book->increment('favorites_count');
@@ -266,12 +266,12 @@ class ELibraryController extends Controller
      */
     public function favorites()
     {
-        if (!Auth::check()) {
-            return redirect()->route('login');
+        if (!$this->isStudentAuthenticated()) {
+            return redirect()->route('student.login');
         }
         
         $data['title'] = 'My Favorites';
-        $data['favorites'] = EBookFavorite::where('user_id', Auth::id())
+        $data['favorites'] = EBookFavorite::where('student_id', $this->getStudentId())
                                           ->with('book.category')
                                           ->orderBy('created_at', 'desc')
                                           ->paginate(24);
@@ -284,12 +284,12 @@ class ELibraryController extends Controller
      */
     public function history()
     {
-        if (!Auth::check()) {
-            return redirect()->route('login');
+        if (!$this->isStudentAuthenticated()) {
+            return redirect()->route('student.login');
         }
         
         $data['title'] = 'Reading History';
-        $data['readings'] = EBookReading::where('user_id', Auth::id())
+        $data['readings'] = EBookReading::where('student_id', $this->getStudentId())
                                         ->with('book.category')
                                         ->orderBy('last_read_at', 'desc')
                                         ->paginate(24);
@@ -302,7 +302,7 @@ class ELibraryController extends Controller
      */
     public function submitReview(Request $request, $id)
     {
-        if (!Auth::check()) {
+        if (!$this->isStudentAuthenticated()) {
             return response()->json(['error' => 'Please login to submit a review'], 401);
         }
         
@@ -313,7 +313,7 @@ class ELibraryController extends Controller
         
         try {
             $review = EBookReview::updateOrCreate(
-                ['user_id' => Auth::id(), 'e_book_id' => $id],
+                ['student_id' => $this->getStudentId(), 'e_book_id' => $id],
                 [
                     'rating' => $request->rating,
                     'review' => $request->review,
@@ -351,7 +351,7 @@ class ELibraryController extends Controller
      */
     public function updateProgress(Request $request, $id)
     {
-        if (!Auth::check()) {
+        if (!$this->isStudentAuthenticated()) {
             return response()->json(['error' => 'Unauthorized'], 401);
         }
         
@@ -361,7 +361,7 @@ class ELibraryController extends Controller
         ]);
         
         try {
-            $reading = EBookReading::where('user_id', Auth::id())
+            $reading = EBookReading::where('student_id', $this->getStudentId())
                                    ->where('e_book_id', $id)
                                    ->firstOrFail();
             
@@ -395,7 +395,13 @@ class ELibraryController extends Controller
                      })
                      ->with('category')
                      ->take(10)
-                     ->get();
+                     ->get()
+                     ->map(fn ($book) => [
+                         'id' => $book->id,
+                         'title' => $book->title,
+                         'authors_list' => $book->authors_list,
+                         'cover_url' => $book->cover_url,
+                     ]);
         
         return response()->json($books);
     }
@@ -425,16 +431,16 @@ class ELibraryController extends Controller
     {
         $data['title'] = 'AI Book Recommendations';
         
-        $userId = Auth::id();
+        $studentId = $this->getStudentId();
         
         // Get user's reading history
-        $readingHistory = EBookReading::where('user_id', $userId)
+        $readingHistory = EBookReading::where('student_id', $studentId)
                                       ->with(['book.category'])
                                       ->orderBy('updated_at', 'desc')
                                       ->get();
         
         // Get user's favorites
-        $favorites = EBookFavorite::where('user_id', $userId)
+        $favorites = EBookFavorite::where('student_id', $studentId)
                                   ->with(['book.category'])
                                   ->get();
         
@@ -456,7 +462,7 @@ class ELibraryController extends Controller
         $userCategories = $readingHistory->pluck('book.category_id')->unique();
         $data['similar_books'] = EBook::where('status', 1)
                                      ->whereIn('category_id', $userCategories)
-                                     ->whereNotIn('id', $readingHistory->pluck('book_id'))
+                                     ->whereNotIn('id', $readingHistory->pluck('e_book_id'))
                                      ->with('category')
                                      ->inRandomOrder()
                                      ->take(8)
@@ -592,10 +598,10 @@ class ELibraryController extends Controller
     {
         $data['title'] = 'Reading Insights';
         
-        $userId = Auth::id();
+        $studentId = $this->getStudentId();
         
         // Get reading statistics
-        $readingHistory = EBookReading::where('user_id', $userId)
+        $readingHistory = EBookReading::where('student_id', $studentId)
                                       ->with(['book.category'])
                                       ->get();
         
