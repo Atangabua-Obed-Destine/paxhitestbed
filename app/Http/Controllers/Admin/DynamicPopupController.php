@@ -25,7 +25,7 @@ class DynamicPopupController extends Controller
 
         $this->middleware('permission:' . $this->access . '-view', ['only' => ['index', 'show']]);
         $this->middleware('permission:' . $this->access . '-create', ['only' => ['create', 'store']]);
-        $this->middleware('permission:' . $this->access . '-edit', ['only' => ['edit', 'update', 'toggleStatus']]);
+        $this->middleware('permission:' . $this->access . '-edit', ['only' => ['edit', 'update', 'toggleStatus', 'togglePinned']]);
         $this->middleware('permission:' . $this->access . '-delete', ['only' => ['destroy', 'bulkDelete']]);
     }
 

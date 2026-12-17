@@ -70,7 +70,7 @@ class ExamPublishingController extends Controller
         $this->path = 'exam-publishing';
         $this->access = 'exam-publishing';
 
-        $this->middleware('permission:' . $this->access . '-view', ['only' => ['index']]);
+        $this->middleware('permission:' . $this->access . '-view', ['only' => ['index', 'downloadPdf', 'downloadMarksPdf', 'exportDraftResultsSummary', 'history']]);
         $this->middleware('permission:' . $this->access . '-submit', ['only' => ['transition', 'bulkTransition']]);
     }
 

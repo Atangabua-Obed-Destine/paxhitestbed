@@ -60,6 +60,8 @@ class ApplicationController extends Controller
         $this->middleware('permission:'.$this->access.'-create', ['only' => ['create','store']]);
         $this->middleware('permission:'.$this->access.'-edit', ['only' => ['edit','update']]);
         $this->middleware('permission:'.$this->access.'-delete', ['only' => ['destroy']]);
+        $this->middleware('permission:application-view|application-create|application-edit|application-delete', ['only' => ['preview']]);
+        $this->middleware('permission:application-edit', ['only' => ['storeStatusUpdate', 'downloadAcceptanceLetter', 'resendAcceptanceLetter']]);
     }
 
     /**

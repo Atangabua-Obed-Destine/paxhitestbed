@@ -23,12 +23,14 @@ class BudgetController extends Controller
         // Apply permissions middleware
         $this->middleware('permission:budget-view', ['only' => ['index', 'show']]);
         $this->middleware('permission:budget-create', ['only' => ['create', 'store']]);
-        $this->middleware('permission:budget-edit', ['only' => ['edit', 'update', 'revise']]);
+        $this->middleware('permission:budget-edit', ['only' => ['edit', 'update', 'revise', 'submitForApproval']]);
         $this->middleware('permission:budget-delete', ['only' => ['destroy']]);
         $this->middleware('permission:budget-approve', ['only' => ['approve']]);
         $this->middleware('permission:budget-activate', ['only' => ['activate']]);
         $this->middleware('permission:budget-close', ['only' => ['close']]);
         $this->middleware('permission:budget-cancel', ['only' => ['cancel']]);
+        // Also asked for by the expense form, to charge an expense to a budget.
+        $this->middleware('permission:budget-view|budget-edit|expense-create|expense-edit', ['only' => ['getAllocationsData']]);
     }
 
     /**

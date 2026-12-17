@@ -34,7 +34,7 @@ class PaymentPlanController extends Controller
         $this->access = 'payment-plan';
 
         $this->middleware('permission:'.$this->access.'.index', ['only' => ['index']]);
-        $this->middleware('permission:'.$this->access.'.create', ['only' => ['create']]);
+        $this->middleware('permission:'.$this->access.'.create', ['only' => ['create', 'getStudentFees']]);
         $this->middleware('permission:'.$this->access.'.store', ['only' => ['store']]);
         $this->middleware('permission:'.$this->access.'.show', ['only' => ['show']]);
         $this->middleware('permission:'.$this->access.'.edit', ['only' => ['edit']]);

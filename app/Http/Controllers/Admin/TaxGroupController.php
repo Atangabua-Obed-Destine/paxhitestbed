@@ -30,6 +30,9 @@ class TaxGroupController extends Controller
         $this->middleware('permission:'.$this->access.'-create', ['only' => ['create','store']]);
         $this->middleware('permission:'.$this->access.'-edit', ['only' => ['edit','update']]);
         $this->middleware('permission:'.$this->access.'-delete', ['only' => ['destroy']]);
+        $this->middleware('permission:tax-setting-create', ['only' => ['storeBracket']]);
+        $this->middleware('permission:tax-setting-edit', ['only' => ['updateBracket']]);
+        $this->middleware('permission:tax-setting-delete', ['only' => ['destroyBracket']]);
     }
 
     /**

@@ -49,7 +49,7 @@ class ClassRoutineController extends Controller
 
 
         $this->middleware('permission:'.$this->access.'-view|'.$this->access.'-create|'.$this->access.'-print', ['only' => ['index','show','overview']]);
-        $this->middleware('permission:'.$this->access.'-create', ['only' => ['create','store','destroy']]);
+        $this->middleware('permission:'.$this->access.'-create', ['only' => ['create','store','destroy','jointCreate','jointStore']]);
         $this->middleware('permission:'.$this->access.'-teacher', ['only' => ['teacher']]);
         // Printing and exporting both produce a document that leaves the
         // screen, so they sit behind the same permission.

@@ -40,8 +40,8 @@ class ExamRoutineController extends Controller
         $this->access = 'exam-routine';
 
 
-        $this->middleware('permission:'.$this->access.'-view|'.$this->access.'-create|'.$this->access.'-edit|'.$this->access.'-delete|'.$this->access.'-print', ['only' => ['index','show']]);
-        $this->middleware('permission:'.$this->access.'-create', ['only' => ['create','store','edit','update']]);
+        $this->middleware('permission:'.$this->access.'-view|'.$this->access.'-create|'.$this->access.'-edit|'.$this->access.'-delete|'.$this->access.'-print', ['only' => ['index','show','scheduleOverview']]);
+        $this->middleware('permission:'.$this->access.'-create', ['only' => ['create','store','edit','update','jointCreate','jointStore']]);
         $this->middleware('permission:'.$this->access.'-edit', ['only' => ['edit','update']]);
         $this->middleware('permission:'.$this->access.'-delete', ['only' => ['destroy']]);
         $this->middleware('permission:'.$this->access.'-print', ['only' => ['print']]);

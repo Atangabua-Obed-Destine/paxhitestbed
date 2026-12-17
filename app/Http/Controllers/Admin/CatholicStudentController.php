@@ -30,7 +30,7 @@ class CatholicStudentController extends Controller
         $this->path = 'catholic-student';
         $this->access = 'catholic-student';
 
-        $this->middleware('permission:'.$this->access.'-view|'.$this->access.'-edit', ['only' => ['index','show']]);
+        $this->middleware('permission:'.$this->access.'-view|'.$this->access.'-edit', ['only' => ['index','show','export','print']]);
         $this->middleware('permission:'.$this->access.'-edit', ['only' => ['edit','update']]);
     }
 
