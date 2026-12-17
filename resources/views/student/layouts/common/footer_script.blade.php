@@ -202,8 +202,6 @@
     {{-- Page specific scripts --}}
     @stack('scripts')
 
-    <script src="{{ asset('dashboard/js/student-search.js') }}?v={{ @filemtime(public_path('dashboard/js/student-search.js')) }}"></script>
-
     {{-- Tables as cards and folded filters, on a phone only --}}
     <script src="{{ asset('dashboard/js/student-phone.js') }}?v={{ @filemtime(public_path('dashboard/js/student-phone.js')) }}"></script>
 @if(config('pwa.enabled'))

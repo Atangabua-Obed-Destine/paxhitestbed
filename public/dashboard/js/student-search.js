@@ -115,7 +115,7 @@
     document.addEventListener('click', function (e) {
         var by = e.target.closest('[data-stu-search]');
         if (by) { e.preventDefault(); open(); }
-    }, true);   // on the way down: the header's own scripts stop clicks on the way up
+    });
     box.querySelector('.stu-find-close').addEventListener('click', close);
     box.addEventListener('click', function (e) { if (e.target === box) { close(); } });   // beside the dialog
     input.addEventListener('input', look);

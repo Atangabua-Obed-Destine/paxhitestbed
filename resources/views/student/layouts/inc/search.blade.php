@@ -36,3 +36,4 @@
         <div class="stu-find-more" aria-live="polite"></div>
     </div>
 </dialog>
+<script src="{{ asset('dashboard/js/student-search.js') }}?v={{ @filemtime(public_path('dashboard/js/student-search.js')) }}"></script>
