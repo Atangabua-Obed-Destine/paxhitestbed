@@ -70,3 +70,12 @@
 .mdi-monitor::before { content: "\f108"; }
 .mdi-school::before { content: "\f19d"; }
 .mdi-flask::before { content: "\f0c3"; }
+
+/* The same pages also use coloured panels this theme never had, which left
+   white words on a white card. */
+.bg-gradient-primary { background-image: linear-gradient(135deg, #667eea, #764ba2); }
+.bg-gradient-success { background-image: linear-gradient(135deg, #0f9b6c, #16a34a); }
+.bg-gradient-warning { background-image: linear-gradient(135deg, #d97706, #b45309); }
+.bg-gradient-info { background-image: linear-gradient(135deg, #0284c7, #0e7490); }
+.bg-gradient-danger { background-image: linear-gradient(135deg, #dc2626, #b91c1c); }
+[class*=bg-gradient-].text-white :is(h1, h2, h3, h4, h5, h6, p) { color: #fff; }

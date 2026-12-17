@@ -46,7 +46,7 @@
     @else
         <!-- Statistics Cards -->
         <div class="row mb-4">
-            <div class="col-md-3 col-sm-6 mb-3">
+            <div class="col-md-3 col-6 mb-3">
                 <div class="card border-0 shadow-sm text-center">
                     <div class="card-body">
                         <div class="text-primary mb-2">
@@ -57,7 +57,7 @@
                     </div>
                 </div>
             </div>
-            <div class="col-md-3 col-sm-6 mb-3">
+            <div class="col-md-3 col-6 mb-3">
                 <div class="card border-0 shadow-sm text-center">
                     <div class="card-body">
                         <div class="text-success mb-2">
@@ -68,7 +68,7 @@
                     </div>
                 </div>
             </div>
-            <div class="col-md-3 col-sm-6 mb-3">
+            <div class="col-md-3 col-6 mb-3">
                 <div class="card border-0 shadow-sm text-center">
                     <div class="card-body">
                         <div class="text-warning mb-2">
@@ -79,7 +79,7 @@
                     </div>
                 </div>
             </div>
-            <div class="col-md-3 col-sm-6 mb-3">
+            <div class="col-md-3 col-6 mb-3">
                 <div class="card border-0 shadow-sm text-center">
                     <div class="card-body">
                         <div class="text-info mb-2">
@@ -170,7 +170,7 @@
                             </div>
                             <div class="flex-fill">
                                 <h6 class="mb-1">{{ $activity->book->title }}</h6>
-                                <small class="text-muted">{{ $activity->book->authors }}</small>
+                                <small class="text-muted">{{ $activity->book->authors_list }}</small>
                                 <div class="progress mt-2" style="height: 5px;">
                                     <div class="progress-bar bg-success" 
                                          role="progressbar" 
@@ -198,7 +198,7 @@
                 <div class="card border-0 shadow-sm" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);">
                     <div class="card-body text-center text-white py-4">
                         <i class="fas fa-magic fa-3x mb-3"></i>
-                        <h5 class="mb-3">Get Personalized Recommendations</h5>
+                        <h5 class="mb-3 text-white">Get Personalized Recommendations</h5>
                         <p class="mb-3">
                             Based on your reading history, our AI can suggest books tailored to your taste.
                         </p>
