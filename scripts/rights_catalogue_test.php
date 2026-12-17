@@ -3,7 +3,7 @@
 /**
  * Roles and permissions: every right has one place and a name, saving a role
  * keeps what it must, and the guards hold. Rolled back, safe anywhere:
- * php scripts/rights_catalogue_test.php
+ * php scripts/rights_catalogue_test.php [look]
  */
 
 $root = getcwd();
@@ -80,7 +80,9 @@ foreach (Role::all() as $role) {
     $check("{$role->name} opens to change", $r->getStatusCode() === ($role->id === $super->id ? 302 : 200));
 }
 
-$withToken = app()->bound(App\Http\Middleware\VerifyCsrfToken::class);
+// On a live site: look, and leave the saving to the testbed.
+if (in_array('look', $argv ?? [], true)) { DB::rollBack(); echo "\n$ok passed, $bad failed (looked only)\n"; exit($bad ? 1 : 0); }
+
 app()->instance(App\Http\Middleware\VerifyCsrfToken::class, new class { public function handle($r, $n) { return $n($r); } });
 
 $unused = RightsCatalogue::unusedIds();
