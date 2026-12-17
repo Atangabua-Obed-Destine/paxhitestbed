@@ -218,6 +218,7 @@
                                                 <i class="feather icon-eye"></i>
                                             </a>
 
+                                            @can('fees-student-quick-received')
                                             @if($credit->refund_state === 'requested')
                                                 <button type="button" class="btn btn-sm btn-success approve-refund-btn" 
                                                         data-id="{{ $credit->id }}"
@@ -243,6 +244,7 @@
                                                     <i class="feather icon-dollar-sign"></i>
                                                 </button>
                                             @endif
+                                            @endcan
                                         </td>
                                     </tr>
                                     @empty

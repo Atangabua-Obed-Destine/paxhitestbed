@@ -244,6 +244,7 @@
                         <h5>{{ __('actions') }}</h5>
                     </div>
                     <div class="card-block">
+                        @can('fees-student-quick-received')
                         @if($credit->canBeRefunded())
                             <button type="button" class="btn btn-warning btn-block mb-2" id="requestRefundBtn" data-bs-toggle="modal" data-bs-target="#requestRefundModal">
                                 <i class="feather icon-dollar-sign"></i> {{ __('request_refund') }}
@@ -270,6 +271,7 @@
                                 <i class="feather icon-dollar-sign"></i> {{ __('process_refund') }}
                             </button>
                         @endif
+                        @endcan
 
                         <a href="{{ route('admin.fees-student.report', ['student' => $credit->student_id]) }}" 
                            class="btn btn-info btn-block">

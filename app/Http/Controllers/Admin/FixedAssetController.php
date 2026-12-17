@@ -28,6 +28,9 @@ class FixedAssetController extends Controller
         $this->middleware('permission:fixed-asset-create')->only(['create', 'store']);
         $this->middleware('permission:fixed-asset-edit')->only(['edit', 'update']);
         $this->middleware('permission:fixed-asset-delete')->only(['destroy']);
+        $this->middleware('permission:fixed-asset-dispose')->only(['dispose']);
+        $this->middleware('permission:fixed-asset-depreciation')->only(['calculateDepreciation', 'postDepreciation']);
+        $this->middleware('permission:fixed-asset-list')->only(['assetRegister', 'depreciationScheduleReport', 'depreciationSummary']);
     }
 
     /**

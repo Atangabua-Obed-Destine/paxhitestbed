@@ -220,8 +220,8 @@ class RightsCatalogue
             'fees' => ['Student fees', 'fas fa-money-bill-wave', [
                 ['Fees and payments', '', [
                     'fees-student-due' => 'See fees due',
-                    'fees-student-report' => 'See the fees report',
-                    'fees-student-quick-received' => 'Receive a payment (Quick Received)',
+                    'fees-student-report' => 'See the fees report and student credits',
+                    'fees-student-quick-received' => 'Receive a payment (Quick Received), use and refund credits',
                     'fees-student-action' => 'Receive, undo or cancel on the fees lists',
                     'fees-student-quick-assign' => 'Charge one student (Quick Assign)',
                     'fees-student-print' => 'Print receipts',
