@@ -1,0 +1,42 @@
+/* The portal's search. The same dialog on a laptop and on a phone. */
+
+.stu-find {
+    width: min(620px, calc(100vw - 32px)); max-width: none; max-height: min(78vh, 720px);
+    margin: 9vh auto auto; padding: 0; overflow: hidden;
+    border: 0; border-radius: 16px; background: #fff; color: #0f172a;
+    box-shadow: 0 24px 70px rgba(15, 23, 42, .35);
+    font-family: inherit;
+}
+.stu-find[open] { display: flex; flex-direction: column; }
+.stu-find::backdrop { background: rgba(15, 23, 42, .5); }
+
+.stu-find-bar { display: flex; align-items: center; gap: 10px; flex: none; margin: 0; padding: 10px 12px 10px 18px; border-bottom: 1px solid #e2e8f0; }
+.stu-find-bar > i { color: #64748b; font-size: 16px; }
+.stu-find-bar input { flex: 1 1 0; min-width: 0; height: 44px; padding: 0; border: 0; outline: 0; background: none; color: #0f172a; font-size: 17px; }  /* 16px and over: an iPhone does not zoom in */
+.stu-find-bar input::placeholder { color: #64748b; opacity: 1; }
+.stu-find-close { flex: none; height: 40px; padding: 0 12px; border: 0; border-radius: 10px; background: #f1f5f9; color: #334155; font-size: 14px; font-weight: 600; }
+
+.stu-find-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 4px 8px 14px; }
+.stu-find-list h6 { margin: 0; padding: 14px 10px 4px; color: #64748b; font-size: 12.5px; font-weight: 700; }
+.stu-find-list a {
+    display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 7px 10px;
+    border-radius: 10px; color: #0f172a; font-size: 15px; font-weight: 600; line-height: 1.3; text-decoration: none;
+}
+.stu-find-list a > i { flex: 0 0 22px; text-align: center; color: #64748b; }
+.stu-find-list a small { display: block; color: #64748b; font-size: 12.5px; font-weight: 400; }
+.stu-find-list a:hover { background: #f1f5f9; }
+.stu-find-list a.is-first, .stu-find-list a:focus-visible { background: #e8ecfb; outline: 0; }
+.stu-find-list a.is-first > i { color: #322b86; }
+.stu-find-list [hidden] { display: none !important; }
+.stu-find-none { margin: 0; padding: 26px 12px; color: #475569; text-align: center; font-size: 15px; }
+.stu-find-close:focus-visible { outline: 2px solid #322b86; outline-offset: 1px; }
+
+/* The button in the top bar */
+.stu-find-open { display: flex !important; align-items: center; justify-content: center; }
+
+@media (max-width: 991px) {
+    .stu-find { width: 100vw; height: 100vh; height: 100dvh; max-height: none; margin: 0; border-radius: 0; }
+    .stu-find-bar { padding-top: calc(10px + env(safe-area-inset-top, 0px)); }
+    .stu-find-list { padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
+}
+@media print { .stu-find { display: none !important; } }

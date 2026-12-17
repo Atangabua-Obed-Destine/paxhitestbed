@@ -36,6 +36,10 @@
                         : asset('dashboard/images/user/avatar-' . (($appMe->gender ?? 0) == 1 ? 2 : 1) . '.jpg');
                 @endphp
 
+                <button type="button" class="app-find" data-stu-search>
+                    <i class="fas fa-search" aria-hidden="true"></i>{{ __('Search the portal') }}
+                </button>
+
                 @if($appMe)
                 <div class="app-me">
                     <img src="{{ $appPhoto }}" alt=""

@@ -1699,6 +1699,9 @@ Route::middleware(['auth:student', 'XSS', 'own.password'])->prefix('student')->n
     Route::get('exam-results', 'ExamResultController@index')->name('exam-results.index');
     Route::get('exam-results/download-pdf', 'ExamResultController@downloadPdf')->name('exam-results.download-pdf');
 
+    // The portal's search: courses, notices and books
+    Route::get('search', 'SearchController@index')->middleware('throttle:60,1')->name('search');
+
     // Course Registration Routes
     Route::get('course-registration', 'CourseRegistrationController@index')->name('course-registration.index');
     Route::post('course-registration', 'CourseRegistrationController@update')->name('course-registration.update');

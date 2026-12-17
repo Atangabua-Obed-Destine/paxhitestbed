@@ -128,6 +128,94 @@ class StudentNav
     }
 
     /**
+     * Every screen, with the other names a student may know it by.
+     *
+     * The portal says "Manual Payments" where a student says "receipt", and
+     * "Class Schedules" where they say "timetable". The search looks in the
+     * label and in these words, English and French.
+     *
+     * @return array<int, array{label:string, icon:string, url:string, words:string, group:string}>
+     */
+    public static function searchable(): array
+    {
+        $words = [
+            'dashboard' => 'home start accueil main',
+            'class-routine' => 'timetable time table lecture lectures calendar week today emploi du temps horaire classes cours',
+            'exam-routine' => 'timetable time table exams dates calendar examen examens',
+            'course-registration' => 'register courses subjects add drop enrol enroll form inscription cours matieres',
+            'attendance' => 'absent absence absences present presence register hours',
+            'class-hub' => 'live class now join online chat questions kiosk scan',
+            'assignment' => 'homework work submit devoir devoirs exercise',
+            'exam-results' => 'marks mark grades grade scores ca final notes resultats resultat examen pass fail',
+            'transcript' => 'marks grades gpa cgpa average credits releve de notes moyenne',
+            'resit' => 'failed course retake repeat rattrapage second chance',
+            'form-a2' => 'admission confirmation letter attestation',
+            'form-a3' => 'registration form courses registered print',
+            'fees' => 'pay payment money balance owe debt tuition school fees instalment installment receipt print frais scolarite payer solde',
+            'manual-payment' => 'receipt receipts upload send proof bank mtn momo orange money mobile deposit slip recu paiement',
+            'multi-payment' => 'pay several fees together at once',
+            'payment-plan' => 'instalment installment instalments installments schedule spread tranche',
+            'library' => 'borrowed books loan return overdue livres emprunt',
+            'e-library' => 'books book read ebook pdf online livres lire bibliotheque',
+            'mailbox' => 'message mail write contact lecturer office inbox messages help ask courrier',
+            'notice' => 'news announcement announcements information annonce annonces communique',
+            'download' => 'files documents pdf handbook telecharger fichiers',
+            'leave' => 'permission absence sick request absent conge',
+            'profile' => 'account password change photo picture phone email address details personal compte mot de passe',
+        ];
+
+        $labels = [
+            'home' => __('nav_home'),
+            'academics' => __('nav_group_academics'),
+            'results' => __('nav_group_results'),
+            'money' => __('nav_group_money'),
+            'library' => __('nav_group_library'),
+            'school' => __('nav_group_school'),
+            'account' => __('nav_group_account'),
+        ];
+
+        $found = [];
+
+        foreach (self::available() as $item) {
+            $found[] = [
+                'label' => $item['label'],
+                'icon' => $item['icon'],
+                'url' => $item['url'],
+                'words' => $words[$item['key']] ?? '',
+                'group' => $labels[$item['group']] ?? $item['group'],
+            ];
+
+            // The second-level screens that have a name of their own.
+            $under = match ($item['key']) {
+                'class-hub' => [
+                    [__('Past classes'), 'fas fa-history', 'student.class-hub.history', 'topics taught logbook history lessons'],
+                    [__('My notes'), 'fas fa-sticky-note', 'student.class-hub.my-notes', 'class notes written'],
+                ],
+                'resit' => [[__('My Resit Requests'), 'fas fa-list', 'student.resit.history', 'resits requested status rattrapage']],
+                'e-library' => [
+                    [__('Browse books'), 'fas fa-search', 'student.e-library.browse', 'find book library livres'],
+                    [__('Favorite books'), 'fas fa-heart', 'student.e-library.favorites', 'favourites saved library'],
+                    [__('Reading history'), 'fas fa-history', 'student.e-library.history', 'books read continue library'],
+                ],
+                'mailbox' => [[__('New message'), 'fas fa-pen', 'student.mailbox.create', 'write send lecturer office contact complain question']],
+                default => [],
+            };
+
+            foreach ($under as [$label, $icon, $route, $more]) {
+                $found[] = [
+                    'label' => $label,
+                    'icon' => $icon,
+                    'url' => route($route),
+                    'words' => $more,
+                    'group' => $labels[$item['group']] ?? $item['group'],
+                ];
+            }
+        }
+
+        return $found;
+    }
+
+    /**
      * The four a student opens daily, plus More.
      *
      * Each tab reaches further than the item it links to: tapping Classes goes
