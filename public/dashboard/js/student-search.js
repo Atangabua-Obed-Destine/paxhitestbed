@@ -17,6 +17,14 @@
         return { a: a, name: plain(a.textContent), words: plain(a.textContent + ' ' + a.getAttribute('data-words') + ' ' + a.parentNode.querySelector('h6').textContent) };
     });
 
+    // "where do I see my marks" is a search for marks.
+    var small = ' a an the my i me to of for in on and do how where can what is see check view open find de du des le la les un une mes mon ma je et ou voir comment ';
+    function words(said) {
+        var every = plain(said).split(' ').filter(Boolean),
+            telling = every.filter(function (w) { return small.indexOf(' ' + w + ' ') < 0; });
+        return telling.length ? telling : (every.length ? every : (said ? ['?'] : []));   // only signs: nothing is called that
+    }
+
     // One letter wrong, missing or too many, in words long enough to tell.
     function near(typed, word) {
         if (typed.length < 5 || Math.abs(typed.length - word.length) > 1) { return false; }
@@ -33,13 +41,13 @@
         for (var i = 0; i < typed.length; i++) {
             var t = typed[i], best = 0;
             for (var j = 0; j < words.length; j++) {
-                if (words[j].indexOf(t) === 0) { best = Math.max(best, words[j] === t ? 4 : 3); } else if (near(t, words[j])) { best = Math.max(best, 1); }
+                if (words[j].indexOf(t) === 0) { best = Math.max(best, words[j] === t ? 6 : 3); } else if (near(t, words[j])) { best = Math.max(best, 1); }
             }
             if (!best) { return 0; }
             total += best;
         }
         var whole = typed.join(' ');
-        return total + (entry.name.indexOf(whole) === 0 ? 10 : (' ' + entry.name).indexOf(' ' + whole) >= 0 ? 6 : 0);
+        return total + (entry.name.indexOf(whole) === 0 ? 2 : (' ' + entry.name).indexOf(' ' + whole) >= 0 ? 1 : 0);
     }
 
     function mark() {
@@ -88,7 +96,7 @@
     }
 
     function look() {
-        var said = input.value.trim(), mine = ++turn, typed = plain(said).split(' ').filter(Boolean);
+        var said = input.value.trim(), mine = ++turn, typed = words(said);
         clearTimeout(wait);
         screensFor(typed);
         box.querySelector('.stu-find-list').scrollTop = 0;

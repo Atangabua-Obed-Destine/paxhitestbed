@@ -139,7 +139,7 @@ class StudentNav
     public static function searchable(): array
     {
         $words = [
-            'dashboard' => 'home start accueil main',
+            'dashboard' => 'home start main',
             'class-routine' => 'timetable time table lecture lectures calendar week today emploi du temps horaire classes cours',
             'exam-routine' => 'timetable time table exams dates calendar examen examens',
             'course-registration' => 'register courses subjects add drop enrol enroll form inscription cours matieres',
@@ -151,7 +151,7 @@ class StudentNav
             'resit' => 'failed course retake repeat rattrapage second chance',
             'form-a2' => 'admission confirmation letter attestation',
             'form-a3' => 'registration form courses registered print',
-            'fees' => 'pay payment money balance owe debt tuition school fees instalment installment receipt print frais scolarite payer solde',
+            'fees' => 'pay payment money balance owe debt tuition school fees instalment installment paid frais scolarite payer solde',
             'manual-payment' => 'receipt receipts upload send proof bank mtn momo orange money mobile deposit slip recu paiement',
             'multi-payment' => 'pay several fees together at once',
             'payment-plan' => 'instalment installment instalments installments schedule spread tranche',
