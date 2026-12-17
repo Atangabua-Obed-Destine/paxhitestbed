@@ -528,7 +528,7 @@ class RightsCatalogue
                 ['Towns', 'district', []],
                 ['Religions', 'religion', []],
                 ['Audit trail', 'audit-log', ['audit-log-export' => 'Export']],
-                ['Security pages', 'security', ['security-manage' => 'Change security settings and accounts']],
+                ['Security pages', 'security', ['security-manage' => 'Block and unblock people and addresses, two-step sign-in', 'security-settings' => 'Change the security settings']],
                 ['Security entries in the menu', '', [
                     'security-dashboard-view' => 'Dashboard',
                     'security-users-view' => 'User management',
