@@ -366,7 +366,7 @@ class StaffActivity
     /** Only where the school approves payslips before paying them; otherwise there is nothing to approve. */
     protected function payroll(User $user): array
     {
-        if (!$user->can('payroll-approve') || !$user->can('payroll-action') || !PayrollSetting::current()->require_approval) {
+        if (!$user->can(['payroll-approve', 'payroll-action', 'payroll-view', 'payroll-print']) || !PayrollSetting::current()->require_approval) {
             return [];
         }
         // as the payroll page lists them: one month and salary type at a time
