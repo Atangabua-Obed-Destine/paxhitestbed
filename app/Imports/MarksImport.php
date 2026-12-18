@@ -57,15 +57,19 @@ class MarksImport implements ToCollection, WithHeadingRow
      */
     public function collection(Collection $rows)
     {
+        $examType = ExamType::find($this->data['type']);
+
+        // A CA does not depend on attendance: on the marking screen every
+        // student is present, so the file's attendance column is not asked for
+        // and an "A" in it cannot set a CA mark aside. Finals still need it.
         Validator::make($rows->toArray(), [
             '*.student_id' => 'required',
-            '*.attendance' => 'required',
+            '*.attendance' => $examType && !$examType->is_final ? 'nullable' : 'required',
             '*.achieve_marks' => 'nullable',
         ])->validate();
 
         $user = Auth::guard('web')->user();
         $subjectId = (int) $this->data['subject'];
-        $examType = ExamType::find($this->data['type']);
         if (!$examType || !\App\Services\Academic\StaffDuties::mayOpenMarkSheet($user, $subjectId, (int) $this->data['session'])) {
             $this->notYours = true;
 
@@ -139,7 +143,7 @@ class MarksImport implements ToCollection, WithHeadingRow
                         'date' => $this->data['date'],
                         'marks' => $outOf, // marked out of its weight
                         'contribution' => $contribution,
-                        'attendance' => strtoupper(trim((string) $row['attendance'])) === 'P' ? 1 : 2,
+                        'attendance' => !$examType->is_final || strtoupper(trim((string) ($row['attendance'] ?? ''))) === 'P' ? 1 : 2,
                         'achieve_marks' => $mark,
                         // imported is submitted: a mark locks, a blank stays open
                         'marks_locked' => $mark === null ? 0 : 1,

@@ -112,7 +112,7 @@ try {
     $check('the course total follows the mark', $sm && (float) $sm->total_marks >= (float) $e1->achieve_marks, 'total ' . ($sm->total_marks ?? '-'));
 
     echo "Excel import\n";
-    $rowsFor = fn (array $pairs) => collect(array_map(fn ($p) => collect(['student_id' => $p[0], 'attendance' => 'P', 'achieve_marks' => $p[1], 'note' => null]), $pairs));
+    $rowsFor = fn (array $pairs) => collect(array_map(fn ($p) => collect(['student_id' => $p[0], 'attendance' => $p[2] ?? 'P', 'achieve_marks' => $p[1], 'note' => null]), $pairs));
     $blankOne = $exams->first(fn ($e) => $marks[$e->id] === null);
     $lockedOne = $typed->first();
     $mat = fn ($e) => $enrolls->firstWhere('id', $e->student_enroll_id)->student->student_id;
@@ -125,14 +125,15 @@ try {
 
     auth()->guard('web')->setUser($teacher);
     $imp = new MarksImport($data);
-    $imp->collection($rowsFor([[$mat($blankOne), $outOf / 2], ['NOT-A-STUDENT', $outOf + 5], [$mat($blankOne), $outOf + 5]]));
+    $imp->collection($rowsFor([[$mat($blankOne), $outOf / 2, ''], ['NOT-A-STUDENT', $outOf + 5, ''], [$mat($blankOne), $outOf + 5, '']]));   // CA: attendance column left blank
     $check('a mark above the maximum stops the whole file', count($imp->refused) === 1 && $blankOne->fresh()->achieve_marks === null, $imp->refused[0] ?? '');
 
     $imp = new MarksImport($data);
-    $imp->collection($rowsFor([[$mat($blankOne), $outOf / 2], [$mat($lockedOne), 1], ['NOT-A-STUDENT', 2]]));
+    $imp->collection($rowsFor([[$mat($blankOne), $outOf / 2, 'A'], [$mat($lockedOne), 1], ['NOT-A-STUDENT', 2]]));   // an "A" on a CA row
     $check('a submitted mark is left as it is', (float) $lockedOne->fresh()->achieve_marks === (float) $marks[$lockedOne->id] && $imp->locked === 1);
     $check('the open one is saved and locked', (float) $blankOne->fresh()->achieve_marks === $outOf / 2 && $blankOne->fresh()->marks_locked && $imp->saved === 1);
     $check('an unknown matricule is counted, not saved', $imp->unknown === 1);
+    $check('a CA does not depend on attendance: an "A" still counts as present', (int) $blankOne->fresh()->attendance === 1, 'attendance ' . $blankOne->fresh()->attendance);
     $smb = SubjectMarking::where('student_enroll_id', $blankOne->student_enroll_id)->where('subject_id', $subjectId)->first();
     $check('its course total follows', $smb && (float) $smb->total_marks >= $outOf / 2, 'total ' . ($smb->total_marks ?? '-'));
 
