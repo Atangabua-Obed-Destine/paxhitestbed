@@ -235,6 +235,7 @@ try {
     foreach (['submitted', 'checked', 'approved', 'published'] as $step) {
         $send($boss, 'POST', route('admin.exam-publishing.bulk-transition'), ['state' => $step, 'subject_ids' => [$s2], 'program_id' => $programId,
             'session_id' => $sessionId, 'semester_id' => $semesterId, 'section_id' => $sectionId, 'exam_type_id' => $caType]);
+        if (getenv('SAY')) { echo '       ', $step, ': ', implode(' | ', $flash()), "\n"; } else { $flash(); }
     }
     $st2 = ExamPublishingState::where(['program_id' => $programId, 'session_id' => $sessionId, 'semester_id' => $semesterId, 'subject_id' => $s2, 'exam_type_id' => $caType])->first();
     $check('it is published', optional($st2)->workflow_state === 'published', optional($st2)->workflow_state ?? 'no state');
