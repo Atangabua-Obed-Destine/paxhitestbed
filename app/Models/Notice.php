@@ -18,6 +18,16 @@ class Notice extends Model
         'faculty_id', 'program_id', 'session_id', 'semester_id', 'section_id', 'category_id', 'notice_no', 'title', 'description', 'date', 'attach', 'status', 'created_by', 'updated_by',
     ];
 
+    /**
+     * The next free notice number. The column holds text, so the highest one
+     * must be found as a number: sorted as text "9" comes after "10", which
+     * gave 10 again and again, and every notice after the tenth failed.
+     */
+    public static function nextNumber(): int
+    {
+        return (int) static::query()->max(\Illuminate\Support\Facades\DB::raw('CAST(notice_no AS UNSIGNED)')) + 1;
+    }
+
     public function category()
     {
         return $this->belongsTo(NoticeCategory::class, 'category_id');

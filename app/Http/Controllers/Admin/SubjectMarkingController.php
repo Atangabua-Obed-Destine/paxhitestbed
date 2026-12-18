@@ -459,12 +459,17 @@ class SubjectMarkingController extends Controller
         $resolvedWeights = [];
         $now = Carbon::now();
         $currentUserId = Auth::guard('web')->id();
+        $leftAlone = [];
 
         foreach ($request->students as $key => $studentId) {
             $subjectId = (int) ($request->subjects[$key] ?? 0);
             $enroll = $enrollments->get((int) $studentId);
 
             if (!$enroll || !$subjectId) {
+                continue;
+            }
+            if ($why = $this->frozen((int) $studentId, $subjectId, $enroll)) {
+                $leftAlone[$why] = ($leftAlone[$why] ?? 0) + 1;
                 continue;
             }
 
@@ -545,8 +550,36 @@ class SubjectMarkingController extends Controller
         }
 
         Flasher::addSuccess(__('msg_updated_successfully'), __('msg_success'));
+        foreach ($leftAlone as $why => $n) {
+            Flasher::addWarning(trans_choice('{1} 1 student was left as before:|[2,*] :count students were left as before:', $n, ['count' => $n]) . ' ' . $why, __('msg_warning'));
+        }
 
         return redirect()->back();
+    }
+
+    /**
+     * Why these totals may not be changed here, or null. Marks submitted on
+     * Exam Marking are locked and their totals follow them; a result past
+     * draft, or unpublished for one student, is corrected with the Correction
+     * button, which asks for a reason and keeps the history.
+     */
+    protected function frozen(int $enrollId, int $subjectId, ?StudentEnroll $enroll = null): ?string
+    {
+        $enroll ??= StudentEnroll::find($enrollId);
+        if (!$enroll || !\App\Services\Academic\StaffDuties::mayOpenMarkSheet(Auth::guard('web')->user(), $subjectId, (int) $enroll->session_id)) {
+            return __('this course is not one whose marks you can enter.');
+        }
+        $marking = SubjectMarking::with('examStates')->where('student_enroll_id', $enrollId)->where('subject_id', $subjectId)->first();
+        if ($marking && ($marking->is_published_override !== null
+            || ($marking->workflow_state && $marking->workflow_state !== SubjectMarking::STATE_DRAFT)
+            || $marking->examStates->contains(fn ($st) => $st->workflow_state && $st->workflow_state !== SubjectMarking::STATE_DRAFT))) {
+            return __('the result is already submitted or published; correct it with the Correction button.');
+        }
+        if (Exam::where('student_enroll_id', $enrollId)->where('subject_id', $subjectId)->where('marks_locked', 1)->exists()) {
+            return __('the marks were submitted on Exam Marking and are locked; the totals follow them.');
+        }
+
+        return null;
     }
 
     protected function formatWorkflowState(string $state): string
@@ -721,6 +754,10 @@ class SubjectMarkingController extends Controller
             $subjectId = (int) $request->subject_id;
 
             $enroll = StudentEnroll::where('id', $studentId)->firstOrFail();
+
+            if ($why = $this->frozen($studentId, $subjectId, $enroll)) {
+                return response()->json(['status' => 'error', 'message' => __('Not saved:') . ' ' . $why], 422);
+            }
 
             // Validate configuration: the student's own programme's rule for the year
             $contributionsData = \App\Services\ResultContributionService::forEnrollment($enroll, $subjectId);
@@ -1377,6 +1414,13 @@ class SubjectMarkingController extends Controller
                 'previous_state' => 'unpublished',
                 'new_state' => 'following_workflow',
             ]);
+
+            // a corrected result is news for the student; an unchanged one is not
+            if ($corrected) {
+                foreach ($subjectMarking->examStates()->where('workflow_state', SubjectMarking::STATE_PUBLISHED)->pluck('exam_type_id') as $typeId) {
+                    app(\App\Services\Academic\ResultsAnnouncer::class)->add((int) $subjectMarking->student_enroll_id, (int) $subjectMarking->subject_id, (int) $typeId);
+                }
+            }
 
             $studentName = $subjectMarking->studentEnroll->student->name ?? 'Student';
             Flasher::addSuccess(

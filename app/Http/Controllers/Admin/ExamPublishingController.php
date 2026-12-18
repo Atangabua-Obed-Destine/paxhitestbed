@@ -1011,6 +1011,13 @@ class ExamPublishingController extends Controller
                 ]);
             });
 
+            // one course published on its own tells its students too
+            if ($targetState === ExamPublishingState::STATE_PUBLISHED) {
+                $this->sendPublishingNotifications([(int) $examPublishingState->subject_id], (int) $examPublishingState->program_id,
+                    (int) $examPublishingState->session_id, (int) $examPublishingState->semester_id,
+                    $examPublishingState->section_id ? (int) $examPublishingState->section_id : null, (int) $examPublishingState->exam_type_id, null, null);
+            }
+
             Flasher::addSuccess(
                 sprintf('%s transitioned to %s successfully.', 
                     $examPublishingState->subject->code ?? 'Subject',
@@ -1470,6 +1477,10 @@ class ExamPublishingController extends Controller
      * @param string|null $publishDate Scheduled publish date
      * @param string|null $publishTime Scheduled publish time
      */
+    /**
+     * Tell the students of this class whose results in these courses were
+     * published: portal notice, bell and email (ResultsAnnouncer).
+     */
     protected function sendPublishingNotifications(
         array $subjectIds,
         int $programId,
@@ -1480,170 +1491,8 @@ class ExamPublishingController extends Controller
         ?string $publishDate,
         ?string $publishTime
     ): void {
-        try {
-            // Get exam type info
-            $examType = ExamType::find($examTypeId);
-            $examTypeName = $examType ? $examType->title : 'Exam';
-
-            // Get program, session, semester info for the notification message
-            $program = Program::find($programId);
-            $session = Session::find($sessionId);
-            $semester = Semester::find($semesterId);
-
-            // Format the publish date/time for display
-            $publishDateFormatted = $publishDate ? \Carbon\Carbon::parse($publishDate)->format('d M Y') : now()->format('d M Y');
-            $publishTimeFormatted = $publishTime ? \Carbon\Carbon::parse($publishTime)->format('h:i A') : now()->format('h:i A');
-
-            // Get unique student IDs who have marks for these subjects
-            $studentIds = [];
-            
-            foreach ($subjectIds as $subjectId) {
-                // Find all enrolled students who have marks for this subject and exam type
-                $enrollIds = StudentEnroll::where('program_id', $programId)
-                    ->where('session_id', $sessionId)
-                    ->where('semester_id', $semesterId)
-                    ->when($sectionId, function ($q) use ($sectionId) {
-                        $q->where('section_id', $sectionId);
-                    })
-                    ->whereIn('status', [1, 2])
-                    ->pluck('id');
-
-                // Get student IDs from exams with marks
-                $examStudentEnrollIds = Exam::where('subject_id', $subjectId)
-                    ->where('exam_type_id', $examTypeId)
-                    ->whereIn('student_enroll_id', $enrollIds)
-                    ->where('attendance', 1)
-                    ->whereNotNull('achieve_marks')
-                    ->pluck('student_enroll_id');
-
-                // Map enroll IDs to student IDs
-                $subjectStudentIds = StudentEnroll::whereIn('id', $examStudentEnrollIds)
-                    ->pluck('student_id')
-                    ->toArray();
-
-                $studentIds = array_merge($studentIds, $subjectStudentIds);
-            }
-
-            // Get unique students
-            $studentIds = array_unique($studentIds);
-
-            if (empty($studentIds)) {
-                \Log::info('No students to notify for exam publishing', [
-                    'subject_ids' => $subjectIds,
-                    'program_id' => $programId,
-                    'exam_type_id' => $examTypeId,
-                ]);
-                return;
-            }
-
-            // Get the students
-            $students = Student::whereIn('id', $studentIds)->get();
-
-            // Get subject info for notification
-            $subjects = Subject::whereIn('id', $subjectIds)->get();
-            $subjectCodes = $subjects->pluck('code')->implode(', ');
-            $subjectCount = $subjects->count();
-
-            // Build notification title and message
-            $title = sprintf('%s Results Published', $examTypeName);
-            
-            if ($subjectCount === 1) {
-                $subject = $subjects->first();
-                $message = sprintf(
-                    'Your %s results for %s (%s) have been published and are now available. Results will be visible from %s at %s.',
-                    $examTypeName,
-                    $subject->title,
-                    $subject->code,
-                    $publishDateFormatted,
-                    $publishTimeFormatted
-                );
-            } else {
-                $message = sprintf(
-                    'Your %s results for %d course(s) (%s) have been published and are now available. Results will be visible from %s at %s.',
-                    $examTypeName,
-                    $subjectCount,
-                    $subjectCodes,
-                    $publishDateFormatted,
-                    $publishTimeFormatted
-                );
-            }
-
-            // Build detailed description for the Notice
-            $subjectList = $subjects->map(function($s) {
-                return '<li><strong>' . $s->code . '</strong> - ' . $s->title . '</li>';
-            })->implode('');
-            
-            $description = '<div class="exam-results-notice">';
-            $description .= '<p>' . $message . '</p>';
-            $description .= '<h6><i class="fas fa-list"></i> Published Courses:</h6>';
-            $description .= '<ul>' . $subjectList . '</ul>';
-            $description .= '<div class="alert alert-info mt-3">';
-            $description .= '<i class="fas fa-calendar-check"></i> <strong>Scheduled Publication:</strong> ' . $publishDateFormatted . ' at ' . $publishTimeFormatted;
-            $description .= '</div>';
-            $description .= '<p class="mt-3"><a href="' . route('student.transcript.index') . '" class="btn btn-primary btn-sm"><i class="fas fa-file-alt"></i> View Your Transcript</a></p>';
-            $description .= '</div>';
-
-            // Generate unique notice number
-            $lastNotice = Notice::orderBy('notice_no', 'desc')->first();
-            $noticeNo = $lastNotice ? ($lastNotice->notice_no + 1) : 1;
-
-            // Find or create an "Exam Results" category
-            $category = NoticeCategory::firstOrCreate(
-                ['slug' => 'exam-results'],
-                ['title' => 'Exam Results', 'status' => 1]
-            );
-
-            // Create the Notice record
-            $notice = new Notice();
-            $notice->faculty_id = $program ? $program->faculty_id : 0;
-            $notice->program_id = $programId;
-            $notice->session_id = $sessionId;
-            $notice->semester_id = $semesterId;
-            $notice->section_id = $sectionId ?? 0;
-            $notice->category_id = $category->id;
-            $notice->notice_no = $noticeNo;
-            $notice->title = $title;
-            $notice->description = $description;
-            $notice->date = $publishDate ?? now()->toDateString();
-            $notice->status = 1;
-            $notice->created_by = Auth::guard('web')->id();
-            $notice->save();
-
-            // Attach the notice to all affected students
-            $notice->students()->attach($students);
-
-            // Prepare notification data for bell icon (uses existing NoticeNotification)
-            $notificationData = [
-                'id' => $notice->id,
-                'title' => $title,
-                'type' => 'notice'
-            ];
-
-            // Send notification to all affected students (shows in bell icon)
-            // Only send immediate notification if publish date is today
-            $today_date = \Carbon\Carbon::parse(\Carbon\Carbon::today())->format('Y-m-d');
-            $noticeDate = $publishDate ?? now()->toDateString();
-            
-            if ($noticeDate == $today_date) {
-                Notification::send($students, new NoticeNotification($notificationData));
-            }
-
-            \Log::info('Exam publishing notice created and notifications sent', [
-                'notice_id' => $notice->id,
-                'student_count' => $students->count(),
-                'subject_count' => $subjectCount,
-                'exam_type' => $examTypeName,
-                'publish_date' => $publishDate,
-                'publish_time' => $publishTime,
-            ]);
-
-        } catch (\Exception $e) {
-            \Log::error('Failed to send exam publishing notifications: ' . $e->getMessage(), [
-                'subject_ids' => $subjectIds,
-                'trace' => $e->getTraceAsString(),
-            ]);
-            // Don't throw - notifications failing shouldn't break the publishing flow
-        }
+        app(\App\Services\Academic\ResultsAnnouncer::class)
+            ->addClass($subjectIds, $examTypeId, $programId, $sessionId, $semesterId, $sectionId);
     }
 
     /**

@@ -119,6 +119,30 @@ class StaffDuties
      * Narrow a query on class_routines (e.g. inside whereHas('classes')) to
      * this person's own classes and the ones their duty reaches.
      */
+    /**
+     * May this person open a course's mark sheet for a session? The rule of
+     * the Exam Marking screen: their own classes or those their records duty
+     * reaches; a Super Admin, staff with assignments and whoever manages the
+     * marks deadlines may open any.
+     */
+    public static function mayOpenMarkSheet(?\App\User $user, int $subjectId, ?int $sessionId): bool
+    {
+        if (!$user) {
+            return false;
+        }
+        if ($user->hasRole('Super Admin') || \App\Models\StaffAssignment::where('user_id', $user->id)->exists()
+            || $user->can(MarksDeadlines::PERMISSION)) {
+            return true;
+        }
+
+        return \App\Models\Subject::where('id', $subjectId)->whereHas('classes', function ($q) use ($user, $sessionId) {
+            if ($sessionId) {
+                $q->where('session_id', $sessionId);
+            }
+            static::constrainClasses($q, $user->id, self::MARKS);
+        })->exists();
+    }
+
     public static function constrainClasses($query, ?int $userId, string $duty): void
     {
         $s = static::scope($userId, $duty);

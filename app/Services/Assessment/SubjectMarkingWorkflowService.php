@@ -118,6 +118,9 @@ class SubjectMarkingWorkflowService
                     }
 
                     $examState->save();
+                    if ($toState === SubjectMarking::STATE_PUBLISHED) {
+                        $this->announce($marking, (int) $examState->exam_type_id);
+                    }
 
                     SubjectMarkingWorkflowLog::create([
                         'subject_marking_id' => $marking->id,
@@ -173,6 +176,9 @@ class SubjectMarkingWorkflowService
             }
 
             $examState->save();
+            if ($toState === SubjectMarking::STATE_PUBLISHED && $marking) {
+                $this->announce($marking, (int) $examState->exam_type_id);
+            }
 
             SubjectMarkingWorkflowLog::create([
                 'subject_marking_id' => $examState->subject_marking_id,
@@ -346,6 +352,12 @@ class SubjectMarkingWorkflowService
                 ]),
             ]);
         }
+    }
+
+    /** The student is told once the request is over (ResultsAnnouncer checks it is still published then). */
+    protected function announce(SubjectMarking $marking, int $examTypeId): void
+    {
+        app(\App\Services\Academic\ResultsAnnouncer::class)->add((int) $marking->student_enroll_id, (int) $marking->subject_id, $examTypeId);
     }
 
     protected function syncAggregateState(SubjectMarking $marking, ?int $userId = null): void

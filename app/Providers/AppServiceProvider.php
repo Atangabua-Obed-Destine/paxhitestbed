@@ -37,6 +37,8 @@ class AppServiceProvider extends ServiceProvider
         // the alerts it raises are collected in one place.
         $this->app->scoped(\App\Services\Mailbox\Members::class);
         $this->app->scoped(\App\Services\Mailbox\Alerts::class);
+        // Results published in a request are announced once, together, at its end.
+        $this->app->scoped(\App\Services\Academic\ResultsAnnouncer::class);
     }
 
     /**

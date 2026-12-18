@@ -124,8 +124,7 @@ class NoticeController extends Controller
                             ->orderBy('title', 'asc')->get();
 
         // Auto-generate next notice number
-        $lastNotice = Notice::orderBy('notice_no', 'desc')->first();
-        $data['next_notice_no'] = $lastNotice ? ($lastNotice->notice_no + 1) : 1;
+        $data['next_notice_no'] = Notice::nextNumber();
 
         return view($this->view.'.create', $data);
     }
