@@ -196,7 +196,8 @@ class ResultsAnnouncer
 
         // one email per list of courses: students sharing it get the same one
         $mail = [];
-        foreach ($byStudent->groupBy(fn ($list) => $list->pluck('subject')->sort()->implode(',')) as $courses => $group) {
+        // keys kept: they are the students
+        foreach ($byStudent->groupBy(fn ($list) => $list->pluck('subject')->sort()->implode(','), true) as $courses => $group) {
             $emails = $students->whereIn('id', $group->keys())->pluck('email')
                 ->filter(fn ($e) => filter_var($e, FILTER_VALIDATE_EMAIL))->unique()->values()->all();
             if (!$emails) {
