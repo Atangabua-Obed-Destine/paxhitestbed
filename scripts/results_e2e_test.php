@@ -62,9 +62,11 @@ $send = function ($who, string $method, string $route, array $data = [], array $
 };
 $flash = function () {
     $out = [];
-    foreach (app('flasher')->getEnvelopes() ?? [] as $e) {
+    $store = app(Flasher\Prime\Storage\StorageManagerInterface::class);
+    foreach ($store->all() as $e) {
         $out[] = $e->getType() . ': ' . $e->getMessage();
     }
+    $store->clear();
 
     return $out;
 };
@@ -123,7 +125,7 @@ try {
 
     auth()->guard('web')->setUser($teacher);
     $imp = new MarksImport($data);
-    $imp->collection($rowsFor([[$mat($blankOne), $outOf / 2], [$mat($lockedOne), $outOf + 5]]));
+    $imp->collection($rowsFor([[$mat($blankOne), $outOf / 2], ['NOT-A-STUDENT', $outOf + 5], [$mat($blankOne), $outOf + 5]]));
     $check('a mark above the maximum stops the whole file', count($imp->refused) === 1 && $blankOne->fresh()->achieve_marks === null, $imp->refused[0] ?? '');
 
     $imp = new MarksImport($data);
@@ -139,7 +141,7 @@ try {
     $x = new PhpOffice\PhpSpreadsheet\Spreadsheet();
     $x->getActiveSheet()->fromArray([['student_id', 'attendance', 'achieve_marks', 'note'], [$mat($lockedOne), 'P', 2, '']]);
     (new PhpOffice\PhpSpreadsheet\Writer\Xlsx($x))->save($sheetFile);
-    app('flasher')->getEnvelopes();
+    $flash();
     $send($teacher, 'POST', route('admin.exam-attendance.import.store') , $data, ['import' => new Illuminate\Http\UploadedFile($sheetFile, 'marks.xlsx', null, null, true)]);
     $said = implode(' | ', $flash());
     $check('the import page says what it left alone', str_contains($said, 'left as'), $said);
