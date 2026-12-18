@@ -152,7 +152,7 @@ try {
     $check('totals of submitted marks cannot be typed over', $r->getStatusCode() === 422 && (float) SubjectMarking::where('student_enroll_id', $lockedOne->student_enroll_id)->where('subject_id', $subjectId)->value('exam_marks') !== 99.0, $r->getStatusCode() . ' ' . substr($r->getContent(), 0, 120));
 
     echo "Office publishes the CA\n";
-    $send($boss, 'GET', route('admin.exam-publishing.index'), ['program_id' => $programId, 'session_id' => $sessionId, 'semester_id' => $semesterId, 'section_id' => $sectionId, 'exam_type_id' => $caType, 'program' => $programId, 'session' => $sessionId, 'semester' => $semesterId, 'section' => $sectionId, 'exam_type' => $caType]);
+    $send($boss, 'GET', route('admin.exam-publishing.index'), ['program_id' => $programId, 'session_id' => $sessionId, 'semester_id' => $semesterId, 'section_id' => $sectionId, 'exam_type_id' => $caType, 'program' => $programId, 'session' => $sessionId, 'semester' => $semesterId, 'section' => $sectionId, 'type' => $caType]);
     $state = ExamPublishingState::where(['program_id' => $programId, 'session_id' => $sessionId, 'semester_id' => $semesterId, 'subject_id' => $subjectId, 'exam_type_id' => $caType])->first();
     $check('the course is on the publishing screen', $state !== null);
     $notices = Notice::count();
@@ -229,7 +229,7 @@ try {
     [$t2, $s2] = [9, 4];
     $ex2 = $enterCa($t2, $s2, $programId);
     $check('a second course is entered', $ex2->isNotEmpty() && $ex2->every(fn ($e) => $e->marks_locked), $ex2->count() . ' marks');
-    $send($boss, 'GET', route('admin.exam-publishing.index'), ['program' => $programId, 'session' => $sessionId, 'semester' => $semesterId, 'section' => $sectionId, 'exam_type' => $caType]);
+    $send($boss, 'GET', route('admin.exam-publishing.index'), ['program' => $programId, 'session' => $sessionId, 'semester' => $semesterId, 'section' => $sectionId, 'type' => $caType]);
     Mail::fake();
     $notices = Notice::count();
     foreach (['submitted', 'checked', 'approved', 'published'] as $step) {
