@@ -20,7 +20,7 @@
 
                     <div class="card-block">
                         <p>1. Your Excel data should be in the format of the download file. The first line of your Excel file should be the column headers as in the table example. Also make sure that your file is UTF-8 to avoid unnecessary encoding problems. <a href="{{ asset('dashboard/sample/exam.xlsx') }}" class="text-primary" download>Download Sample File</a></p><hr/>
-                        <p>2. For "Attendance" use ( P=Present, A=Absent ).</p><hr/>
+                        <p>2. For "Attendance" use ( P=Present, A=Absent ). For a CA it can be left blank: a CA does not depend on attendance, so every student counts as present.</p><hr/>
                         <p>3. "Achieve Marks" must contain a numeric value.</p><hr/>
                     </div>
                 </div>
