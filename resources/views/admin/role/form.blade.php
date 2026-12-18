@@ -78,7 +78,11 @@
                 @endif
 
                 @if($mode === 'show' && !$all)
+                    @if(\App\Support\OwnRecord::holdsRole($role->id))
+                    <small class="rl-own"><i class="fas fa-lock" aria-hidden="true"></i> {{ \App\Support\OwnRecord::roleMessage() }}</small>
+                    @else
                     @can($access.'-edit')<a class="btn btn-primary btn-sm rl-edit" href="{{ route($route.'.edit', $role->id) }}">{{ __('Change this role') }}</a>@endcan
+                    @endif
                 @endif
             </div>
 

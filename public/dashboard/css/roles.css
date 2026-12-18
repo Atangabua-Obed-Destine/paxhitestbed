@@ -165,3 +165,4 @@
     .rl-can li { grid-template-columns: 1fr; }
 }
 @media print { .rl-bar, .rl-tools, .rl-areas, .rl-quick { display: none !important; } .rl-body { display: block; } }
+.rl-own { margin: 0 0 0 auto; color: #7a5406; align-self: center; }

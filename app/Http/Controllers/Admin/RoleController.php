@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
+use App\Support\OwnRecord;
 use App\Support\RightsCatalogue;
 use App\User;
 use Flasher\Laravel\Facade\Flasher;
@@ -134,6 +135,12 @@ class RoleController extends Controller
             return redirect()->route($this->route.'.show', $role->id);
         }
 
+        if (OwnRecord::holdsRole($role->id)) {
+            Flasher::addError(OwnRecord::roleMessage(), __('msg_error'));
+
+            return redirect()->route($this->route.'.show', $role->id);
+        }
+
         return $this->form($role, 'edit');
     }
 
@@ -141,6 +148,13 @@ class RoleController extends Controller
     {
         $role = Role::findOrFail($id);
         abort_if($role->name === self::EVERYTHING, 403);
+
+        // Their own rights: nothing is saved, the name included
+        if (OwnRecord::holdsRole($role->id)) {
+            Flasher::addError(OwnRecord::roleMessage(), __('msg_error'));
+
+            return redirect()->route($this->route.'.show', $role->id);
+        }
 
         $request->validate(['name' => ['required', 'string', 'max:100', Rule::unique('roles', 'name')->ignore($role->id)]]);
 
@@ -196,6 +210,8 @@ class RoleController extends Controller
 
         if ($this->isKept($role)) {
             Flasher::addError(__('The program is built around this role, so it cannot be deleted.'), __('msg_error'));
+        } elseif (OwnRecord::holdsRole($role->id)) {
+            Flasher::addError(OwnRecord::roleMessage(), __('msg_error'));
         } elseif (DB::table('model_has_roles')->where('role_id', $role->id)->exists()) {
             // Deleting it would take the rights from these people without a word.
             Flasher::addError(__('People still have this role. Give them another one first.'), __('msg_error'));
