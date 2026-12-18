@@ -229,7 +229,7 @@ try {
     [$t2, $s2] = [9, 4];
     $ex2 = $enterCa($t2, $s2, $programId);
     $check('a second course is entered', $ex2->isNotEmpty() && $ex2->every(fn ($e) => $e->marks_locked), $ex2->count() . ' marks');
-    $send($boss, 'GET', route('admin.exam-publishing.index'), ['program_id' => $programId, 'session_id' => $sessionId, 'semester_id' => $semesterId, 'section_id' => $sectionId, 'exam_type_id' => $caType]);
+    $send($boss, 'GET', route('admin.exam-publishing.index'), ['program' => $programId, 'session' => $sessionId, 'semester' => $semesterId, 'section' => $sectionId, 'exam_type' => $caType]);
     Mail::fake();
     $notices = Notice::count();
     foreach (['submitted', 'checked', 'approved', 'published'] as $step) {
