@@ -1,7 +1,8 @@
 <?php
 
 /**
- * Nobody sets their own roles or their own pay, except a Super Admin.
+ * Nobody sets their own roles, the rights of a role they hold, or their own pay,
+ * except a Super Admin.
  * Sends the real staff form and rate card forms, then rolls everything back.
  * Run on a testbed: php scripts/own_record_test.php
  */
@@ -99,6 +100,26 @@ try {
     $send($me, 'DELETE', route('admin.hourly-rate.destroy', $r->id));
     $r = $r->fresh();
     $check('and the person cannot raise, switch off or delete it', $r && (float) $r->rate === 9997.0 && (int) $r->status === 1);
+
+    echo "Roles\n";
+    $ids = fn (Role $r) => DB::table('role_has_permissions')->where('role_id', $r->id)->orderBy('permission_id')->pluck('permission_id')->map(fn ($i) => (int) $i)->all();
+    $extra = (int) DB::table('permissions')->where('name', 'payroll-action')->value('id');
+    $held = Role::whereIn('id', $mine)->where('name', '!=', 'Super Admin')->get()->first(fn ($r) => !in_array($extra, $ids($r), true));
+    $notHeld = Role::whereNotIn('id', $mine)->whereNotIn('name', ['Super Admin'])->get()->first(fn ($r) => !in_array($extra, $ids($r), true));
+    $before = $ids($held);
+    $page = $send($me, 'GET', route('admin.role.edit', $held->id));
+    $check('a role one holds opens to look at only', $page->getStatusCode() === 302 && str_contains((string) $page->headers->get('location'), '/role/' . $held->id) && !str_contains((string) $page->headers->get('location'), 'edit'));
+    $send($me, 'PUT', route('admin.role.update', $held->id), ['name' => $held->name, 'rights' => implode(',', array_merge($before, [$extra]))]);
+    $check('adding a right to it by hand is refused', $ids($held) === $before);
+    $send($me, 'PUT', route('admin.role.update', $held->id), ['name' => $held->name . ' x', 'rights' => implode(',', $before)]);
+    $check('renaming it too', Role::find($held->id)->name === $held->name);
+    $send($me, 'DELETE', route('admin.role.destroy', $held->id));
+    $check('and it is not deleted', Role::find($held->id) !== null);
+    $check('a role one does not hold still opens to change', $send($me, 'GET', route('admin.role.edit', $notHeld->id))->getStatusCode() === 200);
+    $send($me, 'PUT', route('admin.role.update', $notHeld->id), ['name' => $notHeld->name, 'rights' => implode(',', array_merge($ids($notHeld), [$extra]))]);
+    $check('and saves', in_array($extra, $ids($notHeld), true));
+    $send($boss, 'PUT', route('admin.role.update', $held->id), ['name' => $held->name, 'rights' => implode(',', array_merge($before, [$extra]))]);
+    $check('a Super Admin changes the role the person holds', in_array($extra, $ids($held), true));
 } finally {
     DB::rollBack();
     app(Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();

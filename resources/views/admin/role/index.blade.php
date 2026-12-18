@@ -45,7 +45,7 @@
                         <tbody>
                             @foreach($roles as $row)
                             @php
-                                $editable = !$row->all && auth()->user()->can($access.'-edit');
+                                $editable = !$row->all && auth()->user()->can($access.'-edit') && !\App\Support\OwnRecord::holdsRole($row->id);
                                 $url = $editable ? route($route.'.edit', $row->id) : route($route.'.show', $row->id);
                                 $names = $row->people->map(fn ($p) => trim($p->first_name . ' ' . $p->last_name));
                             @endphp

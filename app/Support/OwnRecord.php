@@ -10,7 +10,8 @@ use Illuminate\Support\Facades\Auth;
  *
  * Whoever may edit staff records could otherwise hand themselves a role that
  * pays salaries, or raise their own salary. The staff form and the hourly rate
- * card both ask here.
+ * card both ask here, and so do roles: a role the person holds is their own
+ * rights, so changing it is the same as changing their own roles.
  */
 class OwnRecord
 {
@@ -20,6 +21,14 @@ class OwnRecord
         $actor = Auth::guard('web')->user();
 
         return $actor !== null && $userId && (int) $actor->id === (int) $userId && !$actor->hasRole('Super Admin');
+    }
+
+    /** Does the signed-in person hold this role, and are they not a Super Admin? */
+    public static function holdsRole($roleId): bool
+    {
+        $actor = Auth::guard('web')->user();
+
+        return $actor !== null && !$actor->hasRole('Super Admin') && $actor->roles->contains('id', (int) $roleId);
     }
 
     /** Would these posted values change the roles or the pay on the record? What was not posted changes nothing. */
@@ -39,6 +48,11 @@ class OwnRecord
         }
 
         return array_key_exists('salary_type', $posted) && (int) $posted['salary_type'] !== (int) $user->salary_type;
+    }
+
+    public static function roleMessage(): string
+    {
+        return __('You have this role yourself, so only a Super Admin can change it.');
     }
 
     public static function message(): string
