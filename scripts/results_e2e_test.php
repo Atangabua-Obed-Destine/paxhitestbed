@@ -62,7 +62,7 @@ $send = function ($who, string $method, string $route, array $data = [], array $
 };
 $flash = function () {
     $out = [];
-    $store = app(Flasher\Prime\Storage\StorageManagerInterface::class);
+    $store = app('flasher.storage_manager');
     foreach ($store->all() as $e) {
         $out[] = $e->getType() . ': ' . $e->getMessage();
     }
