@@ -273,7 +273,7 @@ class StudentActivity
                 'content' => ['student.download.show', true, 'fa-file-download'],
                 'notice' => ['student.notice.show', true, 'fa-bullhorn'],
                 'assignment' => ['student.assignment.index', false, 'fa-tasks'],
-                'exam_results' => ['student.transcript.index', false, 'fa-graduation-cap'],
+                'exam_results' => ['student.exam-results.index', false, 'fa-graduation-cap'],
                 default => [null, false, 'fa-bell'],
             };
             if (!$route) {

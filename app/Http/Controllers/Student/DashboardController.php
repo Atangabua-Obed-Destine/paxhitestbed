@@ -117,6 +117,10 @@ class DashboardController extends Controller
                 if ($enrollRecord->program_id != $selectedProgramId) {
                     continue;
                 }
+                // withheld results stay out of the CGPA, as on the transcript
+                if (\App\Models\ResultAccessBlock::isBlocked($student->id, $enrollRecord->program_id, $enrollRecord->session_id, $enrollRecord->semester_id)) {
+                    continue;
+                }
                 
                 $isResitSemester = $enrollRecord->semester && $enrollRecord->semester->is_resit;
                 
@@ -223,6 +227,8 @@ class DashboardController extends Controller
                 
                 $semester = $enrollRecord->semester;
                 if (!$semester) continue;
+                // withheld: the courses are listed, their marks are not
+                $withheld = \App\Models\ResultAccessBlock::isBlocked($student->id, $enrollRecord->program_id, $enrollRecord->session_id, $enrollRecord->semester_id);
                 
                 $semesterKey = $semester->id;
                 if (!isset($courseBreakdown[$semesterKey])) {
@@ -246,7 +252,7 @@ class DashboardController extends Controller
                     foreach ($enrollRecord->subjectMarks as $mark) {
                         if ($mark->subject_id == $subjectId) {
                             // Only show marks that have been published (same check as CGPA section)
-                            if (!$mark->is_visible_to_student) {
+                            if ($withheld || !$mark->is_visible_to_student) {
                                 continue;
                             }
                             
@@ -432,8 +438,12 @@ class DashboardController extends Controller
                 })
                 ->with('subject')
                 ->orderBy('id', 'desc')
-                ->limit(5)
-                ->get();
+                ->limit(30)
+                ->get()
+                // not before their publish time, and not while withheld
+                ->filter(fn ($m) => $m->is_visible_to_student
+                    && !\App\Models\ResultAccessBlock::isBlocked($student_id, $enroll->program_id, $enroll->session_id, $enroll->semester_id))
+                ->take(5)->values();
         } else {
             $data['latestMarks'] = collect();
         }

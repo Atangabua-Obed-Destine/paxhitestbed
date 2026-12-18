@@ -462,7 +462,7 @@
                                             $notification_has_id = false;
                                         }
                                         elseif($notification->data['type'] == 'exam_results'){
-                                            $notification_link = 'student.transcript.index';
+                                            $notification_link = 'student.exam-results.index';
                                             $notification_type = __('Exam Results');
                                             $notification_icon = 'fa-graduation-cap';
                                             $notification_has_id = false;

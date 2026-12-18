@@ -83,6 +83,9 @@ class ExamResultController extends Controller
 
     public function index(Request $request)
     {
+        // the bell that announced these results has done its job
+        Auth::guard('student')->user()->unreadNotifications()->where('data->type', 'exam_results')->update(['read_at' => now()]);
+
         $student = Auth::guard('student')->user();
 
         $data = [
@@ -226,6 +229,8 @@ class ExamResultController extends Controller
 
             if ($matchingEnrollIds->isNotEmpty()) {
                 $rows = SubjectMarking::query()
+                    // a result unpublished for this one student stays hidden
+                    ->where(fn ($q) => $q->whereNull('is_published_override')->orWhere('is_published_override', true))
                     ->whereIn('student_enroll_id', $matchingEnrollIds)
                     ->with([
                         'subject:id,title,code,credit_hour',
@@ -325,7 +330,8 @@ class ExamResultController extends Controller
 
                         // Skip marks from unpublished exam types
                         if ($isFinalType && !$finalPublished) continue;
-                        if (!$isFinalType && !$caPublished) continue;
+                        // each CA type only once that type itself is out
+                        if (!$isFinalType && !in_array((int) $exam->exam_type_id, array_map('intval', $publishedExamTypeIds), true)) continue;
 
                         if ($exam->achieve_marks !== null) {
                             if ($isFinalType) {
@@ -526,6 +532,8 @@ class ExamResultController extends Controller
         $grades = Grade::where('status', '1')->orderBy('min_mark', 'desc')->get();
 
         $rows = SubjectMarking::query()
+                    // a result unpublished for this one student stays hidden
+                    ->where(fn ($q) => $q->whereNull('is_published_override')->orWhere('is_published_override', true))
             ->whereIn('student_enroll_id', $matchingEnrollIds)
             ->with([
                 'subject:id,title,code,credit_hour',
@@ -613,7 +621,8 @@ class ExamResultController extends Controller
 
                 // Skip marks from unpublished exam types
                 if ($isFinalType && !$finalPublished) continue;
-                if (!$isFinalType && !$caPublished) continue;
+                // each CA type only once that type itself is out
+                        if (!$isFinalType && !in_array((int) $exam->exam_type_id, array_map('intval', $publishedExamTypeIds), true)) continue;
 
                 if ($exam->achieve_marks !== null) {
                     if ($isFinalType) {

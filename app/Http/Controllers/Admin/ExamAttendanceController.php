@@ -931,21 +931,42 @@ class ExamAttendanceController extends Controller
         $import = new MarksImport($data);
         Excel::import($import, $request->file('import'));
 
-        if ($import->officeOnly > 0) {
-            Flasher::addError(trans_choice('{1} 1 student was left out.|[2,*] :count students were left out.', $import->officeOnly, ['count' => $import->officeOnly])
-                . ' ' . __('The marks of this course are typed by the records office.'), __('msg_error'));
+        if ($import->notYours) {
+            Flasher::addError(__('Marks can be imported only for a course whose mark sheet you can open. Nothing was imported.'), __('msg_error'));
 
             return redirect()->back();
         }
 
-        if ($import->closed > 0) {
-            Flasher::addError(trans_choice('{1} 1 student was left out.|[2,*] :count students were left out.', $import->closed, ['count' => $import->closed])
-                . ' ' . $import->deadline->closedNote(), __('msg_error'));
+        if ($import->refused) {
+            Flasher::addError(__('Nothing was imported, because some marks cannot be right:') . ' ' . implode(' ', array_slice($import->refused, 0, 5))
+                . (count($import->refused) > 5 ? ' ' . __('and :n more.', ['n' => count($import->refused) - 5]) : ''), __('msg_error'));
 
             return redirect()->back();
         }
 
-        Flasher::addSuccess(__('msg_updated_successfully'), __('msg_success'));
+        $left = [];
+        if ($import->locked) {
+            $left[] = trans_choice('{1} 1 mark was already submitted or published and was left as it is.|[2,*] :count marks were already submitted or published and were left as they are.', $import->locked, ['count' => $import->locked]);
+        }
+        if ($import->officeOnly) {
+            $left[] = trans_choice('{1} 1 student was left out.|[2,*] :count students were left out.', $import->officeOnly, ['count' => $import->officeOnly])
+                . ' ' . __('The marks of this course are typed by the records office.');
+        }
+        if ($import->closed) {
+            $left[] = trans_choice('{1} 1 student was left out.|[2,*] :count students were left out.', $import->closed, ['count' => $import->closed])
+                . ' ' . $import->deadline->closedNote();
+        }
+        if ($import->noCode) {
+            $left[] = trans_choice('{1} 1 student has no script code and was left out.|[2,*] :count students have no script code and were left out.', $import->noCode, ['count' => $import->noCode]);
+        }
+        if ($import->unknown) {
+            $left[] = trans_choice('{1} 1 matricule is not a student of this course in this session.|[2,*] :count matricules are not students of this course in this session.', $import->unknown, ['count' => $import->unknown]);
+        }
+
+        Flasher::addSuccess(trans_choice('{0} No mark was saved.|{1} 1 mark was saved and locked.|[2,*] :count marks were saved and locked.', $import->saved, ['count' => $import->saved]), __('msg_success'));
+        if ($left) {
+            Flasher::addWarning(implode(' ', $left), __('msg_warning'));
+        }
 
         return redirect()->back();
     }
