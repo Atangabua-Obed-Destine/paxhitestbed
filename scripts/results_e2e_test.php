@@ -153,7 +153,7 @@ try {
 
     echo "Office publishes the CA\n";
     $send($boss, 'GET', route('admin.exam-publishing.index'), ['program_id' => $programId, 'session_id' => $sessionId, 'semester_id' => $semesterId, 'section_id' => $sectionId, 'exam_type_id' => $caType, 'program' => $programId, 'session' => $sessionId, 'semester' => $semesterId, 'section' => $sectionId, 'type' => $caType]);
-    $state = ExamPublishingState::where(['program_id' => $programId, 'session_id' => $sessionId, 'semester_id' => $semesterId, 'subject_id' => $subjectId, 'exam_type_id' => $caType])->first();
+    $state = ExamPublishingState::where(['program_id' => $programId, 'session_id' => $sessionId, 'semester_id' => $semesterId, 'section_id' => $sectionId, 'subject_id' => $subjectId, 'exam_type_id' => $caType])->first();
     $check('the course is on the publishing screen', $state !== null);
     $notices = Notice::count();
     $bells = DB::table('notifications')->where('data', 'like', '%exam_results%')->count();
@@ -237,7 +237,7 @@ try {
             'session_id' => $sessionId, 'semester_id' => $semesterId, 'section_id' => $sectionId, 'exam_type_id' => $caType]);
         if (getenv('SAY')) { echo '       ', $step, ': ', implode(' | ', $flash()), "\n"; } else { $flash(); }
     }
-    $st2 = ExamPublishingState::where(['program_id' => $programId, 'session_id' => $sessionId, 'semester_id' => $semesterId, 'subject_id' => $s2, 'exam_type_id' => $caType])->first();
+    $st2 = ExamPublishingState::where(['program_id' => $programId, 'session_id' => $sessionId, 'semester_id' => $semesterId, 'section_id' => $sectionId, 'subject_id' => $s2, 'exam_type_id' => $caType])->first();
     $check('it is published', optional($st2)->workflow_state === 'published', optional($st2)->workflow_state ?? 'no state');
     $announcer()->send();
     $check('a notice, and the email to its students', Notice::count() === $notices + 1 && count(Mail::sent(ResultsPublished::class)) > 0,
