@@ -215,6 +215,49 @@ try {
     session(['selected_enrollment_id' => $blankOther->student_enroll_id]);
     $body = $send($other, 'GET', route('student.exam-results.index'), ['session' => $sessionId, 'semester' => $semesterId, 'exam_type' => $caType])->getContent();
     $check('and the result is not shown before then', !str_contains($body, App\Models\Subject::find($subjectId)->code));
+
+    echo "Many courses at once (Exam Publishing, bulk)\n";
+    $enterCa = function (int $tid, int $sid, int $pid) use ($send, $sessionId, $semesterId, $sectionId, $caType) {
+        $sheet = ['program' => $pid, 'session' => $sessionId, 'semester' => $semesterId, 'section' => $sectionId, 'subject' => $sid, 'type' => $caType];
+        $send(User::find($tid), 'GET', route('admin.exam-marking.index'), $sheet);
+        $en = StudentEnroll::where('program_id', $pid)->where('session_id', $sessionId)->where('semester_id', $semesterId)->whereIn('status', [1, 2])->pluck('id');
+        $ex = Exam::whereIn('student_enroll_id', $en)->where('subject_id', $sid)->where('exam_type_id', $caType)->get();
+        $send(User::find($tid), 'POST', route('admin.exam-marking.store'), $sheet + ['exam_type' => $caType, 'marks' => $ex->mapWithKeys(fn ($e) => [$e->id => round($e->outOf() * 0.6, 1)])->all()]);
+
+        return $ex->map->fresh();
+    };
+    [$t2, $s2] = [9, 4];
+    $ex2 = $enterCa($t2, $s2, $programId);
+    $check('a second course is entered', $ex2->isNotEmpty() && $ex2->every(fn ($e) => $e->marks_locked), $ex2->count() . ' marks');
+    $send($boss, 'GET', route('admin.exam-publishing.index'), ['program_id' => $programId, 'session_id' => $sessionId, 'semester_id' => $semesterId, 'section_id' => $sectionId, 'exam_type_id' => $caType]);
+    Mail::fake();
+    $notices = Notice::count();
+    foreach (['submitted', 'checked', 'approved', 'published'] as $step) {
+        $send($boss, 'POST', route('admin.exam-publishing.bulk-transition'), ['state' => $step, 'subject_ids' => [$s2], 'program_id' => $programId,
+            'session_id' => $sessionId, 'semester_id' => $semesterId, 'section_id' => $sectionId, 'exam_type_id' => $caType]);
+    }
+    $st2 = ExamPublishingState::where(['program_id' => $programId, 'session_id' => $sessionId, 'semester_id' => $semesterId, 'subject_id' => $s2, 'exam_type_id' => $caType])->first();
+    $check('it is published', optional($st2)->workflow_state === 'published', optional($st2)->workflow_state ?? 'no state');
+    $announcer()->send();
+    $check('a notice, and the email to its students', Notice::count() === $notices + 1 && count(Mail::sent(ResultsPublished::class)) > 0,
+        (Notice::count() - $notices) . ' notice, ' . count(Mail::sent(ResultsPublished::class)) . ' email(s)');
+
+    echo "One student on the Subject Marking screen\n";
+    $p2 = (int) StudentEnroll::where('session_id', $sessionId)->where('semester_id', $semesterId)->where('program_id', '!=', $programId)
+        ->whereHas('subjects', fn ($q) => $q->where('subject_id', $s2))->value('program_id');
+    $ex3 = $enterCa($t2, $s2, $p2);
+    $one = $ex3->first();
+    $sm3 = SubjectMarking::where('student_enroll_id', $one->student_enroll_id)->where('subject_id', $s2)->first();
+    Mail::fake();
+    $notices = Notice::count();
+    foreach (['submitted', 'checked', 'approved', 'published'] as $step) {
+        $send($boss, 'POST', route('admin.subject-marking.transition', $sm3->id), ['state' => $step, 'exam_type_id' => $caType]);
+    }
+    $check('the student\'s CA is published', $sm3->examStates()->where('exam_type_id', $caType)->value('workflow_state') === 'published');
+    $announcer()->send();
+    $mailed = collect(Mail::sent(ResultsPublished::class))->flatMap(fn ($m) => collect($m->bcc)->pluck('address'));
+    $check('that student, and only they, are told', Notice::count() === $notices + 1 && $mailed->count() === 1
+        && $mailed->first() === StudentEnroll::find($one->student_enroll_id)->student->email, $mailed->implode(', '));
 } catch (Throwable $e) {
     $bad++;
     echo '  FAIL ', get_class($e), ': ', $e->getMessage(), ' @ ', basename($e->getFile()), ':', $e->getLine(), "\n";
