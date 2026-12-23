@@ -1001,6 +1001,9 @@
                         @can('payment-account-report-cashflow')
                         <li><a href="{{ route('admin.payment-account-report.cashflow') }}">{{ __('cashflow_report') }}</a></li>
                         @endcan
+                        @can('payment-account-report-summary')
+                        <li><a href="{{ route('admin.payment-account-report.summary') }}">{{ __('Payment Account Summary') }}</a></li>
+                        @endcan
                         @can('payment-account-report-statement')
                         <li><a href="{{ route('admin.payment-account-report.unlinked') }}">{{ __('payment_account_report') }}</a></li>
                         @endcan

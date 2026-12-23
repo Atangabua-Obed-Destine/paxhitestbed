@@ -250,10 +250,10 @@ class PaymentAccountController extends Controller
 
         // Apply date filters if provided
         if (request()->has('date_from') && request()->date_from != '') {
-            $query->where('transaction_date', '>=', request()->date_from);
+            $query->whereDate('transaction_date', '>=', request()->date_from);
         }
         if (request()->has('date_to') && request()->date_to != '') {
-            $query->where('transaction_date', '<=', request()->date_to);
+            $query->whereDate('transaction_date', '<=', request()->date_to);
         }
 
         // Apply transaction type filter
