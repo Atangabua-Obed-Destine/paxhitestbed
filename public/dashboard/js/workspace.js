@@ -744,6 +744,8 @@
             var was = trailAt; trailAt = e.state.ws;
             address(active);
             if (trailAt < was) goBack(); else if (trailAt > was) step(1);
+            // The last mark is used up: leave another, so the next Back stays here too.
+            if (trailAt === 0) leaveMark();
         });
         document.addEventListener('app-loading', function (e) {
             var t = active;
