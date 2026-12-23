@@ -1162,6 +1162,7 @@ Route::middleware(['auth:web', 'XSS', 'license'])->name('admin.')->namespace('Ad
     // /account/income/{income} would match "report" as an id and 404 instead.
     Route::get('account/income/report', 'IncomeController@report')->name('income.report');
     Route::get('account/expense/report', 'ExpenseController@report')->name('expense.report');
+    Route::get('account/entry-check', 'EntryCheckController@show')->name('account.entry-check');
     Route::resource('account/income', 'IncomeController');
     Route::resource('account/income-category', 'IncomeCategoryController');
     Route::resource('account/expense', 'ExpenseController');
