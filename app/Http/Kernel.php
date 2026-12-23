@@ -46,6 +46,8 @@ class Kernel extends HttpKernel
             \App\Http\Middleware\UpdateLastSeen::class,
             // Actions that post money must come through the review dialog.
             \App\Http\Middleware\RequireReview::class,
+            // Tells the loading screen that a file has arrived.
+            \App\Http\Middleware\MarkFileDownload::class,
         ],
 
         'api' => [

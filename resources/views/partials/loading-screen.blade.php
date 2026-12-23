@@ -9,8 +9,12 @@
     The hard part is knowing when NOT to show it. A download, a new tab or a
     print popup leaves the current page exactly where it is, so a screen shown on
     those clicks would stay up for ever — worse than showing nothing. Everything
-    of that kind is listed below, and three safety nets catch whatever is not:
-    Esc, the back button, and a timeout.
+    of that kind is listed below. A file sent by the application says so itself
+    (App\Http\Middleware\MarkFileDownload) and closes the screen. It never closes
+    on a timer: on a slow line it says it is still waiting, and offers to stop.
+
+    Work done without leaving the page (a list filling, a save in the
+    background) is public/dashboard/js/progress.js, loaded at the end.
 
     Included once by the admin and student layouts. Remove the include and the
     app behaves exactly as it did before.
@@ -34,8 +38,21 @@
         <div class="app-loading__track"><span class="app-loading__fill"></span></div>
 
         <div class="app-loading__word">{{ __('Loading') }}<span class="app-loading__dots"><i>.</i><i>.</i><i>.</i></span></div>
+
+        <div class="app-loading__slow" hidden
+             data-page-slow="{{ __('Still loading. Your connection seems slow.') }}"
+             data-page-long="{{ __('Still no answer. Check your connection, or stop and try again.') }}"
+             data-form-slow="{{ __('Still sending. Your connection seems slow. Please do not send it again.') }}"
+             data-form-long="{{ __('Still no answer. It may already have been saved: check before you send it again.') }}"
+             data-form-stopped="{{ __('You stopped waiting. What you sent may already have been saved: check before you send it again.') }}"
+             data-form-failed="{{ __('No answer came back. What you typed is still here, but it may already have been saved: check before you send it again.') }}"
+             data-offline="{{ __('There is no network at the moment. Still waiting.') }}">
+            <p></p>
+            <button type="button">{{ __('Stop waiting') }}</button>
+        </div>
     </div>
 </div>
+<div id="app-loading-note" class="app-loading-note" role="alert" hidden></div>
 
 <style>
     .app-loading {
@@ -120,14 +137,68 @@
     .app-loading__dots i:nth-child(3) { animation-delay: .4s; }
     @keyframes app-loading-dot { 0%, 60%, 100% { opacity: .25; } 30% { opacity: 1; } }
 
+    .app-loading__slow { margin-top: 16px; max-width: 320px; }
+    .app-loading__slow[hidden], .app-loading-note[hidden] { display: none; }
+    .app-loading__slow p { margin: 0 0 12px; font-size: 14px; line-height: 1.5; color: #334155; }
+    .app-loading__slow button {
+        min-height: 38px;
+        padding: 7px 18px;
+        border: 1px solid #94a3b8;
+        border-radius: 6px;
+        background: #fff;
+        color: #1e293b;
+        font-size: 14px;
+        cursor: pointer;
+    }
+    .app-loading__slow button:hover { background: #f1f5f9; }
+    .app-loading__slow button:focus-visible { outline: 3px solid #1dc4e9; outline-offset: 2px; }
+
+    .app-loading-note {
+        position: fixed;
+        left: 50%;
+        bottom: 34px;
+        z-index: 2001;
+        width: max-content;
+        max-width: min(520px, calc(100vw - 32px));
+        padding: 12px 18px;
+        transform: translateX(-50%);
+        border-radius: 8px;
+        background: #1e293b;
+        color: #fff;
+        font-size: 14px;
+        line-height: 1.5;
+        box-shadow: 0 8px 24px rgba(15, 23, 42, .3);
+    }
+
+    /* Work going on without leaving the page (public/dashboard/js/progress.js). */
+    .app-progress { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 2100; overflow: hidden; pointer-events: none; background: rgba(14, 165, 233, .18); }
+    .app-progress[hidden] { display: none; }
+    .app-progress span { position: absolute; top: 0; left: 0; width: 40%; height: 100%; background: #0ea5e9; animation: app-loading-slide 1.1s ease-in-out infinite; }
+    .app-progress-slow {
+        position: fixed; top: 10px; left: 50%; z-index: 2100; transform: translateX(-50%); pointer-events: none;
+        padding: 6px 14px; border-radius: 999px; background: #1e293b; color: #fff; font-size: 13px;
+    }
+    .app-progress-slow[hidden] { display: none; }
+    .is-working { cursor: progress !important; }
+    button.is-working, a.is-working { color: transparent !important; text-shadow: none !important; }
+    button.is-working > *, a.is-working > * { visibility: hidden; }
+    .is-working-anchor { position: relative; }
+    button.is-working::after, a.is-working::after {
+        content: ""; position: absolute; top: 50%; left: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px;
+        border: 2px solid #64748b; border-top-color: transparent; border-radius: 50%; animation: app-working .8s linear infinite;
+    }
+    @keyframes app-working { to { transform: rotate(360deg); } }
+
     /* Nothing moves for anyone who asked for that; the screen still appears. */
     @media (prefers-reduced-motion: reduce) {
         .app-loading__panel { animation: none; opacity: 1; transform: none; }
         .app-loading__fill { animation: none; width: 100%; left: 0; }
         .app-loading__dots i { animation: none; opacity: 1; }
+        .app-progress span { animation: none; width: 100%; }
+        button.is-working::after, a.is-working::after { animation-duration: 3s; }
     }
 
-    @media print { .app-loading { display: none !important; } }
+    @media print { .app-loading, .app-loading-note, .app-progress, .app-progress-slow { display: none !important; } }
 </style>
 
 <script>
@@ -140,39 +211,168 @@
         return;
     }
 
-    var SAFETY_MS = 15000;      // never leave anyone staring at a frozen screen
-    var safetyTimer = null;
+    var SLOW_MS = 10000;        // after this, say so and offer a way out
+    var VERY_SLOW_MS = 60000;
+    var FILE_MARK = 'file_sent'; // the cookie App\Http\Middleware\MarkFileDownload leaves with a file
 
-    function show() {
-        if (screenEl.classList.contains('is-visible')) {
+    var slowEl = screenEl.querySelector('.app-loading__slow');
+    var slowText = slowEl.querySelector('p');
+    var noteEl = document.getElementById('app-loading-note');
+    var timers = [];
+    var fileTimer = null;
+    var noteTimer = null;
+    var kind = 'page';          // 'page': going somewhere; 'form': sending something
+    var quietUntil = 0;         // a click known to leave the page where it is
+
+    function visible() {
+        return screenEl.classList.contains('is-visible');
+    }
+
+    function say(name) {
+        return slowEl.getAttribute('data-' + kind + '-' + name) || slowEl.getAttribute('data-page-' + name);
+    }
+
+    function clearFileMark() {
+        document.cookie = FILE_MARK + '=; Max-Age=0; path=/';
+    }
+
+    function show(what) {
+        if (visible()) {
+            // Sending outranks going: its warnings are the ones that matter.
+            if (what === 'form') { kind = 'form'; }
             return;
         }
 
+        kind = what === 'form' ? 'form' : 'page';
+        slowEl.hidden = true;
+        noteEl.hidden = true;
         screenEl.classList.add('is-visible');
         screenEl.setAttribute('aria-hidden', 'false');
-        clearTimeout(safetyTimer);
-        safetyTimer = setTimeout(hide, SAFETY_MS);
+
+        // It stays until the page answers. It used to close by itself after 15
+        // seconds, which on a slow line looked like nothing was happening and
+        // freed the button to be pressed, and sent, a second time.
+        timers.forEach(clearTimeout);
+        timers = [
+            setTimeout(function () { slow('slow'); }, navigator.onLine === false ? 600 : SLOW_MS),
+            setTimeout(function () { slow('long'); }, VERY_SLOW_MS)
+        ];
+
+        // A file arriving leaves this page in place: that is the end of the wait.
+        clearInterval(fileTimer);
+        clearFileMark();
+        fileTimer = setInterval(function () {
+            if (document.cookie.indexOf(FILE_MARK + '=') !== -1) {
+                clearFileMark();
+                close('file');
+            }
+        }, 300);
+    }
+
+    function slow(name) {
+        slowText.textContent = navigator.onLine === false ? slowEl.getAttribute('data-offline') : say(name);
+        slowEl.hidden = false;
     }
 
     function hide() {
         screenEl.classList.remove('is-visible');
         screenEl.setAttribute('aria-hidden', 'true');
-        clearTimeout(safetyTimer);
+        timers.forEach(clearTimeout);
+        timers = [];
+        clearInterval(fileTimer);
 
-        // Whatever was sent never arrived, so let the page be used again.
+        // Nothing is on its way any more, so let the page be used again.
         Array.prototype.forEach.call(document.querySelectorAll('form[data-sending]'), function (form) {
             form.removeAttribute('data-sending');
             releaseButtons(form);
         });
     }
 
-    function releaseButtons(form) {
-        Array.prototype.forEach.call(form.querySelectorAll('[data-loading-locked]'), function (button) {
-            button.disabled = false;
-            button.removeAttribute('data-loading-locked');
-        });
-        Array.prototype.forEach.call(form.querySelectorAll('[data-loading-value]'), function (value) { value.remove(); });
+    /** Close it, and tell the desktop workspace why. */
+    function close(why) {
+        var was = kind;
+        hide();
+        document.dispatchEvent(new CustomEvent('app-loading', { detail: { why: why, kind: was } }));
     }
+
+    function note(text) {
+        noteEl.textContent = text;
+        noteEl.hidden = false;
+        clearTimeout(noteTimer);
+        noteTimer = setTimeout(function () { noteEl.hidden = true; }, 15000);
+    }
+
+    /** The person chose to stop waiting. */
+    function stop() {
+        if (!visible()) {
+            return;
+        }
+
+        var sending = kind === 'form';
+
+        // What was sent cannot be called back, so its answer is still let in.
+        if (!sending) {
+            window.stop();
+        }
+
+        close('stopped');
+
+        if (sending) {
+            note(slowEl.getAttribute('data-form-stopped'));
+        }
+    }
+
+    /** What was sent got no answer, and the page it was sent from is still here. */
+    function failed() {
+        hide();
+        note(slowEl.getAttribute('data-form-failed'));
+    }
+
+    // ── Forms ──
+
+    function submitButtons(form) {
+        return Array.prototype.filter.call(form.elements, function (el) {
+            return el.type === 'submit' || el.type === 'image';
+        });
+    }
+
+    function lock(form) {
+        form.setAttribute('data-sending', '1');
+
+        submitButtons(form).forEach(function (button) {
+            if (button.disabled) {
+                return;
+            }
+
+            // Fixed width first, so a disabled button does not resize and shift
+            // the buttons beside it.
+            if (button.offsetWidth) {
+                button.style.minWidth = button.offsetWidth + 'px';
+            }
+
+            button.disabled = true;
+            button.setAttribute('data-loading-locked', '1');
+        });
+    }
+
+    function releaseButtons(form) {
+        submitButtons(form).forEach(function (button) {
+            if (button.hasAttribute('data-loading-locked')) {
+                button.disabled = false;
+                button.removeAttribute('data-loading-locked');
+            }
+        });
+    }
+
+    function kindOf(form) {
+        return (form.getAttribute('method') || 'get').toLowerCase() === 'get' ? 'page' : 'form';
+    }
+
+    function opensNew(target) {
+        return /^_+blank$/i.test(target || '');
+    }
+
+    // ── Links ──
 
     /** A click that opens something elsewhere leaves this page where it is. */
     function opensElsewhere(event, link) {
@@ -221,14 +421,29 @@
         }
 
         if (staysHere(link) || isDownload(link) || opensElsewhere(event, link) || optedOut(link)) {
+            quietUntil = Date.now() + 1000;
             return;
         }
 
-        show();
+        // Asked again once every other handler has had its say: a "Are you
+        // sure?" answered No, or a link that opens something here, goes nowhere.
+        setTimeout(function () {
+            if (!event.defaultPrevented) {
+                show('page');
+            }
+        }, 0);
     }, true);
+
+    var onItsWay = null;        // the submit event being judged right now
 
     document.addEventListener('submit', function (event) {
         var form = event.target;
+
+        if (form.hasAttribute('data-sending')
+            || (onItsWay && onItsWay.target === form && onItsWay !== event && !onItsWay.defaultPrevented)) {
+            event.preventDefault();     // the second click of a double-click
+            return;
+        }
 
         // Blocked by the page's own validation, or by anything else: the page is
         // staying, so no screen and nothing locked.
@@ -236,7 +451,10 @@
             return;
         }
 
-        if (optedOut(form) || form.getAttribute('target') === '_blank') {
+        var pressed = event.submitter;
+
+        if (optedOut(form) || opensNew(pressed && pressed.getAttribute('formtarget')) || opensNew(form.getAttribute('target'))) {
+            quietUntil = Date.now() + 1000;
             return;
         }
 
@@ -246,50 +464,60 @@
             return;
         }
 
-        if (form.hasAttribute('data-sending')) {
-            event.preventDefault();     // the second click of a double-click
-            return;
-        }
+        // Locked a moment later: by then the form's values, the pressed button's
+        // among them, have been taken, and a page that handles the form itself
+        // has said so.
+        onItsWay = event;
+        setTimeout(function () {
+            if (onItsWay === event) {
+                onItsWay = null;
+            }
 
-        form.setAttribute('data-sending', '1');
-
-        // A disabled button is not sent, so the button that was pressed (Remove,
-        // Save and review…) hands its value to a hidden field before it is locked.
-        var pressed = event.submitter;
-        if (pressed && pressed.name && !pressed.hasAttribute('data-value-not-sent')) {
-            var value = document.createElement('input');
-            value.type = 'hidden';
-            value.name = pressed.name;
-            value.value = pressed.value;
-            value.setAttribute('data-loading-value', '1');
-            form.appendChild(value);
-        }
-
-        Array.prototype.forEach.call(form.querySelectorAll('button[type="submit"], input[type="submit"]'), function (button) {
-            if (button.disabled) {
+            if (event.defaultPrevented) {
                 return;
             }
 
-            // Fixed width first, so a disabled button does not resize and shift
-            // the buttons beside it.
-            if (button.offsetWidth) {
-                button.style.minWidth = button.offsetWidth + 'px';
-            }
-
-            button.disabled = true;
-            button.setAttribute('data-loading-locked', '1');
-        });
-
-        show();
+            lock(form);
+            show(kindOf(form));
+        }, 0);
     });
 
-    // A form submitted to a download still leaves the page in place.
-    document.addEventListener('submit', function (event) {
-        var form = event.target;
+    // A form sent by a script (a filter that applies itself, a confirm dialog's
+    // Yes) fires no submit event, and deserves the same.
+    var plainSubmit = HTMLFormElement.prototype.submit;
 
-        if (/\/(download|export|print)(\/|\?|$)/i.test(form.getAttribute('action') || '')) {
-            setTimeout(hide, 1200);
+    HTMLFormElement.prototype.submit = function () {
+        if (this.hasAttribute('data-sending')) {
+            return;
         }
+
+        plainSubmit.call(this);
+
+        if (optedOut(this) || opensNew(this.getAttribute('target'))) {
+            quietUntil = Date.now() + 1000;
+            return;
+        }
+
+        lock(this);
+        show(kindOf(this));
+    };
+
+    // Everything else that leaves the page: a script that sends it somewhere.
+    window.addEventListener('beforeunload', function (event) {
+        if (Date.now() < quietUntil) {
+            return;
+        }
+
+        setTimeout(function () {
+            // The page asked "leave without saving?". Whatever was answered, a
+            // page still here must not sit behind this screen.
+            if (event.defaultPrevented || event.returnValue) {
+                close('stayed');
+                return;
+            }
+
+            show('page');
+        }, 0);
     });
 
     // Coming back with the Back button restores the page as it was — including
@@ -297,13 +525,26 @@
     window.addEventListener('pageshow', hide);
     window.addEventListener('pagehide', hide);
 
+    window.addEventListener('offline', function () {
+        if (visible()) {
+            slow('slow');
+        }
+    });
+
+    slowEl.querySelector('button').addEventListener('click', stop);
+
     document.addEventListener('keydown', function (event) {
         if (event.key === 'Escape') {
-            hide();
+            stop();
         }
     });
 
     // Anything on the page can ask for it: window.appLoading.show() / .hide().
-    window.appLoading = { show: show, hide: hide };
+    // quiet(): the last click was a download or the like, which shows nothing.
+    window.appLoading = {
+        show: show, hide: hide, stop: stop, failed: failed,
+        quiet: function () { return Date.now() < quietUntil; }
+    };
 })();
 </script>
+<script src="{{ asset('dashboard/js/progress.js') }}?v={{ @filemtime(public_path('dashboard/js/progress.js')) }}" data-slow="{{ __('Still working. Your connection seems slow.') }}"></script>
