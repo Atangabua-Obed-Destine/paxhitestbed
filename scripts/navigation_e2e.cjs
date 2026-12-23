@@ -87,9 +87,13 @@ const check = (label, ok, detail) => { ok ? passed++ : failed++; console.log(`  
     check('with both tabs still open', s.tabs.length === 3, s.tabs);
 
     await tab('Student'); await until(s => s.here === LIST);
-    await fr().locator(student).first().click(); await until(s => s.here === who && !s.loading);
+    await fr().locator('body').evaluate(b => b.ownerDocument.defaultView.scrollTo(0, 300));
+    const y = () => fr().locator('body').evaluate(b => b.ownerDocument.defaultView.scrollY);
+    const left = await y();
+    await fr().locator(student).first().evaluate(a => a.click()); await until(s => s.here === who && !s.loading);
     await p.click('[data-ws="back"]'); s = await settle(LIST);
     check('the toolbar\'s Back does the same', s.here === LIST, s);
+    await sleep(800); const now = await y(); check('and the list is where it was left', left > 0 && Math.abs(now - left) < 5, { left, now });
     await p.click('[data-ws="forward"]'); s = await settle(who);
     check('and Forward', s.here === who, s);
     await fr().locator('body').press('Alt+ArrowLeft'); s = await settle(LIST);
@@ -221,6 +225,13 @@ const check = (label, ok, detail) => { ok ? passed++ : failed++; console.log(`  
     const got = await file; await sleep(900); s = await look();
     check('the file arrives', !!got);
     check('and closes it, leaving the page where it was', !s.loading && !s.tabBusy && s.here === dm, s);
+
+    console.log('Unsaved work');
+    await fr().locator('body').evaluate(b => { b.ownerDocument.defaultView.addEventListener('beforeunload', e => { e.preventDefault(); e.returnValue = ''; }); });
+    p.removeAllListeners('dialog'); let asked = 0; p.on('dialog', d => { asked++; d.dismiss(); });
+    await p.keyboard.press('F5'); await sleep(1500); s = await look();
+    check('a screen with unsaved work asks before it is left', asked === 1 && !s.loading && s.here === dm, { asked, s });
+    p.removeAllListeners('dialog'); p.on('dialog', d => d.accept());
 
     console.log('Refresh');
     await p.reload(); await sleep(2500); s = await look();

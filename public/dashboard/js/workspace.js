@@ -36,7 +36,7 @@
             else if (e.altKey && !ctl && /^[1-9]$/.test(e.key)) { e.preventDefault(); shell.tab(Number(e.key)); }
             else if (e.altKey && !ctl && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); shell.step(e.key === 'ArrowLeft' ? -1 : 1); }
             // Refresh and print this tab's screen, not the whole window.
-            else if ((e.key === 'F5' && !ctl && !e.shiftKey) || (ctl && !e.shiftKey && k === 'r')) { e.preventDefault(); location.reload(); }
+            else if ((e.key === 'F5' && !ctl && !e.shiftKey) || (ctl && !e.shiftKey && k === 'r')) { e.preventDefault(); shell.reload(); }
             else if (ctl && !e.shiftKey && k === 'p') { e.preventDefault(); window.print(); }
         });
         ['pointerdown', 'keydown'].forEach(function (type) { document.addEventListener(type, function () { shell.touch(); }, true); });
@@ -45,23 +45,21 @@
 
         // A frame's moves would each add a step to the window's history, which
         // all the tabs share: Back then moved whichever tab had moved last, on
-        // screen or not. So a screen here replaces itself, sends its forms to a
-        // fresh frame, and leaves the window to keep the trail (see "Back").
+        // screen or not. So nothing moves in here. The window loads the next
+        // screen, or a form's answer, in a fresh frame and puts it in this
+        // one's place when it is ready (see "Back" there).
         var quiet = function () { return !!(window.appLoading && window.appLoading.quiet()); };
-        var go = function (href) {
-            if (!quiet()) shell.moving(window);
-            location.replace(href);
-        };
+        var go = function (href) { shell.load(window, href, quiet()); };
         // On the window, so that every handler of the page's own has gone first.
         window.addEventListener('click', function (e) {
             if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
             var a = e.target.closest && e.target.closest('a[href]'); if (!a) return;
             var raw = a.getAttribute('href').trim();
-            if (raw.charAt(0) === '#') { e.preventDefault(); if (raw.length > 1) location.replace(raw); return; }
+            if (raw.charAt(0) === '#') { e.preventDefault(); if (raw.length > 1 && raw !== '#!') location.replace(raw); return; }
             // On the Dashboard a link opens a tab of its own.
             if (shell.link(window, a)) { e.preventDefault(); return; }
             var tg = (a.getAttribute('target') || '').toLowerCase();
-            if (quiet() || a.hasAttribute('download') || (tg && tg !== '_self') || a.origin !== location.origin || !/^https?:$/.test(a.protocol)) return;
+            if (a.hasAttribute('download') || (tg && tg !== '_self') || a.origin !== location.origin || !/^https?:$/.test(a.protocol)) return;
             if (a.hash && a.href.split('#')[0] === location.href.split('#')[0]) return;
             e.preventDefault();
             go(a.href);
@@ -69,7 +67,7 @@
         // The same for a script that sends the page somewhere (Chrome, Edge).
         if (window.navigation && window.navigation.addEventListener) {
             window.navigation.addEventListener('navigate', function (e) {
-                if (e.navigationType !== 'push' || !e.cancelable || e.hashChange || e.formData || e.downloadRequest != null || e.destination.sameDocument) return;
+                if ((e.navigationType !== 'push' && e.navigationType !== 'replace') || !e.cancelable || e.hashChange || e.formData || e.downloadRequest != null || e.destination.sameDocument) return;
                 var u; try { u = new URL(e.destination.url); } catch (err) { return; }
                 if (u.origin !== location.origin || !/^https?:$/.test(u.protocol)) return;
                 e.preventDefault();
@@ -79,7 +77,7 @@
         var aim = function (form, target) {
             if (target || (form.getAttribute('method') || '').toLowerCase() === 'dialog') return null;
             var had = form.getAttribute('target');
-            form.setAttribute('target', shell.form(window));
+            form.setAttribute('target', shell.form(window, (form.getAttribute('method') || 'get').toLowerCase() === 'post'));
             return function () { if (had === null) form.removeAttribute('target'); else form.setAttribute('target', had); };
         };
         var targetOf = function (form, button) {
@@ -392,7 +390,7 @@
     document.body.appendChild(host);
     var frameLoaded;
     var makeFrame = function (t, name) {
-        var f = make('iframe'); f.title = t.title || ''; if (name) f.name = name;
+        var f = make('iframe'); f.title = t.title || ''; f.name = name || 'ws-f' + (seq++);
         f.wsTab = t;
         // An empty frame reports a load as soon as it is added; that one is ignored.
         f.addEventListener('load', function () { if (frameLoaded) frameLoaded(f); });
@@ -402,8 +400,8 @@
     // Forms and links on this page's own content load into this frame, so
     // sending one does not reload the window and close the other tabs.
     var nativeFrame = live ? makeFrame(native, 'ws-native') : null;
-    // What a form in a tab was sent to: its answer loads behind the tab and
-    // takes its place when it comes, so nothing typed is lost if it does not.
+    // Where a tab is going: the next screen loads behind the one on screen and
+    // takes its place when it comes, so nothing is lost if it does not.
     var dropPending = function (t) { if (t.pending) { t.pending.remove(); t.pending = null; } };
     var aimForm = function (f) {
         if (!nativeFrame || f.getAttribute('target') || f.closest('.pcoded-header, .pcoded-navbar, #ws-titlebar, #ws-palette, #ws-status')) return;
@@ -494,14 +492,13 @@
         var moved = active !== t && !cameBack;
         if (moved) t.from = active.id;
         active = t; t.used = Date.now();
+        // Before a frame is made: a step of the history must not know a half-made one.
+        if (moved) leaveMark();
         // A tab not loaded yet (after a refresh, or this page's own once let go) loads now.
         if (!t.frame && (!t.isNative || t.freed)) {
-            t.frame = makeFrame(t); t.stack = []; t.pos = -1;
-            t.moving = true;
-            setBusy(t, true);
-            t.frame.src = t.url;
+            t.stack = []; t.pos = -1; t.goingTo = null;
+            load(t, t.url);
         }
-        if (moved) leaveMark();
         show(t); drawTabs(); save();
         if (t.frame) { try { t.frame.contentWindow.focus(); } catch (e) { /* ignore */ } }
     };
@@ -549,7 +546,7 @@
             activate(have);
             // The same screen asked for something else (one course, one student): it moves on to that.
             if (want && want !== was) {
-                if (have.frame) { dropPending(have); have.moving = true; have.goingTo = null; setBusy(have, true); have.frame.contentWindow.location.replace(href); } else navigateNative(href);
+                if (!have.frame) navigateNative(href); else if (mayLeave(have)) { have.goingTo = null; load(have, href); }
             }
             return;
         }
@@ -575,16 +572,12 @@
         try { href = w.location.href; d = w.document; } catch (e) { /* the browser's own error page */ }
         if (href === '' || href === 'about:blank') return;
         if (!href || !d) {
-            // No answer. What a form was sent from is still here, typing and all.
-            t.moving = false; t.goingTo = null;
-            setBusy(t, false);
-            if (f === t.pending) {
-                dropPending(t);
-                try { t.frame.contentWindow.appLoading.failed(); } catch (e) { /* ignore */ }
-            } else if (f === nativeFrame && t.isNative && !t.frame) {
-                nativeFrame.remove(); nativeFrame = makeFrame(native, 'ws-native');
-                if (window.appLoading) window.appLoading.failed();
-            }
+            // No answer. The screen it was asked from is still here, typing and all.
+            var sent = t.sending ? 'form' : 'page', on = window;
+            if (f === t.pending) { dropPending(t); on = t.frame.contentWindow; }
+            else if (f === nativeFrame && t.isNative && !t.frame) { nativeFrame.remove(); nativeFrame = makeFrame(native, 'ws-native'); }
+            stopTab(t);
+            try { on.appLoading.failed(sent); } catch (e) { /* ignore */ }
             return;
         }
         if (f.wsDoc === d) return;      // seen when it became ready; this is its last picture arriving
@@ -607,12 +600,11 @@
             }
             t.frame.remove(); t.frame = f;
         }
+        var place = t.goingTo != null && t.scroll ? t.scroll[t.goingTo] : 0;
         if (t.isNative && f === nativeFrame && !t.frame) { t.frame = f; freeNative(); }
         t.fresh = false;
         if (t.goingTo != null) { t.pos = t.goingTo; t.goingTo = null; t.stack[t.pos] = href; }
-        // The browser itself took this frame back (it had moved in a way not
-        // caught above): follow it, and show it.
-        else if (!t.moving && t.pos > 0 && t.stack[t.pos] !== href && t.stack[t.pos - 1] === href) { t.pos--; if (t !== active) activate(t, true); }
+        // (Pages without this script move inside their own frame.)
         else if (t.stack[t.pos] !== href) {
             t.stack = t.stack.slice(0, t.pos + 1); t.stack.push(href); t.pos = t.stack.length - 1;
             if (t.pos > 0) leaveMark();
@@ -634,6 +626,8 @@
         }
         if (t === home) { home.title = T.dashboard || 'Dashboard'; }
         if (t === active) { show(t); if (document.activeElement === document.body) w.focus(); }
+        // Gone back to: at the place it was left, again once its pictures are in.
+        if (place) { w.scrollTo(0, place); w.addEventListener('load', function () { if (Math.abs(w.scrollY - place) < 400) w.scrollTo(0, place); }); }
         drawTabs(); save();
     };
 
@@ -652,9 +646,10 @@
     // ── Back ──
     // Back, forward and refresh act on the tab on screen, and only on it:
     // the toolbar's arrows, Alt+arrows, the browser's own button and the mouse's.
-    // The frames add nothing to the browser's history (see the top of this
-    // file). Instead each move leaves a mark in it, and going back over a mark
-    // is read as "go back on this screen".
+    // Every screen loads in a frame of its own, once, so the frames add nothing
+    // to the browser's history and it has nothing of theirs to put back (Chrome
+    // would, and moved hidden tabs). Instead each move leaves a mark in it, and
+    // going back over a mark is read as "go back on this screen".
     var trailAt = 0;
     var address = function (t) {
         try { history.replaceState({ ws: trailAt }, '', t.url); } catch (e) { /* ignore */ }
@@ -677,17 +672,41 @@
         b.disabled = !canBack();
         f.disabled = !(active.frame && active.pos < active.stack.length - 1);
     };
+    // Ask first, if the screen says it holds something unsaved: a frame that is
+    // put aside, unlike a page that is left, is not asked by the browser.
+    var mayLeave = function (t) {
+        var w = t.frame && t.frame.contentWindow; if (!w) return true;
+        try {
+            if (w.appLoading) w.appLoading.hush();
+            var e = new w.Event('beforeunload', { cancelable: true });
+            w.dispatchEvent(e);
+            return !e.defaultPrevented || w.confirm(T.unsaved || 'Leave this screen? What you have not saved on it will be lost.');
+        } catch (err) { return true; }
+    };
+    // The next screen of a tab. 'inside': the waiting shows in the tab itself;
+    // 'hush': it does not show at all (a file, most likely).
+    var load = function (t, href, how) {
+        dropPending(t);
+        var f = makeFrame(t);
+        if (t.frame) {
+            t.pending = f;
+            try { (t.scroll = t.scroll || [])[t.pos] = t.frame.contentWindow.scrollY; } catch (e) { /* ignore */ }
+        } else t.frame = f;
+        t.moving = true; t.sending = false;
+        if (how !== 'hush') setBusy(t, true, how === 'inside');
+        f.src = href;
+    };
     var step = function (d) {
         if (!live) { history.go(d); return false; }
-        var t = active; if (!t.frame || t.pending) return false;
+        var t = active; if (!t.frame || t.sending) return false;
         var p = (t.goingTo != null ? t.goingTo : t.pos) + d; if (p < 0 || p >= t.stack.length) return false;
-        t.goingTo = p; t.moving = true; setBusy(t, true);
-        t.frame.contentWindow.location.replace(t.stack[p]);
+        if (!mayLeave(t)) return true;
+        t.goingTo = p; load(t, t.stack[p]);
         return true;
     };
     var goBack = function () {
         var t = active;
-        if (t.pending || t.sending) return;                     // something was sent: wait for its answer
+        if (t.sending) return;                                  // something was sent: wait for its answer
         if (t.loading && t.goingTo == null) { stopTab(t); return; }   // on its way to a screen: stay on this one
         if (t.frame && step(-1)) return;
         var to = tabBefore(t) || (t !== home ? home : null);
@@ -696,8 +715,12 @@
     };
     // Give up on what a tab is waiting for.
     var stopTab = function (t) {
-        var f = t.frame || (t.isNative ? nativeFrame : null);
-        try { f.contentWindow.stop(); f.contentWindow.appLoading.hide(); } catch (e) { /* ignore */ }
+        dropPending(t);
+        try {
+            if (!t.frame && t.isNative) nativeFrame.contentWindow.stop();
+            else if (t.pos < 0) t.frame.contentWindow.stop();
+            t.frame.contentWindow.appLoading.hide();
+        } catch (e) { /* ignore */ }
         t.goingTo = null; t.moving = false;
         setBusy(t, false);
         if (!t.frame || t.pos >= 0) return;
@@ -732,11 +755,7 @@
     var reloadTab = function () {
         if (!live) { location.reload(); return; }
         var t = active;
-        if (t.frame) {
-            dropPending(t); t.goingTo = null; t.moving = true;
-            setBusy(t, true);
-            try { t.frame.contentWindow.location.reload(); } catch (e) { t.frame.contentWindow.location.replace(t.url); }
-        }
+        if (t.frame) { if (t.sending || !mayLeave(t)) return; t.goingTo = t.pos < 0 ? null : t.pos; load(t, t.url); }
         // This page's own screen reloads into its frame, which keeps the other tabs.
         else if (t.isNative) navigateNative(t.url);
     };
@@ -799,17 +818,20 @@
                 var f = Array.prototype.filter.call(host.querySelectorAll('iframe'), function (x) { return x.contentWindow === win; })[0];
                 if (f) frameLoaded(f);
             },
+            reload: reloadTab,
             // A tab's own screen says what it is doing; it shows the waiting itself.
             waiting: function (win, on) { var t = tabOf(win); if (t) setBusy(t, on, true); },
-            moving: function (win) {
-                var t = tabOf(win); if (!t || t.goingTo != null) return;
-                t.moving = true; setBusy(t, true, true);
+            load: function (win, href, hush) {
+                var t = tabOf(win); if (!t || t.sending || !mayLeave(t)) return;
+                t.goingTo = null; load(t, href, hush ? 'hush' : 'inside');
+                if (!hush && win.appLoading) win.appLoading.show('page');
             },
-            form: function (win) {
+            form: function (win, posts) {
                 var t = tabOf(win); if (!t) return '';
                 dropPending(t);
-                t.pending = makeFrame(t, 'ws-send-' + (seq++));
-                t.goingTo = null; t.moving = true; setBusy(t, true, true);
+                t.pending = makeFrame(t);
+                t.goingTo = null; t.moving = true;
+                setBusy(t, true, true); t.sending = posts;
                 return t.pending.name;
             },
             settled: function (win) {

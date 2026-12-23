@@ -42,6 +42,7 @@
         <div class="app-loading__slow" hidden
              data-page-slow="{{ __('Still loading. Your connection seems slow.') }}"
              data-page-long="{{ __('Still no answer. Check your connection, or stop and try again.') }}"
+             data-page-failed="{{ __('No answer came back. Check your connection and try again.') }}"
              data-form-slow="{{ __('Still sending. Your connection seems slow. Please do not send it again.') }}"
              data-form-long="{{ __('Still no answer. It may already have been saved: check before you send it again.') }}"
              data-form-stopped="{{ __('You stopped waiting. What you sent may already have been saved: check before you send it again.') }}"
@@ -322,10 +323,10 @@
         }
     }
 
-    /** What was sent got no answer, and the page it was sent from is still here. */
-    function failed() {
+    /** No answer came, and the page that asked is still here. */
+    function failed(what) {
         hide();
-        note(slowEl.getAttribute('data-form-failed'));
+        note(slowEl.getAttribute(what === 'form' ? 'data-form-failed' : 'data-page-failed'));
     }
 
     // ── Forms ──
@@ -511,7 +512,7 @@
         setTimeout(function () {
             // The page asked "leave without saving?". Whatever was answered, a
             // page still here must not sit behind this screen.
-            if (event.defaultPrevented || event.returnValue) {
+            if (event.defaultPrevented || (typeof event.returnValue === 'string' && event.returnValue)) {
                 close('stayed');
                 return;
             }
@@ -543,7 +544,9 @@
     // quiet(): the last click was a download or the like, which shows nothing.
     window.appLoading = {
         show: show, hide: hide, stop: stop, failed: failed,
-        quiet: function () { return Date.now() < quietUntil; }
+        quiet: function () { return Date.now() < quietUntil; },
+        // The workspace is about to ask the page whether it may be left.
+        hush: function () { quietUntil = Math.max(quietUntil, Date.now() + 1); }
     };
 })();
 </script>
