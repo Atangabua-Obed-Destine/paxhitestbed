@@ -43,6 +43,9 @@ class GeneralLedgerController extends Controller
         $this->middleware('permission:trial-balance-export', ['only' => ['exportTrialBalanceExcel']]);
         $this->middleware('permission:balance-sheet-export', ['only' => ['exportBalanceSheetPDF', 'exportBalanceSheetExcel']]);
         $this->middleware('permission:income-statement-export', ['only' => ['exportIncomeStatementPDF', 'exportIncomeStatementExcel']]);
+        // The full report holds both statements, so it asks for both rights.
+        $this->middleware('permission:balance-sheet-export', ['only' => ['financialReport']]);
+        $this->middleware('permission:income-statement-export', ['only' => ['financialReport']]);
     }
 
     /**
@@ -945,6 +948,25 @@ class GeneralLedgerController extends Controller
     /**
      * Export Balance Sheet to PDF
      */
+    public function financialReport(Request $request, \App\Services\Accounting\FinancialReport $report)
+    {
+        $request->validate(['fiscal_year_id' => 'nullable|integer', 'to' => 'nullable|date']);
+
+        $year = $request->fiscal_year_id
+            ? FiscalYear::findOrFail($request->fiscal_year_id)
+            : FiscalYear::getActiveFiscalYear();
+        abort_unless($year, 404);
+
+        $data = $report->build($year, $request->input('to'));
+
+        $pdf = PDF::loadView('admin.general-ledger.financial-report-pdf', $data)->setPaper('A4', 'portrait');
+        $pdf->render();
+        $canvas = $pdf->getDomPDF()->getCanvas();
+        $canvas->page_text(500, 812, __('Page') . ' {PAGE_NUM} / {PAGE_COUNT}', null, 7, [.4, .4, .4]);
+
+        return $pdf->download('financial-report-' . \Illuminate\Support\Str::slug($year->name) . '-' . $data['to'] . '.pdf');
+    }
+
     public function exportBalanceSheetPDF(Request $request)
     {
         $asOfDate = $request->input('as_of_date', date('Y-m-d'));

@@ -75,6 +75,48 @@
                                 </div>
                             </div>
 
+                            @can('balance-sheet-export')
+                            @can('income-statement-export')
+                            <!-- Everything in one document -->
+                            <div class="col-md-12 mb-4">
+                                <h5>{{ __('Full financial report') }}</h5>
+                                <div class="card">
+                                    <div class="card-body">
+                                        <p class="text-muted mb-3">{{ __('Income statement, balance sheet, cash flow, trial balance and the detail behind them, in one PDF to print and sign. For a bank, a board or an auditor.') }}</p>
+                                        <form action="{{ route('admin.general-ledger.financial-report') }}" method="GET">
+                                            <div class="row">
+                                                <div class="col-md-4">
+                                                    <div class="form-group">
+                                                        <label for="report_year">{{ __('fiscal_year') }}</label>
+                                                        <select class="form-control" id="report_year" name="fiscal_year_id">
+                                                            @foreach($fiscalYears as $year)
+                                                            <option value="{{ $year->id }}" @selected($activeFiscalYear && $activeFiscalYear->id == $year->id)>{{ $year->name }}</option>
+                                                            @endforeach
+                                                        </select>
+                                                    </div>
+                                                </div>
+                                                <div class="col-md-3">
+                                                    <div class="form-group">
+                                                        <label for="report_to">{{ __('Up to (empty: today, or the end of the year)') }}</label>
+                                                        <input type="date" class="form-control" id="report_to" name="to">
+                                                    </div>
+                                                </div>
+                                                <div class="col-md-3">
+                                                    <div class="form-group">
+                                                        <label>&nbsp;</label>
+                                                        <button type="submit" class="btn btn-danger btn-block">
+                                                            <i class="fas fa-file-pdf"></i> {{ __('Download the report') }}
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </form>
+                                    </div>
+                                </div>
+                            </div>
+                            @endcan
+                            @endcan
+
                             <!-- Account Selector -->
                             <div class="col-md-12 mb-4">
                                 <h5>{{ __('account_ledger') }}</h5>
