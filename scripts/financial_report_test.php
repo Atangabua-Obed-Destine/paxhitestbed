@@ -34,6 +34,8 @@ foreach (FiscalYear::orderBy('start_date')->get() as $year) {
     $gross = $r['sheet']['fixedAssets']->reject(fn ($a) => in_array(substr($a->account_code, 0, 2), ['28', '29']))->sum('balance');
     $check('the purchases listed are the assets at cost', $same($r['assets']->sum('amount'), $gross), $r['assets']->sum('amount') . " / $gross");
     $check('the trial balance comes to nothing', $same($r['trial']->sum('closing'), 0));
+    $fees = collect($r['notes'])->firstWhere('title', __('Student fees'))['text'];
+    $check('the note says how fees are counted here', str_contains($fees, 'That money is not in these statements') === !App\Services\Accounting\FeeAccrual::enabled(), $fees);
     $check('it stops at the year\'s end or today', $r['to'] <= now()->toDateString() && $r['to'] <= Carbon\Carbon::parse($year->end_date)->toDateString());
 }
 

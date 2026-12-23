@@ -27,11 +27,14 @@
     .part { page-break-before: always; }
     .num { text-align: right; white-space: nowrap; width: 105px; }
     .in { padding-left: 16px; }
-    .sign td { border: none; height: 78px; vertical-align: top; width: 33%; background: #fff; }
+    .report-header { margin-bottom: 8px; padding-bottom: 6px; }
+    .report-title { margin: 2px 0 4px; }
+    .notes td { padding: 3px 6px; font-size: 9px; line-height: 1.25; }
+    .sign td { border: none; height: 60px; vertical-align: top; width: 33%; background: #fff; }
     h4 { font-size: 11px; margin: 12px 0 5px; }
 </style>
 
-<p class="text-center" style="margin-bottom: 14px;">
+<p class="text-center" style="margin-bottom: 8px;">
     <strong>{{ __('Period') }}:</strong> {{ $nowHead }}@if($interim) &middot; <strong>{{ __('Interim, the year is not finished') }}</strong>@endif
 </p>
 
@@ -49,8 +52,8 @@
     </tbody>
 </table>
 
-<h4>{{ __('Notes to read with these figures') }}</h4>
-<table>
+<h4 style="margin-top: 0;">{{ __('Notes to read with these figures') }}</h4>
+<table class="notes" style="margin-bottom: 10px;">
     <tbody>
         @foreach($notes as $i => $note)
         <tr><td style="width: 120px;"><strong>{{ $i + 1 }}. {{ $note['title'] }}</strong></td><td>{{ $note['text'] }}</td></tr>
@@ -58,7 +61,7 @@
     </tbody>
 </table>
 
-<table class="sign" style="margin-top: 22px;">
+<table class="sign" style="margin: 0;">
     <tr>
         <td><strong>{{ __('Prepared by') }}</strong><br>{{ __('Name, signature and date') }}</td>
         <td><strong>{{ __('Finance Director') }}</strong><br>{{ __('Name, signature and date') }}</td>
