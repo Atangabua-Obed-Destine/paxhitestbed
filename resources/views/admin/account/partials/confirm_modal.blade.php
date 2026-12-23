@@ -31,7 +31,10 @@
 <div class="modal fade acct-confirm" id="acctConfirm" tabindex="-1"
      aria-labelledby="acctConfirmLabel" aria-hidden="true"
      data-original="{{ $original ? json_encode($original) : '' }}"
-     data-currency="{{ $setting->currency_symbol ?? '' }}">
+     data-currency="{{ $setting->currency_symbol ?? '' }}"
+     data-check="{{ route('admin.account.entry-check') }}"
+     data-kind="{{ str_ends_with($route, 'income') ? 'income' : 'expense' }}"
+     data-ignore="{{ $isEdit ? $row->id : '' }}">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header">
@@ -90,6 +93,22 @@
 
                 <div id="acct-confirm-nochange" class="d-none mt-3 text-muted small">
                     {{ __('acc_confirm_nochange') }}
+                </div>
+
+                {{-- Filled in by the check below (EntryCheck): money that looks
+                     recorded already, and a date in the wrong year. --}}
+                <div id="acct-confirm-similar" class="alert alert-warning mt-3 mb-0 d-none" role="alert">
+                    <strong><i class="fas fa-copy me-1"></i>{{ __('The same amount is already recorded:') }}</strong>
+                    <ul class="mb-1 mt-1 ps-3" id="acct-confirm-similar-list"></ul>
+                    <small>{{ __('If this is the same payment, go back: do not record it twice.') }}</small>
+                </div>
+
+                <div id="acct-confirm-year" class="alert alert-danger mt-3 mb-0 d-none" role="alert">
+                    <strong><i class="fas fa-calendar-times me-1"></i><span id="acct-confirm-year-text"></span></strong>
+                    <div class="form-check mt-2 mb-0">
+                        <input class="form-check-input" type="checkbox" id="acct-confirm-year-check">
+                        <label class="form-check-label" for="acct-confirm-year-check">{{ __('Yes, this date is right.') }}</label>
+                    </div>
                 </div>
 
                 {{-- A deliberate act, not a second reflex click on the same spot:
@@ -303,19 +322,83 @@
 
         fill();
         modal.show();
+        look();
     });
+
+    /*
+     * Ask the server what is worth pointing out. The save waits for the
+     * answer, but never on a lost one: after a few seconds, or on any
+     * failure, the form works as it always has.
+     */
+    var yearBox = document.getElementById('acct-confirm-year');
+    var yearTick = document.getElementById('acct-confirm-year-check');
+    var similarBox = document.getElementById('acct-confirm-similar');
+    var asking = 0, waiting = false;
+
+    function allow() {
+        if (!submit) { return; }
+        var yearOpen = !yearBox.classList.contains('d-none') && !yearTick.checked;
+        submit.disabled = waiting || yearOpen || !(tick && tick.checked);
+    }
+
+    function look() {
+        var mine = ++asking;
+        var query = new URLSearchParams({
+            kind: modalEl.getAttribute('data-kind'),
+            ignore: modalEl.getAttribute('data-ignore') || '',
+            date: (document.getElementById('date') || {}).value || '',
+            amount: String(amount()),
+            title: text('title'),
+            category: (document.getElementById('category') || {}).value || ''
+        });
+
+        function done(found) {
+            if (mine !== asking || !waiting) { return; }
+            waiting = false;
+
+            if (found && found.date) {
+                document.getElementById('acct-confirm-year-text').textContent = found.date;
+                yearBox.classList.remove('d-none');
+            }
+
+            if (found && found.similar && found.similar.length) {
+                var list = document.getElementById('acct-confirm-similar-list');
+                found.similar.forEach(function (r) {
+                    var li = document.createElement('li');
+                    li.textContent = r.date + ' · ' + r.title + ' · ' + r.amount;
+                    list.appendChild(li);
+                });
+                similarBox.classList.remove('d-none');
+            }
+
+            allow();
+        }
+
+        waiting = true;
+        allow();
+        setTimeout(function () { done(null); }, 6000);
+
+        fetch(modalEl.getAttribute('data-check') + '?' + query.toString(), {
+            headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            credentials: 'same-origin'
+        }).then(function (r) { return r.ok ? r.json() : null; }).then(done, function () { done(null); });
+    }
+
+    yearTick.addEventListener('change', allow);
 
     modalEl.addEventListener('show.bs.modal', function () {
         // Ticked afresh every time: a confirmation carried over from the
         // previous look is not a confirmation.
         if (tick) { tick.checked = false; }
         if (submit) { submit.disabled = true; }
+        yearTick.checked = false;
+        yearBox.classList.add('d-none');
+        similarBox.classList.add('d-none');
+        document.getElementById('acct-confirm-similar-list').innerHTML = '';
     });
 
     if (tick && submit) {
-        tick.addEventListener('change', function () {
-            submit.disabled = !tick.checked;
-        });
+        tick.addEventListener('change', allow);
     }
 
     // One submission. A slow save used to invite a second click, and the
