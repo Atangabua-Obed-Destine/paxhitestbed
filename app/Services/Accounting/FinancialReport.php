@@ -61,7 +61,7 @@ class FinancialReport
             'sources' => $this->sources($from, $to),
             'assets' => $this->assets($to),
             'trial' => $this->trial($from, $to),
-            'notes' => $this->notes($from, $to, $yearEnd, $sheet),
+            'notes' => $this->notes($from, $to, $yearEnd, $sheet, $prevTo),
         ];
     }
 
@@ -232,7 +232,7 @@ class FinancialReport
      *
      * @return array<int, array{title: string, text: string}>
      */
-    protected function notes(string $from, string $to, string $yearEnd, array $sheet): array
+    protected function notes(string $from, string $to, string $yearEnd, array $sheet, ?string $prevTo): array
     {
         $d = fn ($date) => Carbon::parse($date)->format('d/m/Y');
         $fcfa = fn ($v) => format_amount($v) . ' FCFA';
@@ -250,7 +250,7 @@ class FinancialReport
             ->first();
         $total = (float) ($owed->total ?? 0);
         $today = now()->format('d/m/Y');
-        if (FeeAccrual::receivableAccountId()) {
+        if (FeeAccrual::enabled()) {
             $notes[] = ['title' => __('Student fees'), 'text' => __('Fees are counted as income when they are charged to the student, not when they are paid. On :today students still owed :total, of which :due was due.', ['today' => $today, 'total' => $fcfa($total), 'due' => $fcfa($owed->due ?? 0)])];
         } else {
             $notes[] = ['title' => __('Student fees'), 'text' => __('Fees are counted as income when they are paid. On :today students still owed :total, of which :due was due. That money is not in these statements.', ['today' => $today, 'total' => $fcfa($total), 'due' => $fcfa($owed->due ?? 0)])];
@@ -276,6 +276,16 @@ class FinancialReport
         $banks = $sheet['cashAndBanks']->concat($sheet['treasuryLiabilities']);
         if ($banks->count() === 1) {
             $notes[] = ['title' => __('Cash and banks'), 'text' => __('All money received and paid is recorded in one account, :account. It covers cash in hand, the bank and mobile money together.', ['account' => $banks->first()->account_code . ' ' . $banks->first()->account_name])];
+        }
+
+        // Cash cannot go below zero: money was spent whose origin is not in
+        // the books. Better said here than found by the reader.
+        foreach (array_filter([$prevTo, $to]) as $date) {
+            $below = $this->statements->accounts(null, $date)
+                ->filter(fn ($a) => str_starts_with((string) $a->account_code, '57') && $a->closing < -0.004);
+            if ($below->isNotEmpty()) {
+                $notes[] = ['title' => __('Cash below zero'), 'text' => __('On :date the books show :amount more paid out of cash than was recorded coming in. The money that paid for it has not been entered.', ['date' => $d($date), 'amount' => $fcfa(-$below->sum('closing'))])];
+            }
         }
 
         return $notes;
