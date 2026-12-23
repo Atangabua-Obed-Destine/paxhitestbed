@@ -246,29 +246,47 @@ class DepreciationService
     }
 
     /**
-     * Get depreciation summary by category
+     * Depreciation of a fiscal year by category, as the summary screen reads it.
      *
      * @param int $fiscalYearId
-     * @return array
+     * @return \Illuminate\Support\Collection
      */
     public function getSummaryByCategory(int $fiscalYearId)
     {
-        return DepreciationSchedule::where('fiscal_year_id', $fiscalYearId)
+        // One row per asset first: an asset has a posting every month, and its
+        // cost must be counted once. Accumulated depreciation and book value
+        // are those of the year's last posting, not today's.
+        $assets = DepreciationSchedule::where('fiscal_year_id', $fiscalYearId)
             ->where('status', DepreciationSchedule::STATUS_POSTED)
-            ->join('fixed_assets', 'depreciation_schedules.fixed_asset_id', '=', 'fixed_assets.id')
-            ->join('fixed_asset_categories', 'fixed_assets.category_id', '=', 'fixed_asset_categories.id')
-            ->select(
-                'fixed_asset_categories.id',
-                'fixed_asset_categories.name',
-                'fixed_asset_categories.code',
-                DB::raw('COUNT(DISTINCT fixed_assets.id) as asset_count'),
-                DB::raw('SUM(depreciation_schedules.depreciation_amount) as total_depreciation'),
-                DB::raw('SUM(fixed_assets.acquisition_cost) as total_acquisition_cost'),
-                DB::raw('SUM(fixed_assets.accumulated_depreciation) as total_accumulated_depreciation'),
-                DB::raw('SUM(fixed_assets.book_value) as total_book_value')
-            )
-            ->groupBy('fixed_asset_categories.id', 'fixed_asset_categories.name', 'fixed_asset_categories.code')
-            ->get();
+            ->with(['fixedAsset' => fn ($q) => $q->withTrashed()->with('category')])
+            ->orderBy('depreciation_date')
+            ->orderBy('id')
+            ->get()
+            ->groupBy('fixed_asset_id')
+            ->map(function ($postings) {
+                $last = $postings->last();
+
+                return [
+                    'category' => $last->fixedAsset?->category,
+                    'cost' => (float) $last->fixedAsset?->acquisition_cost,
+                    'year' => (float) $postings->sum('depreciation_amount'),
+                    'accumulated' => (float) ($last->accumulated_depreciation_after ?? $last->accumulated_depreciation),
+                    'book_value' => (float) ($last->book_value_after ?? $last->closing_book_value),
+                ];
+            });
+
+        return $assets
+            ->groupBy(fn ($a) => $a['category']?->id ?? 0)
+            ->map(fn ($group) => [
+                'category_name' => $group->first()['category']?->name ?? __('Uncategorized'),
+                'asset_count' => $group->count(),
+                'total_acquisition_cost' => round($group->sum('cost'), 2),
+                'depreciation_this_year' => round($group->sum('year'), 2),
+                'accumulated_depreciation' => round($group->sum('accumulated'), 2),
+                'net_book_value' => round($group->sum('book_value'), 2),
+            ])
+            ->sortBy('category_name')
+            ->values();
     }
 
     /**

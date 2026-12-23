@@ -190,53 +190,10 @@ class PaymentAccountReportController extends Controller
      */
     public function accountStatement(Request $request, $id)
     {
-        $data['title'] = 'Account Statement';
-        $data['route'] = $this->route;
-        $data['view'] = $this->view;
-        $data['access'] = $this->access;
-
-        $data['account'] = PaymentAccount::findOrFail($id);
-
-        // Date range filter (default to current month)
-        $dateFrom = $request->get('date_from', Carbon::now()->startOfMonth()->format('Y-m-d'));
-        $dateTo = $request->get('date_to', Carbon::now()->endOfMonth()->format('Y-m-d'));
-
-        $data['date_from'] = $dateFrom;
-        $data['date_to'] = $dateTo;
-
-        // Get opening balance (balance before date_from)
-        $openingBalance = PaymentAccountTransaction::where('payment_account_id', $id)
-            ->whereDate('transaction_date', '<', $dateFrom)
-            ->orderBy('transaction_date', 'desc')
-            ->orderBy('id', 'desc')
-            ->value('balance_after') ?? $data['account']->opening_balance;
-
-        $data['opening_balance'] = $openingBalance;
-
-        // Get transactions for the period
-        $data['transactions'] = PaymentAccountTransaction::where('payment_account_id', $id)
-            ->whereDate('transaction_date', '>=', $dateFrom)
-            ->whereDate('transaction_date', '<=', $dateTo)
-            ->orderBy('transaction_date', 'asc')
-            ->orderBy('id', 'asc')
-            ->paginate(50);
-
-        // Calculate period summary
-        $data['period_credit'] = PaymentAccountTransaction::where('payment_account_id', $id)
-            ->whereDate('transaction_date', '>=', $dateFrom)
-            ->whereDate('transaction_date', '<=', $dateTo)
-            ->where('transaction_type', 'credit')
-            ->sum('amount');
-
-        $data['period_debit'] = PaymentAccountTransaction::where('payment_account_id', $id)
-            ->whereDate('transaction_date', '>=', $dateFrom)
-            ->whereDate('transaction_date', '<=', $dateTo)
-            ->where('transaction_type', 'debit')
-            ->sum('amount');
-
-        $data['closing_balance'] = $data['account']->current_balance;
-
-        return view($this->view . '.statement', $data);
+        // The account's own book shows the same lines; this address never had
+        // a screen of its own.
+        return redirect()->route('admin.payment-account.account-book', ['id' => $id]
+            + array_filter($request->only(['date_from', 'date_to'])));
     }
 
     /**
@@ -244,7 +201,7 @@ class PaymentAccountReportController extends Controller
      */
     public function summary(Request $request)
     {
-        $data['title'] = 'Account Summary Report';
+        $data['title'] = __('Payment Account Summary');
         $data['route'] = $this->route;
         $data['view'] = $this->view;
         $data['access'] = $this->access;

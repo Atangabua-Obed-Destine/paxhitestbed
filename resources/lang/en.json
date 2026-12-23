@@ -3036,5 +3036,11 @@
     "field_fixed_amount": "Fixed Amount",
     "field_range": "Range",
     "modal_delete": "Delete",
-    "delete_confirm": "Are you sure you want to delete"
+    "delete_confirm": "Are you sure you want to delete",
+    "Payment Account Summary": "Payment Account Summary",
+    "Balance today": "Balance today",
+    "No payment accounts have been set up yet.": "No payment accounts have been set up yet.",
+    "Uncategorized": "Uncategorized",
+    "grand_total": "Grand Total",
+    "depreciated": "depreciated"
 }
