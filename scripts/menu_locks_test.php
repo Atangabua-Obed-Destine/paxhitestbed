@@ -86,6 +86,7 @@ $asksFor = [
     'fiscal-years.close' => 'accounting-period-close', 'fiscal-years.reopen' => 'accounting-period-reopen', 'fiscal-years.set-active' => 'accounting-period-edit',
     'tax-group.bracket.store' => 'tax-setting-create', 'tax-group.bracket.update' => 'tax-setting-edit', 'tax-group.bracket.destroy' => 'tax-setting-delete',
     'general-ledger.account' => 'general-ledger-view', 'general-ledger.by-class' => 'general-ledger-view', 'general-ledger.export-pdf' => 'general-ledger-export', 'general-ledger.export-excel' => 'trial-balance-export',
+    'general-ledger.financial-report' => 'balance-sheet-export',
     'general-ledger.balance-sheet-pdf' => 'balance-sheet-export', 'general-ledger.balance-sheet-excel' => 'balance-sheet-export',
     'general-ledger.income-statement-pdf' => 'income-statement-export', 'general-ledger.income-statement-excel' => 'income-statement-export',
     'exam-publishing.download-pdf' => 'exam-publishing-view', 'exam-publishing.download-marks-pdf' => 'exam-publishing-view', 'exam-publishing.export-draft-results' => 'exam-publishing-view', 'exam-publishing.history' => 'exam-publishing-view',

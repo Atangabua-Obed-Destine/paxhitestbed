@@ -938,6 +938,7 @@ Route::middleware(['auth:web', 'XSS', 'license'])->name('admin.')->namespace('Ad
     Route::get('general-ledger/income-statement', 'GeneralLedgerController@incomeStatement')->name('general-ledger.income-statement');
     Route::get('general-ledger/account/{id}/export-pdf', 'GeneralLedgerController@exportAccountPDF')->name('general-ledger.export-pdf');
     Route::get('general-ledger/trial-balance/export-excel', 'GeneralLedgerController@exportTrialBalanceExcel')->name('general-ledger.export-excel');
+    Route::get('general-ledger/financial-report', 'GeneralLedgerController@financialReport')->name('general-ledger.financial-report');
     Route::get('general-ledger/balance-sheet/export-pdf', 'GeneralLedgerController@exportBalanceSheetPDF')->name('general-ledger.balance-sheet-pdf');
     Route::get('general-ledger/balance-sheet/export-excel', 'GeneralLedgerController@exportBalanceSheetExcel')->name('general-ledger.balance-sheet-excel');
     Route::get('general-ledger/income-statement/export-pdf', 'GeneralLedgerController@exportIncomeStatementPDF')->name('general-ledger.income-statement-pdf');
