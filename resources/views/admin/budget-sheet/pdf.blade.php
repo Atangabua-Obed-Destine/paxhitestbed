@@ -166,7 +166,7 @@
     @if(!empty($reconciliation['agrees']))
         &nbsp;·&nbsp; {{ __('Agreed with the general ledger.') }}
         @if(!empty($reconciliation['known_differences']))
-            {{ __('Except a known difference awaiting a ledger correction:') }}
+            {{ __('Known differences:') }}
             @foreach($reconciliation['known_differences'] as $known)
                 {{ $known['detail'] }}
             @endforeach

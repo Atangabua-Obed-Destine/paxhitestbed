@@ -268,9 +268,24 @@ class FinancialReport
         }
 
         $hasOpening = DB::table('chart_of_accounts')->where('opening_balance', '!=', 0)->exists();
-        $hasCapital = $sheet['equity']->isNotEmpty() || $sheet['financialDebts']->isNotEmpty();
-        if (!$hasOpening && !$hasCapital) {
-            $notes[] = ['title' => __('Before the system'), 'text' => __('No balances from before the system was started have been entered: no capital, land, buildings, vehicles, loans or bank balances of that time. The balance sheet shows only what was recorded in the system.')];
+        $owns = fn (string $code) => $sheet['fixedAssets']->contains(fn ($a) => str_starts_with((string) $a->account_code, $code));
+        $missing = array_keys(array_filter([
+            __('capital') => $sheet['equity']->isEmpty(),
+            __('land') => !$owns('22'),
+            __('buildings') => !$owns('23'),
+            __('vehicles') => !$owns('245'),
+            __('loans') => $sheet['financialDebts']->isEmpty(),
+        ]));
+        if (!$hasOpening && $missing) {
+            $notes[] = ['title' => __('Not in these statements'), 'text' => __('No balances from before the system was started have been entered. The balance sheet has no figure for: :list. If the school has any of these, they are not shown here.', ['list' => implode(', ', $missing)])];
+        }
+
+        // Income categories may post to an amount owed: fees collected for
+        // another university. That cash is not the school's to spend.
+        $forOthers = DB::table('default_account_mappings')->where('mapping_type', 'income_category')->pluck('credit_account_id');
+        $held = $sheet['payables']->filter(fn ($a) => $forOthers->contains($a->id) && $a->balance > 0.004);
+        if ($held->isNotEmpty()) {
+            $notes[] = ['title' => __('Money held for others'), 'text' => __('Cash includes :amount collected for others and not yet sent on (:accounts). It is shown as an amount owed. It is not counted as income of the school.', ['amount' => $fcfa($held->sum('balance')), 'accounts' => $held->map(fn ($a) => $a->account_code . ' ' . $a->account_name)->implode(', ')])];
         }
 
         $banks = $sheet['cashAndBanks']->concat($sheet['treasuryLiabilities']);
