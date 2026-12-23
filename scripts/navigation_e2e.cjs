@@ -111,12 +111,12 @@ const check = (label, ok, detail) => { ok ? passed++ : failed++; console.log(`  
     await sleep(3000);
 
     console.log('A script that moves the page, and a filter');
-    await p.evaluate(() => { const b = [...document.querySelectorAll('#ws-tabs .ws-tab .ws-x')]; b.forEach(x => x.click()); });
-    await sleep(500);
+    while (await p.locator('#ws-tabs .ws-x').count()) { await p.locator('#ws-tabs .ws-x').first().click(); await sleep(400); }
+    check('closing the tabs leaves the Dashboard', (await look()).on === 'Dashboard' && (await look()).same);
     await menu('Reports', 'Audit Trails'); s = await until(s => /audit/.test(s.here) && !s.loading);
     const audit = s.here;
     const depth = await p.evaluate(() => history.length);
-    await fr().locator('form button.btn-primary[type=submit]').first().click();
+    await fr().locator('form[action*="audit"] button[type=submit]').first().evaluate(b => b.click());   // in a folded panel
     s = await until(s => s.here.startsWith(audit + '?') && !s.loading);
     check('a filter form answers in its tab', s.here.startsWith(audit + '?') && s.urls.filter(u => u.startsWith(audit)).length === 1, s);
     await fr().locator('body').evaluate((b, u) => { b.ownerDocument.defaultView.location.href = u + '?page=2'; }, audit);

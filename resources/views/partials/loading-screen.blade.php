@@ -186,7 +186,7 @@
     .is-working-anchor { position: relative; }
     button.is-working::after, a.is-working::after {
         content: ""; position: absolute; top: 50%; left: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px;
-        border: 2px solid #64748b; border-top-color: transparent; border-radius: 50%; animation: app-working .8s linear infinite;
+        border: 2px solid #fff; border-top-color: #0f172a; border-radius: 50%; box-shadow: 0 0 0 1px rgba(15, 23, 42, .25); animation: app-working .8s linear infinite;
     }
     @keyframes app-working { to { transform: rotate(360deg); } }
 
