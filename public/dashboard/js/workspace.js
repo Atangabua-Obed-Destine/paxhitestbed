@@ -501,7 +501,7 @@
             setBusy(t, true);
             t.frame.src = t.url;
         }
-        if (moved) mark();
+        if (moved) leaveMark();
         show(t); drawTabs(); save();
         if (t.frame) { try { t.frame.contentWindow.focus(); } catch (e) { /* ignore */ } }
     };
@@ -615,7 +615,7 @@
         else if (!t.moving && t.pos > 0 && t.stack[t.pos] !== href && t.stack[t.pos - 1] === href) { t.pos--; if (t !== active) activate(t, true); }
         else if (t.stack[t.pos] !== href) {
             t.stack = t.stack.slice(0, t.pos + 1); t.stack.push(href); t.pos = t.stack.length - 1;
-            if (t.pos > 0) mark();
+            if (t.pos > 0) leaveMark();
         }
         t.moving = false;
         t.url = href; t.title = titleOf(d) || t.title; f.title = t.title;
@@ -646,7 +646,7 @@
             closeTab(gone, true);
             notice(fill(T.tab_dropped || '“:old” was closed: besides the Dashboard, two screens stay open at a time.', { old: gone.title }));
         }
-        open.push(nt); mark(); activate(nt, true);
+        open.push(nt); leaveMark(); activate(nt, true);
     };
 
     // ── Back ──
@@ -659,13 +659,13 @@
     var address = function (t) {
         try { history.replaceState({ ws: trailAt }, '', t.url); } catch (e) { /* ignore */ }
     };
-    var mark = function () {
+    var leaveMark = function () {
         if (!live) return;
         try { history.pushState({ ws: ++trailAt }, '', active.url); } catch (e) { /* ignore */ }
     };
     // One mark at least lies between this screen and whatever came before the
     // application. Chrome only honours marks left after a click or a key.
-    var touch = function () { if (live && trailAt === 0) mark(); };
+    var touch = function () { if (live && trailAt === 0) leaveMark(); };
     // The tab to go back to when this one has nothing behind it.
     var tabBefore = function (t) {
         return all().filter(function (x) { return x.id === t.from && x !== t; })[0] || null;
