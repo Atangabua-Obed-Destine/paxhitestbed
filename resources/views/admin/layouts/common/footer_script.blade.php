@@ -683,6 +683,7 @@
             'offline' => __('No network'),
             'loading' => __('Opening…'),
             'cancel' => __('Cancel'),
+            'unsaved' => __('Leave this screen? What you have not saved on it will be lost.'),
             'tabs_full_title' => __('Two screens are already open'),
             'tabs_full_body' => __('Besides the Dashboard, two screens stay open at a time. Opening “:new” will close “:old”, the one you used longest ago. Anything not saved on “:old” will be lost.'),
             'tabs_full_ok' => __('Close “:old” and open'),

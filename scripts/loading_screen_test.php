@@ -93,56 +93,78 @@ $page = <<<HTML
 <form id="goodform" action="/admin/dashboard" method="get"><input name="q" value="x"><button type="submit" id="goodsubmit">Send</button></form>
 <form id="badform" action="/admin/dashboard" method="get"><input name="needed" required><button type="submit" id="badsubmit">Send</button></form>
 {$screen}
+<a id="refused" href="/admin/dashboard">called off</a>
 <script>
+// Nothing here really leaves: the move is stopped, but the page's own handlers
+// have not refused the click, which is what the screen goes by.
 window.__submits = 0;
-document.addEventListener('submit', function (e) { if (!e.defaultPrevented) { window.__submits++; } e.preventDefault(); });
-document.addEventListener('click', function (e) { var a = e.target.closest && e.target.closest('a'); if (a) { e.preventDefault(); } });
+navigation.addEventListener('navigate', function (e) { if (e.cancelable) { e.preventDefault(); } });
+document.addEventListener('submit', function (e) { if (!e.defaultPrevented) { window.__submits++; } });
+document.getElementById('refused').addEventListener('click', function (e) { e.preventDefault(); });
 window.visible = function () { return document.getElementById('app-loading').classList.contains('is-visible'); };
-window.runCases = function () {
+var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+window.runCases = async function () {
     var out = {};
-    function clickCase(name, id, init) {
+    async function clickCase(name, id, init) {
         window.appLoading.hide();
         document.getElementById(id).dispatchEvent(new MouseEvent('click', Object.assign({bubbles: true, cancelable: true}, init || {})));
+        await wait(20);
         out[name] = window.visible();
     }
-    clickCase('ordinary', 'normal');
-    clickCase('newtab', 'newtab');
-    clickCase('download', 'download');
-    clickCase('export', 'exportlink');
-    clickCase('hash', 'hash');
-    clickCase('modal', 'modal');
-    clickCase('optout', 'optout');
-    clickCase('ctrl', 'normal', {ctrlKey: true});
-    clickCase('middle', 'normal', {button: 1});
+    await clickCase('ordinary', 'normal');
+    await clickCase('newtab', 'newtab');
+    await clickCase('download', 'download');
+    await clickCase('export', 'exportlink');
+    await clickCase('hash', 'hash');
+    await clickCase('modal', 'modal');
+    await clickCase('optout', 'optout');
+    await clickCase('ctrl', 'normal', {ctrlKey: true});
+    await clickCase('middle', 'normal', {button: 1});
+    await clickCase('refused', 'refused');
     window.appLoading.hide(); window.__submits = 0;
     document.getElementById('goodsubmit').click();
+    document.getElementById('goodsubmit').click();
+    await wait(20);
     out['validShows'] = window.visible();
     out['buttonLocked'] = document.getElementById('goodsubmit').disabled;
-    document.getElementById('goodform').dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
+    document.getElementById('goodform').requestSubmit();
+    document.getElementById('goodform').submit();
     out['submitsAfterTwoClicks'] = window.__submits;
     window.appLoading.hide();
-    document.getElementById('goodsubmit').disabled = false;
-    document.getElementById('goodform').removeAttribute('data-sending');
     window.__submits = 0;
     document.getElementById('badsubmit').click();
+    await wait(20);
     out['invalidShows'] = window.visible();
     out['invalidButtonUsable'] = !document.getElementById('badsubmit').disabled;
     out['invalidSubmits'] = window.__submits;
+    document.getElementById('goodform').submit();
+    out['scriptedShows'] = window.visible() && document.getElementById('goodsubmit').disabled;
+    window.appLoading.hide();
     window.appLoading.show();
     document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
     out['escapeCloses'] = !window.visible();
     window.appLoading.show();
     window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}));
     out['backLeavesHidden'] = !window.visible();
-    window.appLoading.show();
+    window.appLoading.show('form');
     document.getElementById('goodform').setAttribute('data-sending', '1');
-    window.appLoading.hide();
+    var slow = document.querySelector('.app-loading__slow');
+    out['quietAtFirst'] = slow.hidden;
+    await wait(17000);
+    out['stillThere'] = window.visible() && document.getElementById('goodform').hasAttribute('data-sending');
+    out['saysSlow'] = slow.hidden ? '' : slow.textContent.replace(/\\s+/g, ' ').trim();
+    slow.querySelector('button').click();
+    out['stopCloses'] = !window.visible();
     out['hidingFreesTheForm'] = !document.getElementById('goodform').hasAttribute('data-sending');
-    out['says'] = document.querySelector('.app-loading__panel').textContent.replace(/\s+/g, ' ').trim();
+    out['stopWarns'] = document.getElementById('app-loading-note').textContent;
+    out['says'] = document.querySelector('.app-loading__panel').textContent.replace(/\\s+/g, ' ').trim();
     return out;
 };
 window.addEventListener('load', function () {
-    setTimeout(function () { document.body.setAttribute('data-probe', JSON.stringify(window.runCases())); }, 400);
+    setTimeout(async function () {
+        var out; try { out = await window.runCases(); } catch (e) { out = {error: String(e)}; }
+        document.body.setAttribute('data-probe', JSON.stringify(out));
+    }, 400);
 });
 </script></body></html>
 HTML;
@@ -150,7 +172,7 @@ HTML;
 $casesFile = $work . DIRECTORY_SEPARATOR . 'cases.html';
 file_put_contents($casesFile, $page);
 
-$command = '"' . $chrome . '" --headless=new --disable-gpu --virtual-time-budget=6000 --dump-dom "file:///'
+$command = '"' . $chrome . '" --headless=new --disable-gpu --virtual-time-budget=40000 --dump-dom "file:///'
     . str_replace('\\', '/', $casesFile) . '" 2>NUL';
 $dom = shell_exec($command);
 
@@ -171,6 +193,7 @@ check('nor a dialog trigger', $out['modal'] === false);
 check('nor anything opted out with js-no-loading', $out['optout'] === false);
 check('nor a Ctrl-click, which opens a tab', $out['ctrl'] === false);
 check('nor a middle-click', $out['middle'] === false);
+check('nor a click the page itself calls off', $out['refused'] === false);
 
 echo "\n== One click, one action ==\n";
 
@@ -178,6 +201,16 @@ check('submitting a valid form shows it', $out['validShows'] === true);
 check('and locks the button that was pressed', $out['buttonLocked'] === true);
 check('so two quick clicks send one submission, not two', $out['submitsAfterTwoClicks'] === 1,
     'sent ' . $out['submitsAfterTwoClicks']);
+
+check('a form a script sends is covered too', $out['scriptedShows'] === true);
+
+echo "\n== On a slow line ==\n";
+
+check('it says nothing of slowness at first', $out['quietAtFirst'] === true);
+check('after 17 seconds it is still there, and the form still locked', $out['stillThere'] === true);
+check('and it says so, and offers to stop', str_contains($out['saysSlow'], 'seems slow') && str_contains($out['saysSlow'], 'Stop waiting'), $out['saysSlow']);
+check('stopping closes it', $out['stopCloses'] === true);
+check('and warns that it may have been saved', str_contains($out['stopWarns'], 'may already have been saved'), $out['stopWarns']);
 
 echo "\n== It never traps anybody ==\n";
 

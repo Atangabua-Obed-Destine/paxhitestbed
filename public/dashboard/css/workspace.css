@@ -70,6 +70,7 @@
     html.ws .ws-tools { display: inline-flex; }
     .ws-tools button { display: inline-flex; align-items: center; gap: 6px; height: 30px; min-width: 30px; justify-content: center; padding: 0 6px; border-radius: 4px; color: #334155; font-size: 13px; border: 1px solid transparent; background: none; }
     .ws-tools button:hover { background: #fff; border-color: #c5ccd5; }
+    .ws-tools button:disabled { opacity: .35; background: none; border-color: transparent; cursor: default; }
     .ws-tools .ws-sep { width: 1px; height: 20px; background: #c5ccd5; margin: 0 4px; }
     .ws-tools .ws-go { padding: 0 10px; border-color: #c5ccd5; background: #fff; color: #64748b; min-width: 170px; justify-content: flex-start; }
 
