@@ -76,6 +76,12 @@ class BudgetReconciliationService
         // differ by exactly what the credit postings moved in or out of income.
         $creditTiming = $this->feeIncomeTiming($from, $to);
 
+        // The third is money that passes through the school without being its
+        // income or its cost: the owner's capital, fees collected for another
+        // university and sent on. The sheet lists it, as cash in or out; the
+        // ledger holds it in class 1 or 4, on purpose.
+        $notResult = $this->movementsOutsideResult($from, $to);
+
         $sections = [];
         foreach (self::SECTION_CLASSES as $section => $meta) {
             $sheet = $this->actuals->sectionTotal($actuals['lines'], $section);
@@ -83,7 +89,8 @@ class BudgetReconciliationService
             $ledger = array_sum(array_column($accounts, 'amount'));
 
             $difference = round($sheet - $ledger, 2);
-            $explained = $section === 'income' ? round(-$creditPostedAsCash - $creditTiming, 2) : 0.0;
+            $explained = $section === 'income' ? -$creditPostedAsCash - $creditTiming : 0.0;
+            $explained = round($explained + $notResult->where('section', $section)->sum('amount'), 2);
 
             $sections[] = [
                 'section' => $section,
@@ -123,6 +130,16 @@ class BudgetReconciliationService
             ];
         }
 
+        foreach ($notResult as $row) {
+            $knownDifferences[] = [
+                'section' => $row->section,
+                'amount' => (float) $row->amount,
+                'detail' => $row->section === 'income'
+                    ? __(':amount FCFA received is on the sheet and is not income in the accounts: it is held on :account.', ['amount' => number_format((float) $row->amount), 'account' => $row->account])
+                    : __(':amount FCFA paid is on the sheet and is not a cost in the accounts: it is held on :account.', ['amount' => number_format((float) $row->amount), 'account' => $row->account]),
+            ];
+        }
+
         $issues = array_merge(
             $this->unmappedCategories(),
             $this->unreachableLines(),
@@ -154,6 +171,40 @@ class BudgetReconciliationService
             'from' => $from,
             'to' => $to,
         ];
+    }
+
+    /**
+     * Income and expenses on the sheet whose category posts to capital (class
+     * 1) or to an amount owed (class 4), by section and account.
+     *
+     * Read from the live postings, so a category moved to such an account
+     * without re-posting its old entries still shows as a difference. A class 2
+     * account under an expenditure line is not covered: that is drift.
+     *
+     * @return \Illuminate\Support\Collection<int, object{section:string,account:string,amount:string}>
+     */
+    protected function movementsOutsideResult(?string $from, ?string $to): \Illuminate\Support\Collection
+    {
+        $rows = collect();
+
+        foreach (['income' => ['incomes', 'credit_account_id'], 'expense' => ['expenses', 'debit_account_id']] as $type => [$table, $side]) {
+            $rows = $rows->concat(DB::table('transaction_mappings as tm')
+                ->join($table . ' as t', 't.id', '=', 'tm.transaction_id')
+                ->join('chart_of_accounts as a', 'a.id', '=', 'tm.' . $side)
+                ->leftJoin('default_account_mappings as m', fn ($j) => $j->on('m.category_id', '=', 't.category_id')
+                    ->where('m.mapping_type', '=', $type . '_category'))
+                ->join('budget_lines as b', 'b.id', '=', DB::raw('COALESCE(t.budget_line_id, m.budget_line_id)'))
+                ->where('tm.transaction_type', $type)
+                ->where('tm.status', 'active')
+                ->whereIn('a.class_number', [1, 4])
+                ->when($from, fn ($q) => $q->whereDate('t.date', '>=', $from))
+                ->when($to, fn ($q) => $q->whereDate('t.date', '<=', $to))
+                ->groupBy('b.section', 'a.account_code', 'a.account_name')
+                ->selectRaw("b.section, CONCAT(a.account_code, ' ', a.account_name) AS account, SUM(tm.amount) AS amount")
+                ->get());
+        }
+
+        return $rows;
     }
 
     /**

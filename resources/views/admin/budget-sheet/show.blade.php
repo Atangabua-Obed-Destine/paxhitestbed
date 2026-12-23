@@ -397,7 +397,7 @@
 
                             @if(!empty($reconciliation['known_differences']))
                                 <div class="alert alert-warning mt-3 mb-0">
-                                    <strong>{{ __('A known difference, awaiting a ledger correction') }}</strong>
+                                    <strong>{{ __('Known differences') }}</strong>
                                     <ul class="mb-0 mt-1 small">
                                         @foreach($reconciliation['known_differences'] as $known)
                                             <li>{{ $known['detail'] }}</li>
