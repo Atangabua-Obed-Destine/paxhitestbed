@@ -282,8 +282,10 @@ class ReturningStudent
      */
     public function admit(Student $student, array $data, ?int $userId = null, int $attempts = 5): StudentEnroll
     {
+        $refused = null;
+
         for ($attempt = 1; ; $attempt++) {
-            $matricule = Student::generateEnrollmentMatricule($student->id, $data['program'], $data['batch']);
+            $matricule = Student::generateEnrollmentMatricule($student->id, $data['program'], $data['batch'], $refused);
 
             $student->program_id = $data['program'];
             $student->batch_id = $data['batch'];
@@ -302,6 +304,9 @@ class ReturningStudent
                 if (!$isDuplicate || $attempt >= $attempts) {
                     throw $e;
                 }
+
+                // Not on the list this transaction reads: start after it.
+                $refused = $matricule;
             }
         }
 

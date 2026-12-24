@@ -395,11 +395,18 @@ class Student extends Authenticatable
      * MySQL rolls back the failed statement only, not the surrounding
      * transaction, so this is safe to call inside one — which it must be,
      * because the record and its matricule have to appear together.
+     *
+     * Inside a transaction the list of numbers is read as it stood when the
+     * transaction began: the number that was refused is not on it, and reading
+     * again gives the same one. The refused number is therefore passed on, so
+     * the next attempt starts after it.
      */
     public static function saveWithIssuedId(self $student, $facultyId, $batchId, $programId = null, int $attempts = 5): self
     {
+        $refused = null;
+
         for ($attempt = 1; ; $attempt++) {
-            $student->student_id = self::generateStudentId($facultyId, $batchId, $programId);
+            $student->student_id = self::generateStudentId($facultyId, $batchId, $programId, $refused);
 
             try {
                 $student->save();
@@ -415,12 +422,27 @@ class Student extends Authenticatable
 
                 // Somebody else took this number between generating it and
                 // writing it. Ask for the next one.
+                $refused = $student->student_id;
                 $student->exists = false;
             }
         }
     }
 
-    public static function generateStudentId($facultyId, $batchId, $programId = null)
+    /**
+     * The next number of a series, never at or before $after: a number the
+     * database has just refused, which this transaction cannot see.
+     */
+    private static function pastRefused(int $maxNumber, string $prefix, ?string $after): int
+    {
+        $rest = $after !== null && str_starts_with($after, $prefix) ? substr($after, strlen($prefix)) : '';
+
+        return ctype_digit($rest) ? max($maxNumber, (int) $rest) : $maxNumber;
+    }
+
+    /**
+     * @param string|null $after a number just refused as taken, see saveWithIssuedId()
+     */
+    public static function generateStudentId($facultyId, $batchId, $programId = null, ?string $after = null)
     {
         try {
             // Get faculty with shortcode
@@ -488,7 +510,7 @@ class Student extends Authenticatable
             }
 
             // Increment to get new number
-            $newNumber = $maxNumber + 1;
+            $newNumber = self::pastRefused($maxNumber, $prefix, $after) + 1;
 
             // Format the sequential number with leading zeros (3 digits)
             $sequentialNumber = str_pad($newNumber, 3, '0', STR_PAD_LEFT);
@@ -538,9 +560,10 @@ class Student extends Authenticatable
      * @param int $studentId - The internal student ID (students.id)
      * @param int $programId - The program being enrolled into
      * @param int $batchId - The batch for this enrollment
+     * @param string|null $after - A number just refused as taken, see saveWithIssuedId()
      * @return string - The generated matricule
      */
-    public static function generateEnrollmentMatricule($studentId, $programId, $batchId)
+    public static function generateEnrollmentMatricule($studentId, $programId, $batchId, ?string $after = null)
     {
         try {
             // Get student
@@ -640,7 +663,7 @@ class Student extends Authenticatable
             }
             
             // Increment to get new number
-            $newNumber = $maxNumber + 1;
+            $newNumber = self::pastRefused($maxNumber, $prefix, $after) + 1;
             
             // Format the sequential number with leading zeros (3 digits)
             $sequentialNumber = str_pad($newNumber, 3, '0', STR_PAD_LEFT);

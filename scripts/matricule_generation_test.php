@@ -368,6 +368,20 @@ try {
     DB::rollBack();
 }
 
+echo "\n== A number just refused is not proposed again ==\n";
+
+// Inside a transaction the loser of a race reads the numbers as they stood
+// before the winner saved, so asking again gave the same number until the
+// attempts ran out. The refused number is passed on instead.
+$next = Student::generateStudentId($faculty->id, $batch->id);
+$following = Student::generateStudentId($faculty->id, $batch->id, null, $next);
+$digits = fn (string $id) => (int) preg_replace('/^.*?(\d+)$/', '$1', substr($id, -3));
+check('after a refused number comes the one behind it', $digits($following) === $digits($next) + 1, "$next then $following");
+check('a number of another series changes nothing',
+    Student::generateStudentId($faculty->id, $batch->id, null, 'ZZZ99999') === $next);
+check('without a refused number nothing changes',
+    Student::generateStudentId($faculty->id, $batch->id, null, null) === $next);
+
 echo "\n== Nothing was left behind ==\n";
 
 check('no test student is on file',
