@@ -145,6 +145,10 @@ class ComplainTypeController extends Controller
      */
     public function destroy(ComplainType $complainType)
     {
+        if ($refused = $this->refuseDelete($complainType)) {
+            return $refused;
+        }
+
         //Delete Data
         $complainType->delete();
 

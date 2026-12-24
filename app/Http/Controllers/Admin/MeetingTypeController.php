@@ -145,6 +145,10 @@ class MeetingTypeController extends Controller
      */
     public function destroy(MeetingType $meetingType)
     {
+        if ($refused = $this->refuseDelete($meetingType)) {
+            return $refused;
+        }
+
         // Delete Data
         $meetingType->delete();
 

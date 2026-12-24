@@ -147,6 +147,10 @@ class WorkShiftTypeController extends Controller
      */
     public function destroy(WorkShiftType $workShiftType)
     {
+        if ($refused = $this->refuseDelete($workShiftType)) {
+            return $refused;
+        }
+
         //Data Delete
         $workShiftType->delete();
 

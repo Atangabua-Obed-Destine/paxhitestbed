@@ -208,7 +208,8 @@
 
                             <div class="form-group col-md-4">
                                 <label for="email">{{ __('field_email') }} <span>*</span></label>
-                                <input type="email" class="form-control" name="email" id="email" value="{{ $row->email }}" required>
+                                <input type="email" class="form-control" name="email" id="email" value="{{ $row->email }}" required @readonly($emailLocked)>
+                                @if($emailLocked)<small class="form-text text-muted"><i class="fas fa-lock" aria-hidden="true"></i> {{ __('This is an Admin account: only an Admin or a Super Admin can change its e-mail.') }}</small>@endif
 
                                 <div class="invalid-feedback">
                                   {{ __('required_field') }} {{ __('field_email') }}

@@ -19,6 +19,10 @@
     $ticked = $again ? (string) old('rights') : implode(',', $has);
     // "checked" when the role has everything the tick stands for.
     $on = fn (array $ids) => count(array_filter($ids, fn ($id) => isset($have[$id]))) === count($ids);
+    // A right they do not have themselves cannot be added; one the role already has can still be taken away.
+    $mayAdd = $givable === null ? null : array_flip($givable);
+    $shut = fn (array $ids) => $mayAdd !== null && !array_filter($ids, fn ($id) => isset($have[$id]) || isset($mayAdd[$id]));
+    $why = __('You do not have this right yourself, so only a Super Admin can add it.');
 @endphp
 <div class="main-body">
     <div class="page-wrapper">
@@ -90,6 +94,11 @@
             <p class="rl-note"><i class="fas fa-infinity" aria-hidden="true"></i> {{ __('This role always has every right, including new ones. There is nothing to set.') }}</p>
             @endif
 
+            @if($can && $givable !== null)
+            <p class="rl-note"><i class="fas fa-lock" aria-hidden="true"></i> {{ __('You can add only the rights you have yourself. The others are greyed out; a Super Admin can add them.') }}
+                @if($leftOut) {{ trans_choice('{1} 1 right of :role was left out.|[2,*] :count rights of :role were left out.', $leftOut, ['count' => $leftOut, 'role' => $from->name]) }} @endif</p>
+            @endif
+
             <div class="rl-tools">
                 <div class="rl-search">
                     <i class="fas fa-search" aria-hidden="true"></i>
@@ -144,13 +153,13 @@
                                     <td class="t">
                                         @isset($item['cells'][$key])
                                         <label><input type="checkbox" data-ids="{{ implode(',', $item['cells'][$key]) }}" data-col="{{ $key }}"
-                                            aria-label="{{ $item['label'] }}: {{ __($label) }}" @checked($all || $on($item['cells'][$key])) @disabled(!$can)><span>{{ __($label) }}</span></label>
+                                            aria-label="{{ $item['label'] }}: {{ __($label) }}" @checked($all || $on($item['cells'][$key])) @disabled(!$can || $shut($item['cells'][$key])) @if($can && $shut($item['cells'][$key])) title="{{ $why }}" @endif><span>{{ __($label) }}</span></label>
                                         @endisset
                                     </td>
                                     @endforeach
                                     <td class="a">
                                         @foreach($item['also'] as $also)
-                                        <label><input type="checkbox" data-ids="{{ implode(',', $also['ids']) }}" @checked($all || $on($also['ids'])) @disabled(!$can)><span>{{ $also['label'] }}</span></label>
+                                        <label><input type="checkbox" data-ids="{{ implode(',', $also['ids']) }}" @checked($all || $on($also['ids'])) @disabled(!$can || $shut($also['ids'])) @if($can && $shut($also['ids'])) title="{{ $why }}" @endif><span>{{ $also['label'] }}</span></label>
                                         @endforeach
                                     </td>
                                 </tr>

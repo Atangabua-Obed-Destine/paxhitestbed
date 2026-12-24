@@ -122,6 +122,7 @@
                                 </thead>
                                 <tbody>
                                   @foreach( $rows as $key => $row )
+                                    @php $locked = \App\Support\ProtectedAccount::locked($row); $signInLocked = \App\Support\ProtectedAccount::signInLocked($row); @endphp
                                     <tr>
                                         <td>
                                             <a href="{{ route($route.'.show', $row->id) }}">
@@ -154,7 +155,7 @@
                                             @endif
                                         </td>
                                         <td>
-                                            @if( $row->is_admin != 1 )
+                                            @if( $row->is_admin != 1 && !$signInLocked )
                                             @can($access.'-edit')
                                             @if( $row->status == 1 )
                                             <button type="button" class="btn btn-icon btn-danger btn-sm" data-bs-toggle="modal" data-bs-target="#confirmModal-{{ $row->id }}">
@@ -188,7 +189,10 @@
                                                 <i class="fas fa-eye"></i>
                                             </a>
 
-                                            @if( $row->is_admin != 1 || Auth::user()->is_admin == 1 )
+                                            @if( $signInLocked )
+                                            <span class="btn btn-icon btn-light btn-sm disabled" title="{{ $locked ? __('Only a Super Admin can change this account.') : __('Only an Admin or a Super Admin can change how this account signs in.') }}"><i class="fas fa-lock" aria-hidden="true"></i><span class="visually-hidden">{{ __('Locked') }}</span></span>
+                                            @endif
+                                            @if( !$locked )
                                             @can($access.'-edit')
                                             <a href="{{ route($route.'.edit', $row->id) }}" class="btn btn-icon btn-primary btn-sm">
                                                 <i class="far fa-edit"></i>
@@ -196,7 +200,7 @@
                                             @endcan
                                             @endif
 
-                                            @if( $row->is_admin != 1 )
+                                            @if( $row->is_admin != 1 && !$signInLocked )
                                             @can($access.'-password-change')
                                             <button class="btn btn-icon btn-info btn-sm" data-bs-toggle="modal" data-bs-target="#changePasswordModal-{{ $row->id }}">
                                             <i class="fas fa-key"></i>
@@ -207,7 +211,7 @@
                                             @endcan
                                             @endif
 
-                                            @if( $row->is_admin != 1 )
+                                            @if( $row->is_admin != 1 && !$signInLocked )
                                             @can($access.'-delete')
                                             <button type="button" class="btn btn-icon btn-danger btn-sm" data-bs-toggle="modal" data-bs-target="#deleteModal-{{ $row->id }}">
                                                 <i class="fas fa-trash-alt"></i>

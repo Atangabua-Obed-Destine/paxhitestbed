@@ -351,6 +351,10 @@ class TaxSettingController extends Controller
      */
     public function destroy(TaxSetting $taxSetting)
     {
+        if ($refused = $this->refuseDelete($taxSetting)) {
+            return $refused;
+        }
+
         //Delete Data
         $taxSetting->delete();
 

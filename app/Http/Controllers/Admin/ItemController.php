@@ -167,6 +167,11 @@ class ItemController extends Controller
     {
         // Delete Data
         $item = Item::findOrFail($id);
+
+        if ($refused = $this->refuseDelete($item)) {
+            return $refused;
+        }
+
         $this->deleteMedia($this->path, $item);
 
         $item->delete();

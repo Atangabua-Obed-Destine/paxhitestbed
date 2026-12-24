@@ -145,6 +145,10 @@ class DesignationController extends Controller
      */
     public function destroy(Designation $designation)
     {
+        if ($refused = $this->refuseDelete($designation)) {
+            return $refused;
+        }
+
         // Delete Data
         $designation->delete();
 

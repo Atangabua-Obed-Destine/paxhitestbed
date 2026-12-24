@@ -275,6 +275,10 @@ class SubjectController extends Controller
      */
     public function destroy(Subject $subject)
     {
+        if ($refused = $this->refuseDelete($subject)) {
+            return $refused;
+        }
+
         DB::beginTransaction();
         // Detach
         $subject->programs()->detach();

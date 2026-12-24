@@ -15,6 +15,7 @@ use App\Models\WorkShiftType;
 use Illuminate\Http\Request;
 use App\Imports\UsersImport;
 use App\Support\OwnRecord;
+use App\Support\ProtectedAccount;
 use App\Traits\FileUploader;
 use App\Models\Designation;
 use App\Models\MailSetting;
@@ -99,6 +100,17 @@ class UserController extends Controller
         }
 
         return Role::whereNotIn('name', $hidden)->orderBy('name', 'asc')->get();
+    }
+
+    /**
+     * The way back, with the reason, when this account is not theirs to touch
+     * (a Super Admin's or an Admin's); null when it is.
+     */
+    protected function refuseAccount(User $target, bool $signIn = true): ?\Illuminate\Http\RedirectResponse
+    {
+        return ($signIn ? ProtectedAccount::signInLocked($target) : ProtectedAccount::locked($target))
+            ? redirect()->route($this->route.'.index')->with('refused', ProtectedAccount::message($target))
+            : null;
     }
 
     /**
@@ -531,7 +543,10 @@ class UserController extends Controller
         $data['view']      = $this->view;
         $data['path']      = $this->path;
 
-        $data['row'] = $user = User::find($id);
+        $data['row'] = $user = User::findOrFail($id);
+        if ($refused = $this->refuseAccount($user, false)) {
+            return $refused;
+        }
         $data['documents'] = Document::whereHas('users', function ($query) use ($id) {
                             $query->where('id', $id);
                             $query->where('status', '1');
@@ -546,6 +561,7 @@ class UserController extends Controller
                         ->orderBy('title', 'asc')->get();
         $data['userRoles'] = $user->roles->all();
         $data['ownLocked'] = OwnRecord::locked($user->id);
+        $data['emailLocked'] = ProtectedAccount::signInLocked($user);
         $data['provinces'] = Province::where('status', '1')
                         ->orderBy('title', 'asc')->get();
         $data['work_shifts'] = WorkShiftType::where('status', '1')
@@ -569,6 +585,12 @@ class UserController extends Controller
      */
     public function update(Request $request, $id)
     {
+        $target = User::findOrFail($id);
+        $newEmail = strcasecmp(trim((string) $request->email), trim((string) $target->email)) !== 0;
+        if ($refused = $this->refuseAccount($target, $newEmail)) {
+            return $refused;
+        }
+
         // Their own record: roles and pay stay as they are, whatever is posted
         $own = OwnRecord::locked($id);
         if ($own && OwnRecord::changes(User::findOrFail($id), $request->all())) {
@@ -796,9 +818,21 @@ class UserController extends Controller
      */
     public function destroy($id)
     {
+        $user = User::findOrFail($id);
+        if ($refused = $this->refuseAccount($user)) {
+            return $refused;
+        }
+        // Nobody deletes a Super Admin or themselves: the school could be left with nobody to run the system.
+        if (ProtectedAccount::isSuper($user) || (int) $user->id === (int) Auth::guard('web')->id()) {
+            return redirect()->back()->with('refused', ProtectedAccount::isSuper($user)
+                ? __('A Super Admin account cannot be deleted.') : __('You cannot delete your own account.'));
+        }
+        if ($refused = $this->refuseDelete($user)) {
+            return $refused;
+        }
+
         DB::beginTransaction();
         // Delete
-        $user = User::find($id);
         $this->deleteMultiMedia($this->path, $user, 'photo');
         $this->deleteMultiMedia($this->path, $user, 'signature');
         $this->deleteMultiMedia($this->path, $user, 'resume');
@@ -831,6 +865,14 @@ class UserController extends Controller
     {
         // Set Status
         $user = User::where('id', $id)->firstOrFail();
+        if ($refused = $this->refuseAccount($user)) {
+            return $refused;
+        }
+        // Switching one of these off could leave nobody able to switch it on again.
+        if ($user->status == 1 && (ProtectedAccount::isSuper($user) || (int) $user->id === (int) Auth::guard('web')->id())) {
+            return redirect()->back()->with('refused', ProtectedAccount::isSuper($user)
+                ? __('A Super Admin account cannot be switched off here.') : __('You cannot switch off your own account.'));
+        }
 
         if($user->status == 1){
             $user->login = 0;
@@ -889,6 +931,9 @@ class UserController extends Controller
         $data['view'] = $this->view;
 
         $data['row'] = User::where('id', $id)->firstOrFail();
+        if ($refused = $this->refuseAccount($data['row'])) {
+            return $refused;
+        }
 
         return view($this->view.'.password-print', $data);
     }
@@ -909,6 +954,9 @@ class UserController extends Controller
 
         // Update Data
         $user = User::findOrFail($request->staff_id);
+        if ($refused = $this->refuseAccount($user)) {
+            return $refused;
+        }
         $user->password = Hash::make($request->password);
         $user->password_text = Crypt::encryptString($request->password);
         $user->save();

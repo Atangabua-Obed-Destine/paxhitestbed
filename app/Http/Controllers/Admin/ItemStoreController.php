@@ -154,6 +154,10 @@ class ItemStoreController extends Controller
      */
     public function destroy(ItemStore $itemStore)
     {
+        if ($refused = $this->refuseDelete($itemStore)) {
+            return $refused;
+        }
+
         // Delete Data
         $itemStore->delete();
 

@@ -147,7 +147,12 @@ class PostalExchangeTypeController extends Controller
     public function destroy($id)
     {
         // Delete Data
-        $postalExchangeType = PostalExchangeType::find($id);
+        $postalExchangeType = PostalExchangeType::findOrFail($id);
+
+        if ($refused = $this->refuseDelete($postalExchangeType)) {
+            return $refused;
+        }
+
         $postalExchangeType->delete();
 
         Flasher::addSuccess(__('msg_deleted_successfully'), __('msg_success'));

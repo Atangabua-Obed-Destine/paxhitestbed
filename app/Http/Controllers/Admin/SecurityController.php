@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\FailedLoginAttempt;
 use App\Models\IpWhitelist;
 use App\Models\SecuritySetting;
+use App\Support\ProtectedAccount;
 use App\User;
 use App\Models\Student;
 use Illuminate\Http\Request;
@@ -166,6 +167,11 @@ class SecurityController extends Controller
         $model = $request->user_type === 'student' ? Student::class : User::class;
         $user = $model::findOrFail($request->user_id);
 
+        if ($user instanceof User && (ProtectedAccount::signInLocked($user) || ProtectedAccount::isSuper($user) || $user->id === auth()->id())) {
+            return $this->refused(ProtectedAccount::signInLocked($user) ? ProtectedAccount::message($user)
+                : __('A Super Admin account, or your own, cannot be blocked: nobody might be left to unblock it.'));
+        }
+
         $user->update([
             'blocked_at' => now(),
             'block_reason' => $request->block_reason,
@@ -176,6 +182,11 @@ class SecurityController extends Controller
             'success' => true,
             'message' => ucfirst($request->user_type) . ' blocked successfully.',
         ]);
+    }
+
+    protected function refused(string $why)
+    {
+        return response()->json(['success' => false, 'message' => $why], 422);
     }
 
     /**
@@ -433,6 +444,11 @@ class SecurityController extends Controller
 
         $model = $request->user_type === 'student' ? Student::class : User::class;
         $user = $model::findOrFail($request->user_id);
+
+        // Switching the second step off makes an account easier to get into; switching it on does not.
+        if ($user instanceof User && !$request->boolean('enabled') && ProtectedAccount::signInLocked($user)) {
+            return $this->refused(ProtectedAccount::message($user));
+        }
 
         $user->update([
             'two_factor_enabled' => $request->enabled,

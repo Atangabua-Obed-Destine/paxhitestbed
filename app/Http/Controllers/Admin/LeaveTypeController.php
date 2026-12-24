@@ -147,6 +147,10 @@ class LeaveTypeController extends Controller
      */
     public function destroy(LeaveType $leaveType)
     {
+        if ($refused = $this->refuseDelete($leaveType)) {
+            return $refused;
+        }
+
         // Delete Data
         $leaveType->delete();
 

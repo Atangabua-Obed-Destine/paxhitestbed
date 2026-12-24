@@ -145,6 +145,10 @@ class VisitPurposeController extends Controller
      */
     public function destroy(VisitPurpose $visitPurpose)
     {
+        if ($refused = $this->refuseDelete($visitPurpose)) {
+            return $refused;
+        }
+
         // Delete Data
         $visitPurpose->delete();
 

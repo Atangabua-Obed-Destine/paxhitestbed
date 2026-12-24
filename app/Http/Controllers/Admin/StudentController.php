@@ -893,6 +893,11 @@ class StudentController extends Controller
         $student->transport()->delete();
         $student->notes()->delete();
 
+        // What is left is cancelled or asks nothing. The database does not tie a
+        // fee to its enrolment, so without this it would stay, belonging to nobody.
+        \App\Models\Fee::whereIn('student_enroll_id', StudentEnroll::where('student_id', $student->id)->select('id'))
+            ->get()->each(fn ($fee) => $fee->delete());
+
         $student->delete();
     }
 
@@ -952,9 +957,11 @@ class StudentController extends Controller
 
     public function destroy(Student $student)
     {
-        DB::beginTransaction();
-        $this->purgeStudent($student);
-        DB::commit();
+        if ($refused = $this->refuseDelete($student)) {
+            return $refused;
+        }
+
+        DB::transaction(fn () => $this->purgeStudent($student));
 
         Flasher::addSuccess(__('msg_deleted_successfully'), __('msg_success'));
 

@@ -618,6 +618,10 @@ class ClassRoutineController extends Controller
      */
     public function destroy(ClassRoutine $classRoutine)
     {
+        if ($refused = $this->refuseDelete($classRoutine)) {
+            return $refused;
+        }
+
         // Delete Data
         $classRoutine->delete();
 

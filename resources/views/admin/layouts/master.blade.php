@@ -296,6 +296,14 @@
                     <!-- end page title -->
 
 
+                    {{-- A refused delete or change: it stays until it is read, a passing message would not. --}}
+                    @if(session('refused'))
+                    <div class="alert alert-danger alert-dismissible" role="alert">
+                        <i class="fas fa-ban" aria-hidden="true"></i> {{ session('refused') }}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="{{ __('Close') }}"></button>
+                    </div>
+                    @endif
+
                     <!-- Start Content-->
                     @yield('content')
                     <!-- End Content-->

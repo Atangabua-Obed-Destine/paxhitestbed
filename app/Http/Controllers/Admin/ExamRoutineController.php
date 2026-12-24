@@ -520,6 +520,10 @@ class ExamRoutineController extends Controller
      */
     public function destroy($id)
     {
+        if ($refused = $this->refuseDelete(ExamRoutine::findOrFail($id))) {
+            return $refused;
+        }
+
         DB::beginTransaction();
         $examRoutine = ExamRoutine::findOrFail($id);
 

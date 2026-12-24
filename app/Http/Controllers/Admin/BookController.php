@@ -307,6 +307,11 @@ class BookController extends Controller
     {
         // Delete Data
         $book = Book::findOrFail($id);
+
+        if ($refused = $this->refuseDelete($book)) {
+            return $refused;
+        }
+
         $this->deleteMedia($this->path, $book);
 
         $book->delete();

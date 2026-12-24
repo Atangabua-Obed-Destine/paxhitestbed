@@ -55,7 +55,7 @@ class FeesStudentController extends Controller
         $this->middleware('permission:'.$this->access.'-due', ['only' => ['index']]);
         $this->middleware('permission:'.$this->access.'-quick-assign', ['only' => ['quickAssign','quickAssignStore']]);
         $this->middleware('permission:'.$this->access.'-quick-received', ['only' => ['quickReceived','quickReceivedStore']]);
-        $this->middleware('permission:'.$this->access.'-action', ['only' => ['index','pay','unpay','cancel','splitPreview']]);
+        $this->middleware('permission:'.$this->access.'-action', ['only' => ['index','pay','unpay','unpayForm','cancel','splitPreview']]);
         $this->middleware('permission:'.$this->access.'-report', ['only' => ['report', 'reportPdf', 'reportExcel']]);
         // The two exports are granted exactly as the screen is -- report AND
         // print, both. Granting them on '-report' alone would let somebody who
@@ -345,39 +345,35 @@ class FeesStudentController extends Controller
      */
     public function unpay(Request $request, $id)
     {
-        try{
+        $request->validate([
+            'payments' => ['required', 'array', 'min:1'],
+            'reason' => ['required', 'string', 'min:5', 'max:500'],
+        ], [
+            'payments.required' => __('Tick the payment that was wrong.'),
+        ]);
 
-            DB::beginTransaction();
-            // Update Data
-            $fee = Fee::findOrFail($id);
-            $fee->pay_date = null;
-            $fee->payment_method = null;
-            $fee->note = $request->note;
-            $fee->status = '0';
-            $fee->updated_by = Auth::guard('web')->user()->id;
-            $fee->save();
+        $result = app(\App\Services\FeePaymentReversal::class)
+            ->reverse(Fee::findOrFail($id), (array) $request->input('payments'), trim($request->input('reason')));
 
+        $result['ok']
+            ? Flasher::addSuccess($result['message'], __('msg_success'))
+            : Flasher::addError($result['message'], __('msg_error'));
 
-            // Transaction
-            $transaction = new Transaction;
-            $transaction->transaction_id = Str::random(16);
-            $transaction->amount = $fee->paid_amount;
-            $transaction->type = '2';
-            $transaction->created_by = Auth::guard('web')->user()->id;
-            $fee->studentEnroll->student->transactions()->save($transaction);
-            DB::commit();
+        return redirect()->back();
+    }
 
+    /** The payments standing on a fee, to pick the one to take back. */
+    public function unpayForm($id)
+    {
+        $fee = Fee::with(['studentEnroll.student', 'category', 'approvedReceipts'])->findOrFail($id);
+        $reversal = app(\App\Services\FeePaymentReversal::class);
 
-            Flasher::addSuccess(__('msg_updated_successfully'), __('msg_success'));
-
-            return redirect()->back();
-        }
-        catch(\Exception $e){
-
-            Flasher::addError(__('msg_updated_error'), __('msg_error'));
-
-            return redirect()->back();
-        }
+        return view($this->view.'.unpay', [
+            'route' => $this->route,
+            'fee' => $fee,
+            'refusal' => $reversal->refusal($fee),
+            'payments' => $reversal->payments($fee),
+        ]);
     }
 
     /**

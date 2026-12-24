@@ -145,6 +145,10 @@ class ItemCategoryController extends Controller
      */
     public function destroy(ItemCategory $itemCategory)
     {
+        if ($refused = $this->refuseDelete($itemCategory)) {
+            return $refused;
+        }
+
         // Delete Data
         $itemCategory->delete();
 

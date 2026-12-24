@@ -206,6 +206,11 @@ class TaxGroupController extends Controller
     public function destroy($id)
     {
         $taxGroup = TaxGroup::findOrFail($id);
+
+        if ($refused = $this->refuseDelete($taxGroup)) {
+            return $refused;
+        }
+
         
         // Delete all brackets in this group (cascades via foreign key)
         $taxGroup->delete();

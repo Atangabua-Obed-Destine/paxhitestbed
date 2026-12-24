@@ -226,6 +226,8 @@
                                 @endcan
                                 @endif
 
+                                @include($view.'.unpay-button')
+
                                 @if($row->isNetOverpaid())
                                 <span class="fees-tag fees-tag-flow" title="{{ __('overpayment_credit_generated') }}">
                                     +{{ $money($row->net_overpayment_amount) }}
@@ -251,6 +253,8 @@
 
     </div>
 </div>
+
+@include($view.'.unpay-window')
 
 @endsection
 

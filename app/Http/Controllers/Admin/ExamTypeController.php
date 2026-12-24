@@ -154,6 +154,10 @@ class ExamTypeController extends Controller
      */
     public function destroy(ExamType $examType)
     {
+        if ($refused = $this->refuseDelete($examType)) {
+            return $refused;
+        }
+
         // Delete Data
         $examType->delete();
 

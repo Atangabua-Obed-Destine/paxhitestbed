@@ -165,6 +165,10 @@ class TransportVehicleController extends Controller
      */
     public function destroy(TransportVehicle $transportVehicle)
     {
+        if ($refused = $this->refuseDelete($transportVehicle)) {
+            return $refused;
+        }
+
         // Delete Data
         $transportVehicle->transportRoutes()->detach();
         $transportVehicle->delete();

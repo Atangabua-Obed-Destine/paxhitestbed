@@ -145,6 +145,10 @@ class StatusTypeController extends Controller
      */
     public function destroy(StatusType $statusType)
     {
+        if ($refused = $this->refuseDelete($statusType)) {
+            return $refused;
+        }
+
         // Delete Data
         $statusType->delete();
 

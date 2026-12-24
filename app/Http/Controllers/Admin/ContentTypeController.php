@@ -147,6 +147,10 @@ class ContentTypeController extends Controller
      */
     public function destroy(ContentType $contentType)
     {
+        if ($refused = $this->refuseDelete($contentType)) {
+            return $refused;
+        }
+
         //Data Delete
         $contentType->delete();
 

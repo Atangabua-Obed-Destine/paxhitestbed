@@ -163,6 +163,11 @@ class ClassRoomController extends Controller
     {
         $classRoom = ClassRoom::findOrFail($id);
 
+        if ($refused = $this->refuseDelete($classRoom)) {
+            return $refused;
+        }
+
+
         // Detach
         $classRoom->programs()->detach();
 

@@ -28,6 +28,7 @@ use Illuminate\Support\Facades\Queue;
 class ReviewController extends Controller
 {
     protected const LABELS = [
+        'admin.fees-student.unpay' => 'Reverse a fee payment',
         'admin.payroll.pay' => 'Pay salary',
         'admin.payroll.unpay' => 'Reverse a salary payment',
         'admin.payroll.bulk' => 'Payroll for the ticked staff',

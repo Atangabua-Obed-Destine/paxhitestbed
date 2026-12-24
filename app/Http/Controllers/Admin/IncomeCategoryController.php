@@ -145,6 +145,10 @@ class IncomeCategoryController extends Controller
      */
     public function destroy(IncomeCategory $incomeCategory)
     {
+        if ($refused = $this->refuseDelete($incomeCategory)) {
+            return $refused;
+        }
+
         // Delete Data
         $incomeCategory->delete();
 

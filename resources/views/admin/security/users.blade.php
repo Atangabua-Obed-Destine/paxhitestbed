@@ -464,7 +464,7 @@ $(document).ready(function() {
             error: function(xhr) {
                 // Revert checkbox
                 checkbox.prop('checked', !enabled);
-                alert('{{ __("Failed to update 2FA status") }}');
+                alert(xhr.responseJSON?.message || '{{ __("Failed to update 2FA status") }}');
             }
         });
     });

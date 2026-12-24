@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Support\OwnRecord;
+use App\Support\ProtectedAccount;
 use App\Support\RightsCatalogue;
 use App\User;
 use Flasher\Laravel\Facade\Flasher;
@@ -108,6 +109,8 @@ class RoleController extends Controller
         $request->validate(['name' => ['required', 'string', 'max:100', Rule::unique('roles', 'name')]]);
         $rights = $this->asked($request);
 
+        $this->mayGive($rights);
+
         $role = DB::transaction(function () use ($request, $rights) {
             $role = Role::create(['name' => trim($request->input('name')), 'slug' => Str::slug($request->input('name'), '-')]);
             $role->syncPermissions(Permission::whereIn('id', $rights)->get());
@@ -177,6 +180,7 @@ class RoleController extends Controller
             // Rights no page asks for are not on the screen; the role keeps them.
             $kept = array_values(array_intersect($before, RightsCatalogue::unusedIds()));
             $after = array_values(array_unique(array_merge($rights, $kept)));
+            $this->mayGive(array_diff($after, $before));
 
             $was = $role->name;
             if ($name !== $was) {
@@ -232,17 +236,52 @@ class RoleController extends Controller
         $areas = RightsCatalogue::areas();
         $shown = $areas->pluck('ids')->flatten()->all();
         $ids = $source ? $this->idsOf($source) : [];
+        $givable = $mode === 'show' ? null : $this->givable();
+        $leftOut = 0;
+        if ($from && $givable !== null) {
+            // A copy starts with the rights this person may give; the page says how many were left out.
+            $copy = $all ? $shown : array_intersect($ids, $shown);
+            $leftOut = count(array_diff($copy, $givable));
+            $ids = array_values(array_intersect($copy, $givable));
+            $all = false;
+        }
 
         return view($this->view.'.form', [
             'title' => $this->title, 'route' => $this->route, 'path' => $this->path, 'access' => $this->access,
             'role' => $role, 'mode' => $mode, 'from' => $from, 'all' => $all, 'areas' => $areas,
             'has' => array_values($all ? $shown : array_intersect($ids, $shown)),
             'seen' => $role ? $this->fingerprint($ids) : null,
+            'givable' => $givable, 'leftOut' => $leftOut,
             'nameFixed' => $role && in_array($role->name, self::NAME_FIXED, true),
             'people' => $role ? $this->peopleByRole()->get($role->id, collect()) : collect(),
             'roles' => $mode === 'create' ? Role::orderBy('name')->get(['id', 'name']) : collect(),
             'last' => $role ? AuditLog::with('user')->where('auditable_type', Role::class)->where('auditable_id', $role->id)->latest('id')->first() : null,
         ]);
+    }
+
+    /** The rights this person may add to a role: their own. Null for a Super Admin, who may add any. */
+    private function givable(): ?array
+    {
+        $actor = auth()->guard('web')->user();
+
+        return ProtectedAccount::isSuper($actor) ? null : $actor->getAllPermissions()->pluck('id')->map(fn ($id) => (int) $id)->all();
+    }
+
+    /** Nobody hands out a right they do not have: a role could be made that opens everything. */
+    private function mayGive(array $adding): void
+    {
+        $givable = $this->givable();
+        $not = $givable === null ? [] : array_values(array_diff($adding, $givable));
+        if ($not === []) {
+            return;
+        }
+
+        $names = RightsCatalogue::names();
+        $say = array_values(array_unique(array_map(fn ($id) => $names[$id]['label'] ?? '#' . $id, $not)));
+        $more = count($say) - 5;
+        throw ValidationException::withMessages(['name' => __('You cannot give a right you do not have yourself: :rights. Nothing was saved. Ask a Super Admin for these.', [
+            'rights' => implode(', ', array_slice($say, 0, 5)) . ($more > 0 ? ' ' . __('and :n more', ['n' => $more]) : ''),
+        ])]);
     }
 
     /** The rights ticked: one field, since PHP silently drops fields past a thousand. @return array<int> */

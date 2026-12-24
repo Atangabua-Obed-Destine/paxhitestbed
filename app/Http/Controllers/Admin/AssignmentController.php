@@ -483,6 +483,10 @@ class AssignmentController extends Controller
      */
     public function destroy(Assignment $assignment)
     {
+        if ($refused = $this->refuseDelete($assignment)) {
+            return $refused;
+        }
+
         DB::beginTransaction();
         // Delete Attach
         $this->deleteMedia($this->path, $assignment);

@@ -149,6 +149,11 @@ class TransportRouteController extends Controller
     {
         // Delete Data
         $transportRoute = TransportRoute::findOrFail($id);
+
+        if ($refused = $this->refuseDelete($transportRoute)) {
+            return $refused;
+        }
+
         $transportRoute->delete();
 
         Flasher::addSuccess(__('msg_deleted_successfully'), __('msg_success'));

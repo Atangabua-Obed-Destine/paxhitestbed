@@ -677,6 +677,7 @@ Route::middleware(['auth:web', 'XSS', 'license'])->name('admin.')->namespace('Ad
     // Fees Collection Student
     Route::get('fees-student', 'FeesStudentController@index')->name('fees-student.index');
     Route::post('fees-student-pay', 'FeesStudentController@pay')->name('fees-student.pay');
+    Route::get('fees-student-unpay/{id}', 'FeesStudentController@unpayForm')->name('fees-student.unpay-form');
     Route::post('fees-student-unpay/{id}', 'FeesStudentController@unpay')->name('fees-student.unpay');
     Route::post('fees-student-cancel/{id}', 'FeesStudentController@cancel')->name('fees-student.cancel');
     Route::get('fees-student-report', 'FeesStudentController@report')->name('fees-student.report');

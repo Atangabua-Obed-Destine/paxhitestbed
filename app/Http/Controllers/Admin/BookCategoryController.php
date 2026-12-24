@@ -145,6 +145,10 @@ class BookCategoryController extends Controller
      */
     public function destroy(BookCategory $bookCategory)
     {
+        if ($refused = $this->refuseDelete($bookCategory)) {
+            return $refused;
+        }
+
         // Delete Data
         $bookCategory->delete();
 

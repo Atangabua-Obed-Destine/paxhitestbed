@@ -248,6 +248,10 @@ class FacultyController extends Controller
      */
     public function destroy(Faculty $faculty)
     {
+        if ($refused = $this->refuseDelete($faculty)) {
+            return $refused;
+        }
+
         // Delete Data
         $faculty->delete();
 

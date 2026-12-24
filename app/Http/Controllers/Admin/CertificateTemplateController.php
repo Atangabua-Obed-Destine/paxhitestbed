@@ -222,6 +222,10 @@ class CertificateTemplateController extends Controller
      */
     public function destroy(CertificateTemplate $certificateTemplate)
     {
+        if ($refused = $this->refuseDelete($certificateTemplate)) {
+            return $refused;
+        }
+
         // Delete Data
         $this->deleteMultiMedia($this->path, $certificateTemplate, 'logo_left');
         $this->deleteMultiMedia($this->path, $certificateTemplate, 'logo_right');

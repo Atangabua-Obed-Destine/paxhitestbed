@@ -145,6 +145,10 @@ class NoticeCategoryController extends Controller
      */
     public function destroy(NoticeCategory $noticeCategory)
     {
+        if ($refused = $this->refuseDelete($noticeCategory)) {
+            return $refused;
+        }
+
         // Delete Data
         $noticeCategory->delete();
 

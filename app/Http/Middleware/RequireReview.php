@@ -22,6 +22,7 @@ use Illuminate\Http\Request;
 class RequireReview
 {
     public const ROUTES = [
+        'admin.fees-student.unpay',
         'admin.payroll.pay', 'admin.payroll.unpay', 'admin.payroll.bulk',
         'admin.tax-remittance.store', 'admin.tax-remittance.void',
         'admin.staff-loan.store', 'admin.staff-loan.cancel',

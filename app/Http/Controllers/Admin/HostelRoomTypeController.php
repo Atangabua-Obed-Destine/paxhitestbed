@@ -149,6 +149,11 @@ class HostelRoomTypeController extends Controller
     {
         // Delete Data
         $hostelRoomType = HostelRoomType::findOrFail($id);
+
+        if ($refused = $this->refuseDelete($hostelRoomType)) {
+            return $refused;
+        }
+
         $hostelRoomType->delete();
 
         Flasher::addSuccess(__('msg_deleted_successfully'), __('msg_success'));

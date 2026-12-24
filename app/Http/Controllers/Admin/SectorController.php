@@ -111,6 +111,10 @@ class SectorController extends Controller
      */
     public function destroy(Sector $sector)
     {
+        if ($refused = $this->refuseDelete($sector)) {
+            return $refused;
+        }
+
         // Delete Data
         $sector->delete();
 

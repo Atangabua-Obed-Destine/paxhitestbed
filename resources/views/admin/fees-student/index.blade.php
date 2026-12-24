@@ -155,14 +155,7 @@
                                 @endcan
                                 @endif
 
-                                @if($row->status == 1)
-                                @can($access.'-action')
-                                <button type="button" class="btn btn-icon btn-light btn-sm" title="{{ __('status_unpaid') }}" data-bs-toggle="modal" data-bs-target="#unpayModal-{{ $row->id }}">
-                                    <i class="fas fa-undo"></i>
-                                </button>
-                                @include($view.'.unpay')
-                                @endcan
-                                @endif
+                                @include($view.'.unpay-button')
                             </td>
                         </tr>
                     @empty
@@ -187,6 +180,8 @@
 
     </div>
 </div>
+
+@include($view.'.unpay-window')
 
 @endsection
 

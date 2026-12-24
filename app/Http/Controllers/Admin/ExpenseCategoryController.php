@@ -145,6 +145,10 @@ class ExpenseCategoryController extends Controller
      */
     public function destroy(ExpenseCategory $expenseCategory)
     {
+        if ($refused = $this->refuseDelete($expenseCategory)) {
+            return $refused;
+        }
+
         // Delete Data
         $expenseCategory->delete();
 

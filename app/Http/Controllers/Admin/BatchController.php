@@ -153,6 +153,10 @@ class BatchController extends Controller
      */
     public function destroy(Batch $batch)
     {
+        if ($refused = $this->refuseDelete($batch)) {
+            return $refused;
+        }
+
         // Delete Data
         $batch->programs()->detach();
         $batch->delete();

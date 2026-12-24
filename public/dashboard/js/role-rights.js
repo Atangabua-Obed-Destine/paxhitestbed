@@ -42,7 +42,8 @@
         tick.box.checked = n === tick.ids.length;
         tick.box.indeterminate = n > 0 && n < tick.ids.length;
     }
-    function set(tick, on) { tick.ids.forEach(function (id) { if (on) { have.add(id); } else { have.delete(id); } }); draw(tick); }
+    // A greyed box is a right this person may not add ("Everything" and "See only" pass it by).
+    function set(tick, on) { if (on && tick.box.disabled) { return; } tick.ids.forEach(function (id) { if (on) { have.add(id); } else { have.delete(id); } }); draw(tick); }
 
     // ── What changed ──
     function changes() {

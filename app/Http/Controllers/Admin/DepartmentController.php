@@ -145,6 +145,10 @@ class DepartmentController extends Controller
      */
     public function destroy(Department $department)
     {
+        if ($refused = $this->refuseDelete($department)) {
+            return $refused;
+        }
+
         // Delete Data
         $department->delete();
 

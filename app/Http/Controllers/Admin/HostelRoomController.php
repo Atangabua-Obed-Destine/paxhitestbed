@@ -221,6 +221,10 @@ class HostelRoomController extends Controller
      */
     public function destroy(HostelRoom $hostelRoom)
     {
+        if ($refused = $this->refuseDelete($hostelRoom)) {
+            return $refused;
+        }
+
         // Delete Data
         $hostelRoom->delete();
 
