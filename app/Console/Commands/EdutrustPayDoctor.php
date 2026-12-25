@@ -182,8 +182,15 @@ class EdutrustPayDoctor extends Command
         try {
             $ledger = new LedgerSummaryService($period);
             $control = $ledger->control();
+            $started = $ledger->hasStarted();
         } catch (\Throwable $e) {
             $this->fail('Ledger', $e->getMessage());
+
+            return;
+        }
+
+        if (! $started) {
+            $this->warn2('Ledger', 'no posted entry by the end of '.$period.', so income, spending and cash are not sent');
 
             return;
         }

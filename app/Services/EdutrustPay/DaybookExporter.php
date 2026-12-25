@@ -51,9 +51,9 @@ class DaybookExporter implements MonthlyDocument
 
     /**
      * @param  string  $period  calendar month, "YYYY-MM"
-     * @return array<string, mixed>
+     * @return array<string, mixed>|null  null for a month with no money recorded, before the first entry in the accounts
      */
-    public function document(string $period, int $sequence = 1): array
+    public function document(string $period, int $sequence = 1): ?array
     {
         $settings = app(SettingsResolver::class)->resolve();
 
@@ -75,6 +75,10 @@ class DaybookExporter implements MonthlyDocument
         ], $this->book->lines(...self::days($period)));
 
         $this->missing[$period] = $this->book->missingIn(...self::days($period));
+
+        if ($lines === [] && ! (new LedgerSummaryService($period))->hasStarted()) {
+            return null;
+        }
 
         return Daybook::build($settings['institution_ref'], $period, $sequence, gmdate('Y-m-d\TH:i:s\Z'), 'XAF', $lines);
     }

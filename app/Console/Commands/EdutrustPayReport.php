@@ -63,7 +63,11 @@ class EdutrustPayReport extends EdutrustPayMonths
      */
     private function total(array $payload, string $key): string
     {
-        $groups = (array) ($payload['financial'][$key] ?? []);
+        if (! isset($payload['financial'][$key])) {
+            return '—';
+        }
+
+        $groups = (array) $payload['financial'][$key];
 
         return number_format((float) Money::sum(array_values($groups))->value(), 0, '.', ' ');
     }

@@ -50,6 +50,16 @@ class LedgerSummaryService
     }
 
     /**
+     * Is there any posted entry by the end of this month? Before the first one
+     * the accounts say nothing: no income, no spending and no cash is not the
+     * same as nought.
+     */
+    public function hasStarted(): bool
+    {
+        return DB::table('journal_entries')->where('is_posted', 1)->whereNull('deleted_at')->where('entry_date', '<=', $this->end)->exists();
+    }
+
+    /**
      * Income by OHADA group, netted in the credit direction.
      *
      * @return array<string, Money>

@@ -19,7 +19,8 @@ use Illuminate\Support\Facades\DB;
 
 school(function (EtpSchool $s) {
     $sheet = fn (string $month) => ($d = app()->make(BudgetSheetExporter::class)->document($month)) ? Canonical::decode(Canonical::encode($d)) : null;
-    $book = fn (string $month) => Canonical::decode(Canonical::encode(app()->make(DaybookExporter::class)->document($month)));
+    // No daybook goes for January: the accounts begin in February.
+    $book = fn (string $month) => ($d = app()->make(DaybookExporter::class)->document($month)) ? Canonical::decode(Canonical::encode($d)) : ['money_in' => 0, 'money_out' => 0];
     $line = fn (array $sheet, string $section, string $name) => collect($sheet['lines'])->first(fn ($l) => $l['section'] === $section && str_starts_with($l['name'], $name));
     $adds = function (array $sheet, string $column): float {
         $t = array_map(fn ($section) => (float) $section[$column], $sheet['totals']);

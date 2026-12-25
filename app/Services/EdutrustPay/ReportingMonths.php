@@ -14,7 +14,8 @@ use Illuminate\Support\Facades\DB;
  * at a month is cheap and one that has not changed is not sent again.
  *
  * Months before the first entry in the accounts are never sent for the first
- * time: a school that was not here yet did not have an empty month.
+ * time: a school that was not here yet did not have an empty month. A school
+ * that keeps no accounts here at all has only the last months looked at.
  *
  * With $toDate the month in progress as well. It goes out as provisional, goes
  * again whenever it changes, and its report goes once more after it has ended.
@@ -29,8 +30,11 @@ final class ReportingMonths
     public static function toCheck(string $kind, int $atLeast = 1, bool $toDate = false): array
     {
         $last = Carbon::now()->startOfMonth()->subMonth();
-        $from = min($last->copy()->subMonths(max(1, $atLeast) - 1)->format('Y-m'), self::previousYearStarts() ?? '9999-99');
-        $from = max($from, self::booksStart() ?? '0000-00');
+        $from = $last->copy()->subMonths(max(1, $atLeast) - 1)->format('Y-m');
+
+        if ($books = self::booksStart()) {
+            $from = max(min($from, self::previousYearStarts() ?? '9999-99'), $books);
+        }
 
         $months = [];
 

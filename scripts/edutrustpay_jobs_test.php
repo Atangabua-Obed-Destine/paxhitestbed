@@ -50,6 +50,28 @@ school(function (EtpSchool $s) {
     $wait = fn (string $time) => Carbon::setTestNow(Carbon::now()->add($time));
     $s->console();
 
+    echo "\n== A school that keeps no accounts here ==\n";
+    $books = DB::table('journal_entries')->whereNull('deleted_at')->pluck('id');
+    $put = fn (?string $away) => $books->chunk(1000)->each(fn ($ids) => DB::table('journal_entries')->whereIn('id', $ids)->update(['deleted_at' => $away]));
+    $put('2019-01-01 00:00:00');
+    DB::table('edutrustpay_outbox')->delete();
+    check('only the months it is asked for, not the whole of two school years', [ReportingMonths::toCheck('report'), ReportingMonths::toCheck('report', 3, true)] === [['2019-05'], ['2019-03', '2019-04', '2019-05', '2019-06']], ReportingMonths::toCheck('report', 3, true));
+    $bill = $s->row('fees', ['student_enroll_id' => $s->student(), 'category_id' => $s->category, 'fee_amount' => 50000, 'paid_amount' => 20000, 'pay_date' => '2019-05-09', 'payment_method' => 1, 'status' => 2, 'assign_date' => '2019-04-01', 'due_date' => '2019-04-30']);
+    $none = $night();
+    $april = $s->sent('report', '2019-04');
+    check('its reports go without income, spending and cash, instead of nought', $none['ok'] && ! isset($april['financial']['cash'], $april['integrity']) && ! array_intersect(['ledger', 'integrity', 'payables'], $april['capabilities']), $april ?? $none);
+    check('with what its students owe', $april['financial']['receivables']['total'] === '50000.00' && $s->sent('report', '2019-05')['financial']['receivables']['total'] === '30000.00', $april['financial'] ?? null);
+    check('and what nobody billed yet is not nought either', ! isset($s->sent('report', '2019-03')['financial']), $s->sent('report', '2019-03')['financial'] ?? null);
+    check('the page says why', str_contains(implode(' ', LastRuns::of('report')['remarks']), 'no entry in the accounts'), LastRuns::of('report')['remarks']);
+    check('a daybook goes for the month that has money in it, not an empty one for the others', EdutrustPayOutbox::where('kind', 'daybook')->pluck('period')->all() === ['2019-05'], EdutrustPayOutbox::where('kind', 'daybook')->pluck('period')->all());
+    $s->entry('2019-06-03', ['cash' => 1000, 'sales' => -1000]);
+    $night();
+    check('from the first entry on, the accounts are sent', [$s->sent('report', '2019-06')['financial']['cash']['closing'], isset($s->sent('report', '2019-05')['financial']['cash'])] === ['1000.00', false], $s->sent('report', '2019-06')['financial']);
+    DB::table('journal_entries')->where('fiscal_year_id', $s->year)->delete();
+    DB::table('fees')->where('id', $bill)->delete();
+    DB::table('edutrustpay_outbox')->delete();
+    $put(null);
+
     echo "\n== Which months ==\n";
     foreach (['2018-11-05', '2018-12-06', '2019-02-07', '2019-03-08', '2019-05-09', '2019-06-10'] as $day) {
         $s->booked('incomes', 10000, $day, PaymentMethod::CASH);

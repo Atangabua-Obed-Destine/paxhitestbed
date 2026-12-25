@@ -162,31 +162,37 @@ class PeriodReportBuilder implements MonthlyDocument
             ->generatedAt(Carbon::now('UTC')->format('Y-m-d\TH:i:s\Z'))
             ->currency('XAF');
 
-        // The ledger is the one capability nothing else can stand in for.
-        $income = $ledger->incomeByGroup();
-        $expenditure = $ledger->expenditureByGroup();
+        // The ledger is the one capability nothing else can stand in for, so
+        // before its first entry nothing is said about income, spending or cash.
+        $books = $ledger->hasStarted();
 
-        $builder->ledger(
-            $income,
-            $expenditure,
-            Money::sum(array_values($income))->subtract(Money::sum(array_values($expenditure))),
-            $ledger->cash(),
-            $ledger->control()
-        );
+        if ($books) {
+            $income = $ledger->incomeByGroup();
+            $expenditure = $ledger->expenditureByGroup();
 
-        // The school's own names for the groups above. Only groups with an
-        // amount travel; the contract drops the rest.
-        $builder->groupNames($ledger->groupNames());
+            $builder->ledger(
+                $income,
+                $expenditure,
+                Money::sum(array_values($income))->subtract(Money::sum(array_values($expenditure))),
+                $ledger->cash(),
+                $ledger->control()
+            );
+
+            // The school's own names for the groups above. Only groups with an
+            // amount travel; the contract drops the rest.
+            $builder->groupNames($ledger->groupNames());
+        }
 
         // Balances are as at the end of the month, or today for the month in
         // progress: nobody can say yet what will be owed at the end of it.
         $asAt = min($ledger->endDate(), Carbon::today()->toDateString());
 
-        if (in_array(Capability::RECEIVABLES, $capabilities, true)) {
+        // Nothing owed is a figure only where fees, bills or accounts are kept.
+        if (in_array(Capability::RECEIVABLES, $capabilities, true) && ($books || $this->fees->at($asAt) !== [])) {
             $builder->receivables(...self::aged($this->owed->receivables($asAt)));
         }
 
-        if (in_array(Capability::PAYABLES, $capabilities, true)) {
+        if (in_array(Capability::PAYABLES, $capabilities, true) && ($books || DB::table('supplier_bills')->where('bill_date', '<=', $asAt)->exists())) {
             $builder->payables(...self::aged($this->owed->payables($asAt)));
         }
 
@@ -204,7 +210,7 @@ class PeriodReportBuilder implements MonthlyDocument
             $this->addPayroll($builder, $period, $asAt);
         }
 
-        if (in_array(Capability::INTEGRITY, $capabilities, true)) {
+        if ($books && in_array(Capability::INTEGRITY, $capabilities, true)) {
             $builder->integrity(
                 $ledger->ledgerHash(),
                 $ledger->auditEvents(),
@@ -370,6 +376,12 @@ class PeriodReportBuilder implements MonthlyDocument
                 self::tooManyUnknown($paid)
                     ? 'That is too much to say how much of the fees came in cash, so fees collected and the share in cash are not sent. Record how each fee was paid and they go.'
                     : 'They are left out of the share taken in cash.');
+        }
+
+        if (! (new LedgerSummaryService($period))->hasStarted()) {
+            $remarks[] = sprintf('There is no entry in the accounts by %s, so income, spending and cash are not sent. They go from the month of the first entry.', $day);
+
+            return $remarks;
         }
 
         $check = $this->owed->againstLedger($asAt);
