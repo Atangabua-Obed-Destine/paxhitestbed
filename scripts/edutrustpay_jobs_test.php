@@ -12,6 +12,7 @@ require __DIR__ . '/support/edutrustpay_school.php';
 
 use App\Http\Controllers\Admin\EdutrustPayController;
 use App\Models\EdutrustPayOutbox;
+use App\Models\EdutrustPaySetting;
 use App\Services\EdutrustPay\CashBook;
 use App\Services\EdutrustPay\DaybookExporter;
 use App\Services\EdutrustPay\LastRuns;
@@ -23,6 +24,8 @@ use App\Services\EdutrustPay\UpdateCheck;
 use App\Support\PaymentMethod;
 use Carbon\Carbon;
 use EdutrustPay\Contract\Canonical;
+use EdutrustPay\Contract\ContractVersion;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -180,6 +183,15 @@ school(function (EtpSchool $s) {
         check("$who is no delivery: it waits, and the rest is not tried", [$result, $states()] === [['attempted' => 1, 'delivered' => 0, 'deferred' => 1, 'failed' => 0], ['pending', 'pending']], [$result, $states()]);
     }
 
+    $two();
+    $s->console(fn () => Http::response('<html><body>403 Forbidden</body></html>', 403));
+    check('a web page that says no is no refusal of the console: both wait', [$outbox->flush()['deferred'], $states()] === [2, ['pending', 'pending']], $states());
+    $two();
+    $s->console(fn () => Http::response('<html><body>413 Request Entity Too Large</body></html>', 413));
+    check('but too large stays too large', [$outbox->flush()['failed'], $states()] === [2, ['failed', 'failed']], $states());
+    $two();
+    $s->console(fn () => $others['another service, in JSON']);
+    $outbox->flush();
     check('it says that the answer is not one of the console', str_contains($said(), 'The answer is not one the EdutrustPay console gives'), $said());
     $two();
     $s->console(fn () => $others['the sign-in page of a hotspot']);
@@ -209,6 +221,9 @@ school(function (EtpSchool $s) {
     $result = $outbox->flush();
     check('what it refuses for that reason waits, and is not counted as refused', [$result, $states(), $outbox->problems()->count()] === [['attempted' => 1, 'delivered' => 0, 'deferred' => 1, 'failed' => 0], ['pending', 'pending'], 0], [$result, $states()]);
     check('it says so in the words of the console', str_contains($said(), $off) && str_contains($said(), 'goes on its own'), $said());
+    $s->console(fn () => Http::response(['error' => 'institution_inactive', 'message' => 'This institution is not currently active.'], 401));
+    $outbox->flush();
+    check('an older console says it with the code of a wrong key, and is understood too', $states() === ['pending', 'pending'] && str_contains($said(), 'not currently active') && ! str_contains($said(), 'secret is wrong'), $said());
 
     for ($hour = 0; $hour < 40; $hour++) {
         $wait('1 hour');
@@ -274,6 +289,61 @@ school(function (EtpSchool $s) {
     file_put_contents(SchedulerPulse::path(), (string) (time() - 1800));
     file_put_contents(SchedulerPulse::path() . '-jobs', (string) (time() - 1790));
     check('it stopped half an hour ago: a job it started then does not hide that', SchedulerPulse::state() === 'stopped');
+
+    echo "\n== Test connection ==\n";
+    $setting = EdutrustPaySetting::current();
+    $setting->fill(['enabled' => true, 'endpoint' => 'http://console.test', 'institution_ref' => 'ref-one', 'key_id' => 'etp_test', 'secret_ciphertext' => str_repeat('s', 40)])->save();
+    $asked = [];
+    $test = function ($answer) use ($s, &$asked): array {
+        $s->console(function ($request) use ($answer, &$asked) {
+            $asked = $request->data();
+
+            return $answer;
+        });
+        (new EdutrustPayController())->test(app(SettingsResolver::class));
+        $setting = EdutrustPaySetting::current();
+
+        return [$setting->last_test_ok, $setting->last_test_message];
+    };
+    $save = function (array $changed) use ($setting): ?bool {
+        EdutrustPaySetting::current()->fill(['last_tested_at' => Carbon::now(), 'last_test_ok' => true, 'last_test_message' => 'x'])->save();
+        (new EdutrustPayController())->update(Request::create('/', 'PUT', $changed + ['enabled' => 1, 'endpoint' => 'http://console.test', 'institution_ref' => 'ref-one', 'key_id' => 'etp_test']));
+
+        return EdutrustPaySetting::current()->last_test_ok;
+    };
+    $whose = fn (string $ref) => ['name' => 'College of the Example', 'ref' => $ref];
+
+    [$ok, $text] = $test(Http::response(['status' => 'ok', 'institution' => $whose('ref-one')]));
+    check('it says whose key it is, by name', $ok && str_contains($text, 'Connected as College of the Example'), $text);
+    check('and sent the reference it was given', ($asked['institution_ref'] ?? null) === 'ref-one', $asked);
+    [$ok, $text] = $test(Http::response(['error' => 'institution_mismatch', 'message' => 'x', 'institution' => $whose('ref-two')], 422));
+    check('a key of another school, refused by the console', ! $ok && str_contains($text, 'belongs to College of the Example') && str_contains($text, 'Copy the reference and the key again'), $text);
+    [$ok, $text] = $test(Http::response(['status' => 'ok', 'institution' => $whose('ref-two')]));
+    check('or seen here', ! $ok && str_contains($text, 'belongs to College of the Example'), $text);
+    [$ok, $text] = $test(Http::response(['status' => 'ok']));
+    check('an older console names nobody, and it says so', $ok && str_contains($text, 'does not say which school'), $text);
+    [$ok, $text] = $test(Http::response(['error' => 'institution_inactive', 'message' => $off], 403));
+    check('a school switched off: the sentence of the console', ! $ok && str_starts_with($text, $off) && ! str_contains($text, 'Unexpected'), $text);
+    [$ok, $text] = $test(Http::response(['error' => 'something_else', 'message' => 'Not from this address.'], 403));
+    check('any other no: its sentence too', ! $ok && str_contains($text, 'Not from this address.'), $text);
+    [$ok, $text] = $test(Http::response(['error' => 'invalid_signature'], 401));
+    check('a wrong key', ! $ok && str_contains($text, 'The key id or secret is wrong'), $text);
+    [$ok, $text] = $test(Http::response('<html>Sign in</html>'));
+    check('a sign-in page is not the console', ! $ok && str_contains($text, 'web page'), $text);
+    [$ok, $text] = $test(Http::response('Service Unavailable', 503));
+    check('a console that is ill', ! $ok && str_contains($text, 'HTTP 503'), $text);
+    check('the last test says nothing about another reference, key or address', [$save([]), $save(['institution_ref' => 'ref-two']), $save(['institution_ref' => 'ref-two', 'key_id' => 'etp_other']), $save([])] === [true, null, null, null]);
+    $doctor = function ($contract, $answer) use ($s, $run): string {
+        $s->console(fn ($request) => str_ends_with($request->url(), '/contract') ? $contract : $answer);
+        $run('edutrustpay:doctor');
+
+        return Artisan::output();
+    };
+    $text = $doctor(Http::response(['contract_version' => ContractVersion::CURRENT]), Http::response(['error' => 'institution_mismatch', 'institution' => $whose('ref-two')], 422));
+    check('the doctor says the same', str_contains($text, 'belongs to College of the Example') && ! str_contains($text, 'All checks passed'), $text);
+    $text = $doctor(Http::response('<html>Sign in</html>'), Http::response('<html>Sign in</html>'));
+    check('and is not taken in by a sign-in page', str_contains($text, 'does not answer as the EdutrustPay console') && str_contains($text, 'answered with a web page') && ! str_contains($text, 'All checks passed'), $text);
+    $s->console();
 
     echo "\n== An update that was not finished ==\n";
     Carbon::setTestNow('2019-06-26 08:30:00');

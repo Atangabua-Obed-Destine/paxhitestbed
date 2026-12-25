@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Services\EdutrustPay\ConnectionCheck;
 use App\Services\EdutrustPay\LedgerSummaryService;
 use App\Services\EdutrustPay\PeriodReportBuilder;
 use App\Services\EdutrustPay\SettingsResolver;
@@ -253,15 +254,17 @@ class EdutrustPayDoctor extends Command
 
         $remote = (string) $response->json('contract_version');
 
-        $remote === ContractVersion::CURRENT
-            ? $this->pass('Endpoint', 'reachable and speaking contract v'.$remote)
-            : $this->warn2('Endpoint', sprintf(
+        match ($remote) {
+            ContractVersion::CURRENT => $this->pass('Endpoint', 'reachable and speaking contract v'.$remote),
+            '' => $this->warn2('Endpoint', $endpoint.' does not answer as the EdutrustPay console'),
+            default => $this->warn2('Endpoint', sprintf(
                 'speaks contract v%s while this client builds v%s. Upgrade before the versions diverge further.',
                 $remote,
                 ContractVersion::CURRENT
-            ));
+            )),
+        };
 
-        $this->checkCredentials($endpoint);
+        $this->checkCredentials();
     }
 
     /**
@@ -273,11 +276,10 @@ class EdutrustPayDoctor extends Command
      * ago. That is the single most likely real-world failure here, and it is
      * invisible until month end when the reports start bouncing.
      *
-     * A heartbeat is the cheapest way to ask "does this key still work". It
-     * carries no figures, is signed exactly like a report, and doubles as a
-     * useful thing to have sent: it tells the console this institution is alive.
+     * A check-in is the cheapest way to ask (ConnectionCheck), and it names the
+     * school the key belongs to.
      */
-    private function checkCredentials(string $endpoint): void
+    private function checkCredentials(): void
     {
         $settings = app(SettingsResolver::class)->resolve();
 
@@ -285,42 +287,13 @@ class EdutrustPayDoctor extends Command
             return;
         }
 
-        $body = json_encode(['note' => 'Credential check from edutrustpay:doctor.']);
-        $timestamp = gmdate('Y-m-d\TH:i:s\Z');
+        $answer = ConnectionCheck::run($settings, ConnectionCheck::FROM_THE_DOCTOR);
 
-        try {
-            $response = Http::withHeaders([
-                'X-Edutrust-Key-Id' => $settings['key_id'],
-                'X-Edutrust-Timestamp' => $timestamp,
-                'X-Edutrust-Signature' => Signer::signRaw($body, $timestamp, $settings['secret']),
-                'Accept' => 'application/json',
-            ])->withBody($body, 'application/json')->timeout(10)->post($endpoint.'/api/v1/heartbeat');
-        } catch (\Throwable $e) {
-            $this->warn2('Credentials', 'Could not be checked — the endpoint is unreachable.');
-
-            return;
-        }
-
-        if ($response->successful()) {
-            $this->pass('Credentials', 'accepted by the console; a heartbeat was recorded');
-
-            return;
-        }
-
-        if ($response->status() === 401) {
-            // Unknown key and bad signature are answered identically by the
-            // console, on purpose — so say what to check rather than guessing.
-            $this->fail('Credentials', sprintf(
-                'REJECTED (401). The key id or secret is wrong, has been rotated, or has been revoked. '
-                .'Ask the operator to reissue, then put the new ones in %s. Current key id: %s',
-                $settings['source'] === 'env' ? 'the .env file' : 'Settings, EdutrustPay Reporting',
-                (string) $settings['key_id']
-            ));
-
-            return;
-        }
-
-        $this->warn2('Credentials', 'Unexpected response HTTP '.$response->status().': '.mb_substr((string) $response->body(), 0, 160));
+        match (true) {
+            $answer['ok'] => $this->pass('Credentials', $answer['message']),
+            ! $answer['reached'] => $this->warn2('Credentials', $answer['message']),
+            default => $this->fail('Credentials', $answer['message'].' Current key id: '.$settings['key_id']),
+        };
     }
 
     private function pass(string $label, string $message): void

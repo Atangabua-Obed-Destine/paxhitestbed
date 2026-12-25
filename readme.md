@@ -115,6 +115,10 @@ not sent.**
   cause is put right.
 - `edutrustpay:doctor` checks the installation, the connection and one month.
 
+"Test connection" on the settings page says the name of the school the key belongs
+to, and whether the reference is that school's: copy both from the same page of the
+console. An older console gives no name, and then the test says so.
+
 Only the console's own word counts as delivered. When something else answers, such
 as the sign-in page of a hotspot, or when the school is switched off on the
 console, everything waits here and goes when that is over. What the console refused

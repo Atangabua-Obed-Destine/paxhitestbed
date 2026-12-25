@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\EdutrustPayOutbox;
 use App\Models\EdutrustPaySetting;
+use App\Services\EdutrustPay\ConnectionCheck;
 use App\Services\EdutrustPay\LastRuns;
 use App\Services\EdutrustPay\OutboxService;
 use App\Services\EdutrustPay\PeriodReportBuilder;
@@ -12,10 +13,8 @@ use App\Services\EdutrustPay\SchedulerPulse;
 use App\Services\EdutrustPay\SettingsResolver;
 use App\Services\EdutrustPay\UpdateCheck;
 use EdutrustPay\Contract\ContractVersion;
-use EdutrustPay\Contract\Signer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
-use Illuminate\Support\Facades\Http;
 
 /**
  * The EdutrustPay connection settings screen.
@@ -160,7 +159,7 @@ class EdutrustPayController extends Controller
         if ($slowed) {
             $message = $delivered->count() . ' item(s) were delivered. The console takes so many a minute, so ' . $waiting->count() . ' more are waiting here: they go with the next hourly delivery, or press the button again in a minute.';
         } elseif ($waiting->isNotEmpty()) {
-            $message = ((int) $waiting->first()->last_status_code === 403 ? 'The console takes nothing from here now: ' : 'The console could not be reached: ') . $waiting->count() . ' item(s) are waiting here. ' . self::explain($waiting->first());
+            $message = ($waiting->first()->isHeldBack() ? 'The console takes nothing from here now: ' : 'The console could not be reached: ') . $waiting->count() . ' item(s) are waiting here. ' . self::explain($waiting->first());
         } elseif ($problems->isNotEmpty()) {
             $message = 'The console refused ' . $problems->count() . ' item(s): ' . self::explain($problems->first());
         } elseif ($stepFailed) {
@@ -224,11 +223,9 @@ class EdutrustPayController extends Controller
             }
         }
 
-        if (($decoded['error'] ?? null) === 'institution_inactive' && $item->status === EdutrustPayOutbox::PENDING) {
-            $said .= ' It waits here, and goes on its own once that is done.';
-        }
-
-        if ($item->last_status_code === 401) {
+        if ($item->isHeldBack()) {
+            $said .= ' ' . OutboxService::WAITS_FOR_THAT;
+        } elseif ($item->last_status_code === 401) {
             $said = 'The key id or secret is wrong, or the key was replaced on the console.';
         }
 
@@ -333,11 +330,11 @@ class EdutrustPayController extends Controller
          */
         if (filled($data['secret'] ?? null)) {
             $setting->secret_ciphertext = $data['secret'];
+        }
 
-            // A new secret invalidates whatever the last test proved.
-            $setting->last_tested_at = null;
-            $setting->last_test_ok = null;
-            $setting->last_test_message = null;
+        // The last test was of another key, reference or address.
+        if ($setting->isDirty(['endpoint', 'institution_ref', 'key_id', 'secret_ciphertext'])) {
+            $setting->fill(['last_tested_at' => null, 'last_test_ok' => null, 'last_test_message' => null]);
         }
 
         $setting->save();
@@ -347,17 +344,7 @@ class EdutrustPayController extends Controller
             ->with('success', 'Settings saved. Use "Test connection" to confirm the credentials work.');
     }
 
-    /**
-     * Prove the credentials work, from here, now.
-     *
-     * A heartbeat rather than a report: it carries no figures, is signed exactly
-     * as a report is, and is a useful thing to have sent anyway — it tells the
-     * body this institution is alive.
-     *
-     * This catches the most likely real failure, which is a key rotated on the
-     * platform and never updated here. Nothing else notices until month end,
-     * when the reports start bouncing.
-     */
+    /** Prove the credentials work, from here, now, and say whose they are. */
     public function test(SettingsResolver $resolver)
     {
         $settings = $resolver->resolve();
@@ -366,36 +353,9 @@ class EdutrustPayController extends Controller
             return back()->with('error', 'Nothing to test yet — set the console address, institution reference, key id and secret first.');
         }
 
-        $body = json_encode(['note' => 'Connection test from the institution settings screen.']);
-        $timestamp = gmdate('Y-m-d\TH:i:s\Z');
+        $answer = ConnectionCheck::run($settings, ConnectionCheck::FROM_THE_PAGE);
 
-        try {
-            $response = Http::withHeaders([
-                'X-Edutrust-Key-Id' => $settings['key_id'],
-                'X-Edutrust-Timestamp' => $timestamp,
-                'X-Edutrust-Signature' => Signer::signRaw($body, $timestamp, $settings['secret']),
-                'Accept' => 'application/json',
-            ])->withBody($body, 'application/json')
-                ->timeout(15)
-                ->post(rtrim($settings['endpoint'], '/') . '/api/v1/heartbeat');
-        } catch (\Throwable $e) {
-            return $this->recordTest(false, 'Could not reach ' . $settings['endpoint'] . '. Reports queue locally and retry, so this is not necessarily a problem with the credentials.');
-        }
-
-        if ($response->successful()) {
-            return $this->recordTest(true, 'Accepted by ' . $settings['endpoint'] . '. A heartbeat was recorded against this institution.');
-        }
-
-        if ($response->status() === 401) {
-            /*
-             * The console answers an unknown key and a bad signature
-             * identically, on purpose, so live key ids cannot be enumerated.
-             * Say what to check rather than guessing which it was.
-             */
-            return $this->recordTest(false, 'Rejected. The key id or secret is wrong, or the key has been rotated or revoked on the platform. Ask the operator to reissue and paste the new values here.');
-        }
-
-        return $this->recordTest(false, 'Unexpected response (HTTP ' . $response->status() . ') from ' . $settings['endpoint'] . '.');
+        return $this->recordTest($answer['ok'], $answer['message']);
     }
 
     private function recordTest(bool $ok, string $message)

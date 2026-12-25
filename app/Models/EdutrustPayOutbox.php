@@ -65,6 +65,12 @@ class EdutrustPayOutbox extends Model
         return $keeps ??= Schema::hasColumn('edutrustpay_outbox', 'edition');
     }
 
+    /** Waiting because the school is switched off on the console. */
+    public function isHeldBack(): bool
+    {
+        return $this->status === self::PENDING && (json_decode((string) $this->last_response, true)['error'] ?? null) === 'institution_inactive';
+    }
+
     /**
      * Not when a web page answered: an older version of this code took the
      * sign-in page of a hotspot for the console.

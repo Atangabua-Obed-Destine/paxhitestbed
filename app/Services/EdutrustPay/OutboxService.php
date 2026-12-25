@@ -38,6 +38,9 @@ class OutboxService
         'budget_sheet' => BudgetSheetExporter::class,
     ];
 
+    /** What becomes of the reports of a school that is switched off on the console. */
+    public const WAITS_FOR_THAT = 'What there is to send waits here, and goes on its own once that is done.';
+
     /**
      * Store a signed payload for delivery.
      *
@@ -184,8 +187,7 @@ class OutboxService
             // No network, somebody else answering, a school switched off, or a
             // console that asks to slow down: the rest will not get through
             // either. Stop rather than burning every item's attempt count on it.
-            // Too slow (408) or an error over there (5xx) may be this item alone.
-            if ($outcome === 'deferred' && $item->last_status_code !== 408 && (int) $item->last_status_code < 500) {
+            if ($outcome === 'deferred' && ((int) $item->last_status_code < 400 || $item->last_status_code === 429 || $item->isHeldBack())) {
                 break;
             }
         }
@@ -290,9 +292,11 @@ class OutboxService
          * 409 is one exception: this month was already filed with different
          * figures at the same sequence, so it is refiled at the next sequence.
          * 408 and 429 are the other: too slow, or too many in one minute. Nothing
-         * is wrong with the payload, so it waits for the next delivery.
+         * is wrong with the payload, so it waits for the next delivery. So it does
+         * when a web page says no: that is something on the way, not the console,
+         * unless it says that the payload is too large (413).
          */
-        if ($status >= 400 && $status < 500 && ! in_array($status, [408, 429], true)) {
+        if ($status >= 400 && $status < 500 && ! in_array($status, [408, 429], true) && (is_array($response->json()) || $status === 413)) {
             $item->forceFill([
                 'status' => EdutrustPayOutbox::FAILED,
                 'last_status_code' => $status,
@@ -313,7 +317,7 @@ class OutboxService
             return 'failed';
         }
 
-        // 5xx, or a 200 that is not the console's: probably temporary.
+        // 5xx, or an answer that is not the console's: probably temporary.
         return $this->defer($item, $status, $body);
     }
 
