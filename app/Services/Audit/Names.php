@@ -42,9 +42,16 @@ class Names
 
     private array $rows = [];
     private static ?array $tables = null;
+    private static array $targets = [];
 
     /** The table a column points at, if it points at one. */
     public static function target(string $table, string $column): ?string
+    {
+        // the same few hundred columns, asked for on every line of a long list
+        return array_key_exists($key = $table . '.' . $column, self::$targets) ? self::$targets[$key] : self::$targets[$key] = self::targetOf($table, $column);
+    }
+
+    private static function targetOf(string $table, string $column): ?string
     {
         if ($table === 'students' && $column === 'student_id') {
             return null; // the matricule itself

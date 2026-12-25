@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Services\Audit\ActionNames;
 use App\Services\Audit\Catalogue;
+use App\Services\Audit\Line;
 use App\Services\Audit\Narrator;
 use App\Services\Audit\Search;
 use App\Services\Audit\Seal;
@@ -116,16 +117,20 @@ class AuditLogController extends Controller
             fwrite($out, "\xEF\xBB\xBF"); // so that Excel reads the accents
             fputcsv($out, ['Line', 'Date', 'Time', 'Who', 'Kind of person', 'Signed in as', 'What was done', 'Change', 'Which record', 'Before and after', 'Result', 'What the system answered', 'Worth a look', 'Internet address', 'Device', 'Page']);
 
-            $below = null;
+            set_time_limit(0); // a whole year takes minutes, and a file cut short does not say so
+            $below = $say = null;
+            $round = 0;
             do {
-                $q = $search->actions()->limit(300);
-                $rows = ($below ? $q->where('id', '<', $below) : $q)->get();
+                $q = $search->actions()->reorder('id', 'desc')->limit(300);
+                $rows = Line::get($below ? $q->where('id', '<', $below) : $q);
                 if ($rows->isEmpty()) {
                     break;
                 }
                 $below = $rows->last()->id;
-                $changes = AuditLog::whereIn('action_id', $rows->pluck('id'))->when(!$search->everything, fn ($w) => $w->where('routine', false))->orderBy('id')->limit(30000)->get()->groupBy('action_id');
-                $say = new Narrator();
+                $changes = Line::get(AuditLog::whereIn('action_id', $rows->pluck('id'))->when(!$search->everything, fn ($w) => $w->where('routine', false))->orderBy('id')->limit(30000))->groupBy('action_id');
+                if (++$round % 20 === 1) {
+                    $say = new Narrator(); // names already looked up would fill the memory
+                }
                 $say->prepare($rows->concat($changes->flatten(1)));
 
                 foreach ($rows as $row) {
@@ -134,10 +139,11 @@ class AuditLogController extends Controller
                         $under->prepend($row);
                     }
                     $who = $say->who($row);
+                    $headline = $say->headline($row);
                     foreach ($under as $c) {
                         $itself = $c->id === $row->id && in_array($row->event, ['action', 'downloaded', 'refused'], true);
                         fputcsv($out, array_map([$this, 'cell'], [
-                            $c->id, $c->created_at->format('Y-m-d'), $c->created_at->format('H:i:s'), $who['name'], $who['kind'], $who['as'], $say->headline($row),
+                            $c->id, substr($c->created_at, 0, 10), substr($c->created_at, 11, 8), $who['name'], $who['kind'], $who['as'], $headline,
                             $itself ? '' : $say->what($c), $c->subject, $itself ? '' : $say->brief($c, 60), $this->outcome($row->outcome), $row->note,
                             implode('; ', array_map(fn ($f) => __(Catalogue::FLAGS[$f] ?? $f), array_filter(explode(',', (string) $c->flags)))),
                             $row->ip_address, Narrator::device($row->user_agent), $row->url,

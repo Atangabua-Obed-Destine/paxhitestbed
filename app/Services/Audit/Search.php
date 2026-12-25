@@ -16,6 +16,9 @@ class Search
     public const PERIODS = ['today' => 'Today', 'yesterday' => 'Yesterday', '7' => 'Last 7 days', '30' => 'Last 30 days', '365' => 'Last 12 months', 'all' => 'All time', 'dates' => 'Between two dates'];
     public const WHO = ['staff' => 'All staff', 'students' => 'All students', 'applicants' => 'All applicants', 'system' => 'The system, by itself'];
 
+    /** More actions than this are left to the database to match. */
+    private const MANY = 20000;
+
     public string $period;
     public ?Carbon $from = null;
     public ?Carbon $to = null;
@@ -27,6 +30,7 @@ class Search
     public ?array $about = null;   // [student|staff|application, id]
     public ?array $record = null;  // [table, id]
     public bool $everything;
+    private ?array $narrowed = null;
     public bool $night;
 
     public function __construct(Request $request)
@@ -99,7 +103,8 @@ class Search
             $this->flag === 'any' ? $q->whereNotNull('flags') : $has($q, 'flags', $this->flag);
         }
 
-        return $q->orderByDesc('id');
+        // in the order of the index that the filters are answered from
+        return $this->everything ? $q->orderByDesc('id') : $q->orderByDesc('created_at')->orderByDesc('id');
     }
 
     /** Period, person and words: what the counts at the top are counted over. */
@@ -109,7 +114,9 @@ class Search
         if (!$this->everything) {
             $q->where('routine', false);
         }
-        $this->within($q);
+        if (!preg_match('/^#\d+$/', (string) $this->text)) { // a line's number is enough by itself
+            $this->within($q);
+        }
 
         if ($this->who) {
             $staff = [\App\User::class, 'App\Models\User'];
@@ -123,18 +130,10 @@ class Search
                 default => $q->where('user_type', $kind === 'student' ? \App\Models\Student::class : \App\Models\Applicant::class)->where('user_id', $id),
             };
         }
-        if ($this->about) {
-            $q->whereIn('id', $this->under(fn ($w) => $w->where('about_type', $this->about[0])->where('about_id', $this->about[1])));
-        }
-        if ($this->record) {
-            $q->whereIn('id', $this->under(fn ($w) => $w->where('table_name', $this->record[0])->where('auditable_id', $this->record[1])));
-        }
         if ($this->night) {
             $q->whereRaw('(hour(created_at) >= 22 or hour(created_at) < 5)')->whereIn('user_type', [\App\User::class, 'App\Models\User']);
         }
-        if ($this->text) {
-            $this->words($q, $this->text);
-        }
+        $this->narrow($q);
 
         return $q;
     }
@@ -154,17 +153,63 @@ class Search
         };
     }
 
-    private function words(Builder $q, string $text): void
+    /**
+     * Only the actions with a line about this person, this record or these
+     * words. They are looked for once: the list, its length and the warnings
+     * above it are all asked over the same ones.
+     */
+    private function narrow(Builder $q): void
     {
-        if (preg_match('/^#(\d+)$/', $text, $m)) {
-            $q->whereIn('id', $this->under(fn ($w) => $w->where('id', $m[1])));
-
-            return;
+        if ($this->narrowed === null) {
+            $this->narrowed = [];
+            $known = null;
+            foreach ($this->looked() as $fit) {
+                $lines = DB::table('audit_logs')->selectRaw('coalesce(action_id, id) as a')->distinct();
+                $fit($lines);
+                if ($known !== null && count($known) <= 3000) {
+                    $lines->where(fn ($w) => $w->whereIntegerInRaw('id', $known)->orWhereIntegerInRaw('action_id', $known));
+                }
+                $ids = $lines->limit(self::MANY + 1)->pluck('a')->all();
+                if (count($ids) > self::MANY) {
+                    $this->narrowed[] = $this->under($fit);
+                    continue;
+                }
+                $known = $known === null ? $ids : array_values(array_intersect($known, $ids));
+                if (!$known) {
+                    break;
+                }
+            }
+            if ($known !== null) {
+                $this->narrowed[] = $known;
+            }
         }
+        foreach ($this->narrowed as $some) {
+            is_array($some) ? $q->whereIntegerInRaw('id', $some) : $q->whereIn('id', $some);
+        }
+    }
+
+    /** @return array<int, callable> what each line must have; the one that leaves fewest first */
+    private function looked(): array
+    {
+        $looked = [];
+        if ($this->about) {
+            $looked[] = fn ($w) => $w->where('about_type', $this->about[0])->where('about_id', $this->about[1]);
+        }
+        if ($this->record) {
+            $looked[] = fn ($w) => $w->where('table_name', $this->record[0])->where('auditable_id', $this->record[1]);
+        }
+        if ($this->text !== null && preg_match('/^#(\d+)$/', $this->text, $m)) {
+            $looked[] = fn ($w) => $w->where('id', $m[1]);
+
+            return $looked;
+        }
+
         // every word must be there, in any order: "awah tuition"
-        foreach (array_slice(array_filter(preg_split('/\s+/', $text)), 0, 6) as $word) {
+        $words = array_slice(array_filter(preg_split('/\s+/', (string) $this->text)), 0, 6);
+        usort($words, fn ($a, $b) => mb_strlen($b) <=> mb_strlen($a));
+        foreach ($words as $word) {
             $like = '%' . addcslashes($word, '%_\\') . '%';
-            $q->whereIn('id', $this->under(function ($w) use ($like, $word) {
+            $looked[] = function ($w) use ($like, $word) {
                 $this->within($w);
                 $w->where(function ($o) use ($like, $word) {
                     $o->where('subject', 'like', $like)->orWhere('who', 'like', $like)->orWhere('note', 'like', $like)
@@ -176,8 +221,10 @@ class Search
                         $o->orWhere('new_values', 'like', $in)->orWhere('old_values', 'like', $in);
                     }
                 });
-            }));
+            };
         }
+
+        return $looked;
     }
 
     /** @return array<string, int> how many actions carry each warning */
@@ -187,7 +234,7 @@ class Search
         foreach (array_keys(Catalogue::FLAGS) as $flag) {
             $parts[] = "coalesce(sum(flags like '%,{$flag},%'), 0) as `{$flag}`";
         }
-        $row = $this->scope()->toBase()->selectRaw(implode(', ', $parts) . ', count(flags) as `any`')->first();
+        $row = $this->scope()->where('routine', false)->whereNotNull('flags')->toBase()->selectRaw(implode(', ', $parts) . ', count(flags) as `any`')->first();
 
         return array_map('intval', (array) $row);
     }

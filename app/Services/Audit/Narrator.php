@@ -55,6 +55,10 @@ class Narrator
     ];
 
     private Names $names;
+    private array $said = [];
+    private array $labels = [];
+    private array $tableLabels = [];
+    private array $headlines = [];
 
     public function __construct()
     {
@@ -83,6 +87,17 @@ class Narrator
         }
     }
 
+    /** __(), kept: a long list says "Changed :what" thousands of times. */
+    private function t(string $key, array $replace = []): string
+    {
+        $said = $this->said[$key] ??= (string) __($key);
+        foreach ($replace as $name => $value) {
+            $said = str_replace(':' . $name, (string) $value, $said);
+        }
+
+        return $said;
+    }
+
     public function names(): Names
     {
         return $this->names;
@@ -99,22 +114,22 @@ class Narrator
         $old = Values::decode($row->old_values);
 
         if ($row->event === 'updated' && array_key_exists('deleted_at', $new) && empty($new['deleted_at']) && !empty($old['deleted_at'])) {
-            return __('Brought back :what', ['what' => $label]);
+            return $this->t('Brought back :what', ['what' => $label]);
         }
 
         return match ($row->event) {
-            'created' => __('Added :what', ['what' => $label]),
-            'updated' => __('Changed :what', ['what' => $label]),
-            'deleted' => Catalogue::isLink($table) ? __('Removed :what', ['what' => $label]) : __('Deleted :what', ['what' => $label]),
-            'logged_in' => __('Signed in'),
-            'logged_out' => __('Signed out'),
-            'failed_login' => __('Failed sign-in'),
-            'login_blocked' => __('Sign-in refused'),
-            'impersonated' => $table === 'applicants' ? __('Signed in as this applicant') : __('Signed in as this student'),
-            'impersonation_ended' => __('Stopped being signed in as them'),
-            'password_changed' => __('Changed the password'),
-            'downloaded' => __('Downloaded'),
-            'refused' => __('Refused'),
+            'created' => $this->t('Added :what', ['what' => $label]),
+            'updated' => $this->t('Changed :what', ['what' => $label]),
+            'deleted' => Catalogue::isLink($table) ? $this->t('Removed :what', ['what' => $label]) : $this->t('Deleted :what', ['what' => $label]),
+            'logged_in' => $this->t('Signed in'),
+            'logged_out' => $this->t('Signed out'),
+            'failed_login' => $this->t('Failed sign-in'),
+            'login_blocked' => $this->t('Sign-in refused'),
+            'impersonated' => $table === 'applicants' ? $this->t('Signed in as this applicant') : $this->t('Signed in as this student'),
+            'impersonation_ended' => $this->t('Stopped being signed in as them'),
+            'password_changed' => $this->t('Changed the password'),
+            'downloaded' => $this->t('Downloaded'),
+            'refused' => $this->t('Refused'),
             default => Str::ucfirst(str_replace('_', ' ', (string) $row->event)),
         };
     }
@@ -122,19 +137,22 @@ class Narrator
     /** "student" in the middle of a sentence, also where the translation is a title. */
     private function labelOf(?string $table): string
     {
+        if (isset($this->tableLabels[$table])) {
+            return $this->tableLabels[$table];
+        }
         $label = Catalogue::label($table);
-        $said = __($label);
+        $said = $this->t($label);
 
-        return ctype_lower($label[0] ?? '') && !preg_match('/^\p{Lu}{2}/u', $said) ? Str::lcfirst($said) : $said;
+        return $this->tableLabels[$table] = ctype_lower($label[0] ?? '') && !preg_match('/^\p{Lu}{2}/u', $said) ? Str::lcfirst($said) : $said;
     }
 
     /** What a person did, for the first line of an action. */
     public function headline($row): string
     {
         if (in_array($row->event, ['action', 'downloaded', 'refused'], true)) {
-            $said = ActionNames::of($row->route, $row->event);
+            $said = $this->headlines[$row->route . '|' . $row->event] ??= ActionNames::of($row->route, $row->event);
 
-            return $said ?? ($row->source === 'server' ? __('Work on the server') : __('Something on the page :page', ['page' => parse_url((string) $row->url, PHP_URL_PATH) ?: '?']));
+            return $said ?? ($row->source === 'server' ? $this->t('Work on the server') : $this->t('Something on the page :page', ['page' => parse_url((string) $row->url, PHP_URL_PATH) ?: '?']));
         }
 
         return in_array($row->event, ['created', 'updated', 'deleted'], true) && $row->changes > 1 && ($said = ActionNames::of($row->route)) ? $said : $this->what($row);
@@ -165,8 +183,8 @@ class Narrator
             $same = !$hidden && $row->event === 'updated' && Values::same($before, $after);
             $out[] = [
                 'field' => $field, 'label' => $this->label($field),
-                'old' => $row->event === 'created' ? null : ($hidden ? ($before ? __('(hidden)') : '') : $this->show($table, $own, $before)),
-                'new' => $row->event === 'deleted' ? null : ($hidden ? ($after ? ($row->event === 'updated' ? __('a new one (hidden)') : __('(hidden)')) : '') : $this->show($table, $own, $after)),
+                'old' => $row->event === 'created' ? null : ($hidden ? ($before ? $this->t('(hidden)') : '') : $this->show($table, $own, $before)),
+                'new' => $row->event === 'deleted' ? null : ($hidden ? ($after ? ($row->event === 'updated' ? $this->t('a new one (hidden)') : $this->t('(hidden)')) : '') : $this->show($table, $own, $after)),
                 'minor' => $same || preg_match(self::MINOR, $field) === 1, 'changed' => !$same,
             ];
         }
@@ -209,7 +227,7 @@ class Narrator
         $said = array_map(function ($f) use ($row) {
             if ($row->event === 'updated') {
                 return $f['old'] === '' || $f['old'] === null ? $f['label'] . ': ' . Str::limit((string) $f['new'], 60)
-                    : $f['label'] . ': ' . Str::limit($f['old'], 60) . ' → ' . ($f['new'] === '' ? __('nothing') : Str::limit((string) $f['new'], 60));
+                    : $f['label'] . ': ' . Str::limit($f['old'], 60) . ' → ' . ($f['new'] === '' ? $this->t('nothing') : Str::limit((string) $f['new'], 60));
             }
 
             return $f['label'] . ' ' . Str::limit((string) ($row->event === 'deleted' ? $f['old'] : $f['new']), 60);
@@ -222,13 +240,18 @@ class Narrator
 
     public function label(string $field): string
     {
+        return $this->labels[$field] ??= $this->labelFor($field);
+    }
+
+    private function labelFor(string $field): string
+    {
         if (str_contains($field, '.')) {
             [$first, $second] = explode('.', $field, 2);
 
             return $this->label($first) . ', ' . Str::lcfirst($this->label(str_replace('.', '_', $second)));
         }
 
-        return __(self::FIELDS[$field] ?? Str::ucfirst(strtolower(Str::headline(preg_replace('/^is_|_id$/', '', $field) ?: $field))));
+        return $this->t(self::FIELDS[$field] ?? Str::ucfirst(strtolower(Str::headline(preg_replace('/^is_|_id$/', '', $field) ?: $field))));
     }
 
     public function show(string $table, string $field, $value): string
@@ -243,13 +266,13 @@ class Narrator
         }
         $codes = self::CODES["$table.$field"] ?? self::CODES[$field] ?? null;
         if ($codes && isset($codes[(string) (int) $value]) && is_numeric($value)) {
-            return __($codes[(string) (int) $value]);
+            return $this->t($codes[(string) (int) $value]);
         }
         if (is_bool($value) || (preg_match(self::YES_NO, $field) && in_array((string) $value, ['0', '1'], true))) {
-            return $value ? __('Yes') : __('No');
+            return $value ? $this->t('Yes') : $this->t('No');
         }
         if ($field === 'status' && in_array((string) $value, ['0', '1'], true)) {
-            return $value ? __('Active') : __('Not active');
+            return $value ? $this->t('Active') : $this->t('Not active');
         }
         if ($field === 'payment_method' && is_numeric($value)) {
             return in_array($table, ['expenses', 'incomes'], true) ? (string) PaymentMethod::label($value) : (string) FeesPaymentMethod::label($value);
@@ -257,7 +280,7 @@ class Narrator
         if (is_numeric($value) && ($target = Names::target($table, $field))) {
             $name = $this->names->of($target, $value);
 
-            return $name ?? __('number :n, no longer there', ['n' => $value]);
+            return $name ?? $this->t('number :n, no longer there', ['n' => $value]);
         }
         if (is_numeric($value) && preg_match(self::MONEY, $field) && !str_ends_with($field, '_hour')) {
             return rtrim(rtrim(number_format((float) $value, 2), '0'), '.');
@@ -289,25 +312,25 @@ class Narrator
     {
         $type = $row->getRawOriginal('user_type');
         $table = $type ? Catalogue::tableOf($type) : null;
-        $kind = ['users' => __('Staff'), 'students' => __('Student'), 'applicants' => __('Applicant')][$table] ?? null;
+        $kind = ['users' => $this->t('Staff'), 'students' => $this->t('Student'), 'applicants' => $this->t('Applicant')][$table] ?? null;
 
         if ($row->acting_admin_id) {
             return [
-                'name' => ($by = $this->names->row('users', $row->acting_admin_id)) ? trim($by['first_name'] . ' ' . $by['last_name']) : __('A member of staff'), 'kind' => __('Staff'),
-                'as' => __('signed in as :name', ['name' => $row->who ?: __('somebody else')]),
+                'name' => ($by = $this->names->row('users', $row->acting_admin_id)) ? trim($by['first_name'] . ' ' . $by['last_name']) : $this->t('A member of staff'), 'kind' => $this->t('Staff'),
+                'as' => $this->t('signed in as :name', ['name' => $row->who ?: $this->t('somebody else')]),
             ];
         }
         if ($row->user_id) {
-            return ['name' => $row->who ?: __('An account that no longer exists'), 'kind' => $kind ?? '', 'as' => null];
+            return ['name' => $row->who ?: $this->t('An account that no longer exists'), 'kind' => $kind ?? '', 'as' => null];
         }
 
         return match (true) {
             (bool) $row->who => ['name' => $row->who, 'kind' => '', 'as' => null],
-            in_array($row->event, ['failed_login', 'login_blocked'], true) => ['name' => __('Not signed in'), 'kind' => '', 'as' => null],
-            $row->source === 'provider' => ['name' => __('Payment company'), 'kind' => __('Automatic'), 'as' => null],
-            $row->source === 'server' => ['name' => __('Technician'), 'kind' => __('On the server'), 'as' => null],
-            $row->source === 'task' => ['name' => __('The system'), 'kind' => __('Automatic'), 'as' => null],
-            default => ['name' => __('Not signed in'), 'kind' => '', 'as' => null],
+            in_array($row->event, ['failed_login', 'login_blocked'], true) => ['name' => $this->t('Not signed in'), 'kind' => '', 'as' => null],
+            $row->source === 'provider' => ['name' => $this->t('Payment company'), 'kind' => $this->t('Automatic'), 'as' => null],
+            $row->source === 'server' => ['name' => $this->t('Technician'), 'kind' => $this->t('On the server'), 'as' => null],
+            $row->source === 'task' => ['name' => $this->t('The system'), 'kind' => $this->t('Automatic'), 'as' => null],
+            default => ['name' => $this->t('Not signed in'), 'kind' => '', 'as' => null],
         };
     }
 
