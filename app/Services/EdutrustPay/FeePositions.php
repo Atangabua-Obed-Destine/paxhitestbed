@@ -24,7 +24,8 @@ use Illuminate\Support\Facades\DB;
  * WHAT IT HAD RECEIVED is built from what is dated:
  *   - its receipts and payment plan instalments on their own day, and the rest
  *     of its cash on the day of its last payment (FeeCash);
- *   - a payment taken back after its month was closed, until that day;
+ *   - a payment taken back after its month was closed, until that day, and one
+ *     typed after its month was closed, from that day (FeeCash);
  *   - credit from another fee, on the day it was applied, taken off the fee it
  *     came from the same day;
  *   - money given back, off the fee it was paid too much on, or off what is
@@ -187,10 +188,12 @@ class FeePositions
 
         $this->fees = [];
 
-        foreach ([(new FeeCash())->of(), (new FeeCash())->takenBack()] as $payments) {
+        $cash = new FeeCash();
+
+        foreach ([$cash->of(), $cash->takenBack()] as $payments) {
             foreach ($payments as $fee => $paid) {
                 foreach ($paid as $money) {
-                    $this->events[$fee][] = ['day' => $money['day'], 'cents' => $money['cents'], 'cash' => true, 'method' => $money['method']];
+                    $this->events[$fee][] = ['day' => $money['booked'], 'cents' => $money['cents'], 'cash' => true, 'method' => $money['method']];
                 }
             }
         }
@@ -230,9 +233,16 @@ class FeePositions
             }
         }
 
+        // Typed after its month was closed, it is in the ledger the day it was typed.
+        $posted = DB::table('student_credit_postings')->where('kind', StudentCreditLedger::RECEIPT)->groupBy('student_credit_id')
+            ->selectRaw('student_credit_id, MIN(entry_date) as first')->pluck('first', 'student_credit_id');
+
         foreach (DB::table('student_credits')->where('source_type', StudentCredit::SOURCE_PREPAYMENT)->orderBy('id')
-            ->get(['original_amount', 'received_on', 'received_method', 'created_at']) as $taken) {
-            $this->held[] = ['day' => $day($taken->received_on ?? $taken->created_at), 'cents' => Cents::of($taken->original_amount),
+            ->get(['id', 'original_amount', 'received_on', 'received_method', 'created_at']) as $taken) {
+            $received = $day($taken->received_on ?? $taken->created_at);
+            $booked = $day($posted[$taken->id] ?? null) ?? $received;
+
+            $this->held[] = ['day' => substr($booked, 0, 7) > substr($received, 0, 7) ? $booked : $received, 'cents' => Cents::of($taken->original_amount),
                 'cash' => true, 'method' => CashBook::feeMethod($taken->received_method)];
         }
 

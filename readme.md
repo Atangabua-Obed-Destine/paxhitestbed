@@ -68,9 +68,11 @@ In this system:
 
 - An applicant's admission fee is in `collected` from the day it was paid. It is
   billed, and no longer set against no fee, once the applicant is enrolled.
-- A payment cancelled after its month was closed counts until the day it was
-  cancelled, as in the ledger. One cancelled while its month is open was never
-  there.
+- A closed month stays as it was closed, as in the ledger. A payment cancelled
+  after its month was closed counts until the day it was cancelled, and one typed
+  with a day in a closed month counts from the day it was typed. So a payment
+  cancelled and typed again is never counted twice. While the month is open, a
+  payment counts on its own day, and one cancelled was never there.
 - Money from before the system is typed here with its own day and way of paying,
   so it cannot be told from other payments and is in `cash_share` too.
 - When more than a fifth of the money has no known way of paying
@@ -85,10 +87,10 @@ sent. It is never sent as zero.
 
 Every night each job looks at every month already sent, at this school year and
 the last, and at the month in progress. A month goes again only when something in
-it changed, so a payment dated back into March reaches the console the night
-after. Unchanged months are not sent, but for one case: a month sent while it was
-still running goes once more after it has ended, because what was owed was as at
-the day it was written.
+it changed, so a payment dated back into March, while March is open, reaches the
+console the night after. Unchanged months are not sent, but for one case: a month
+sent while it was still running goes once more after it has ended, because what was
+owed was as at the day it was written.
 
 A month that held money and has no entry left in the accounts is not sent over
 the good one: the settings page says so. If it is right that it is empty, run the
@@ -158,6 +160,7 @@ more the first night, and the console may ask about old months that changed.
 php scripts/edutrustpay_daybook_test.php
 php scripts/edutrustpay_report_test.php
 php scripts/edutrustpay_fees_test.php
+php scripts/edutrustpay_closed_months_test.php
 php scripts/edutrustpay_budget_sheet_test.php
 php scripts/edutrustpay_jobs_test.php
 ```

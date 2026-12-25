@@ -206,10 +206,10 @@ class CashBook
                 ->join('chart_of_accounts as ca', 'ca.id', '=', 'c.account_id')
                 ->whereColumn('c.journal_entry_id', 'e.id')
                 ->where('ca.class_number', LedgerSummaryService::CLASS_TREASURY))
-            ->groupBy('e.id', 'e.entry_number', 'e.entry_date', 'e.description', 'e.reference_type', 'e.reference_id',
+            ->groupBy('e.id', 'e.entry_number', 'e.entry_date', 'e.created_at', 'e.description', 'e.reference_type', 'e.reference_id',
                 'e.reversed_entry_id', 'e.is_reversed', 'a.id', 'a.account_code', 'a.account_name', 'a.class_number')
             ->orderBy('e.entry_date')->orderBy('e.id')->orderBy('a.account_code')
-            ->selectRaw('e.id, e.entry_number, e.entry_date, e.description, e.reference_type, e.reference_id, e.reversed_entry_id, e.is_reversed,
+            ->selectRaw('e.id, e.entry_number, e.entry_date, e.created_at, e.description, e.reference_type, e.reference_id, e.reversed_entry_id, e.is_reversed,
                          a.id as account_id, a.account_code, a.account_name, a.class_number, SUM(l.debit) - SUM(l.credit) as net')
             ->get();
 
@@ -220,6 +220,7 @@ class CashBook
                 'id' => (int) $row->id,
                 'number' => (string) ($row->entry_number ?: 'JE-'.$row->id),
                 'date' => substr((string) $row->entry_date, 0, 10),
+                'made' => $row->created_at,
                 'description' => trim((string) $row->description),
                 'type' => $row->reference_type,
                 'reference' => $row->reference_id === null ? null : (int) $row->reference_id,
@@ -275,7 +276,7 @@ class CashBook
      * What each entry is about: the record it was posted for or, for a
      * reversal, the record of the entry it reverses.
      *
-     * @return array<int, array{type: ?string, id: ?int, entry: int, date: string, description: string, sign: int, reversed: bool}>
+     * @return array<int, array{type: ?string, id: ?int, entry: int, date: string, made: ?string, description: string, sign: int, reversed: bool}>
      */
     private function origins(array $entries): array
     {
@@ -285,7 +286,7 @@ class CashBook
         while ($wanted !== []) {
             foreach (array_chunk(array_unique($wanted), 1000) as $chunk) {
                 $known += DB::table('journal_entries')->whereIn('id', $chunk)
-                    ->get(['id', 'reference_type', 'reference_id', 'reversed_entry_id', 'entry_date', 'description'])
+                    ->get(['id', 'reference_type', 'reference_id', 'reversed_entry_id', 'entry_date', 'created_at', 'description'])
                     ->keyBy('id')->all();
             }
 
@@ -296,7 +297,7 @@ class CashBook
         return array_map(function (array $entry) use ($known) {
             $origin = [
                 'type' => $entry['type'], 'id' => $entry['reference'], 'entry' => $entry['id'],
-                'date' => $entry['date'], 'description' => $entry['description'], 'sign' => 1, 'reversed' => $entry['reversed'],
+                'date' => $entry['date'], 'made' => $entry['made'], 'description' => $entry['description'], 'sign' => 1, 'reversed' => $entry['reversed'],
             ];
 
             for ($back = $entry['reverses']; $back !== null && isset($known[$back]); $back = $known[$back]->reversed_entry_id) {
@@ -305,6 +306,7 @@ class CashBook
                     'id' => $known[$back]->reference_id === null ? null : (int) $known[$back]->reference_id,
                     'entry' => (int) $back,
                     'date' => substr((string) $known[$back]->entry_date, 0, 10),
+                    'made' => $known[$back]->created_at,
                     'description' => trim((string) $known[$back]->description),
                     'sign' => -$origin['sign'],
                     'reversed' => true,
@@ -451,7 +453,9 @@ class CashBook
      *
      * An entry that stands is what the fee took, less its plan's instalments and
      * the receipts that have an entry of their own day. For an entry of one
-     * receipt's day, or one taken back since, it is the receipts of that day.
+     * receipt's day, or one taken back since, it is the receipts of that day. When
+     * they are more than the entry, or none, it is those there were when it was
+     * made: a payment cancelled and typed again later was not in it twice.
      *
      * @return list<array{cents: int, method: ?string, day: ?string}>
      */
@@ -468,6 +472,19 @@ class CashBook
 
         $day = $paid['day'] ?? $origin['date'];
         $receipts = array_filter($paid['receipts'], fn (array $receipt) => $receipt['day'] === $day && ($receipt['stands'] || $origin['reversed']));
+
+        if (($receipts === [] || array_sum(array_column($receipts, 'cents')) > $cents) && ($made = $origin['made']) !== null) {
+            // A receipt is written just after its entry.
+            $soon = Carbon::parse($made)->addSeconds(5)->toDateTimeString();
+            $then = fn (array $what) => ($what['typed'] ?? '') <= $soon && ($what['until'] ?? '9') > $made;
+            $apart = array_column(array_filter($paid['parts'], $then), 'day');
+            $stood = array_filter($paid['receipts'], fn (array $receipt) => $then($receipt)
+                && (isset($paid['day']) ? $receipt['day'] === $day : ! in_array($receipt['day'], $apart, true)));
+
+            if (array_sum(array_column($stood, 'cents')) === $cents) {
+                return FeeCash::split($cents, $stood);
+            }
+        }
 
         return $receipts === [] && $paid['last'] === $day
             ? [['cents' => $cents, 'method' => $paid['method'], 'day' => $day]]
@@ -605,10 +622,10 @@ class CashBook
         $money = (new FeeCash())->of($ids);
         $day = fn ($date) => $date === null ? null : substr((string) $date, 0, 10);
 
-        // The receipts the ledger holds on their own day, and all there have been.
-        $apart = DB::table('fee_cash_parts')->whereIn('fee_id', $ids)->where('status', 'active')->get(['fee_id', 'entry_date'])->groupBy('fee_id');
+        // The receipts the ledger holds, or held, on their own day, and all there have been.
+        $parts = DB::table('fee_cash_parts')->whereIn('fee_id', $ids)->get(['fee_id', 'entry_date', 'status', 'created_at', 'updated_at'])->groupBy('fee_id');
         $receipts = DB::table('payment_receipts')->whereIn('fee_id', $ids)->whereIn('verification_status', ['approved', 'reversed'])->where('amount', '>', 0)
-            ->orderBy('id')->get(['fee_id', 'payment_date', 'amount', 'payment_method', 'verification_status'])->groupBy('fee_id');
+            ->orderBy('id')->get(['fee_id', 'payment_date', 'amount', 'payment_method', 'verification_status', 'updated_at', FeeCash::typed()])->groupBy('fee_id');
 
         return DB::table('fees as f')
             ->leftJoin('default_account_mappings as m', fn ($join) => $join->on('m.category_id', '=', 'f.category_id')
@@ -623,7 +640,7 @@ class CashBook
                          TRIM(CONCAT(COALESCE(s.first_name, ap.first_name, ''), ' ', COALESCE(s.last_name, ap.last_name, ''))) as payer")
             ->get()
             ->keyBy('id')
-            ->map(function ($fee) use ($money, $apart, $receipts, $day) {
+            ->map(function ($fee) use ($money, $parts, $receipts, $day) {
                 $tuition = ! $fee->is_admission && ! $fee->is_resit;
                 $line = ($tuition && $fee->faculty_id ? $this->facultyLines[$fee->faculty_id] ?? null : null) ?? $fee->mapped_line;
 
@@ -635,9 +652,12 @@ class CashBook
                     'source_id' => 'fee:'.$fee->id,
                     'paid' => [
                         'money' => $money[$fee->id] ?? [],
-                        'apart' => collect($apart[$fee->id] ?? [])->map(fn ($part) => $day($part->entry_date))->all(),
+                        'apart' => collect($parts[$fee->id] ?? [])->where('status', 'active')->map(fn ($part) => $day($part->entry_date))->all(),
+                        'parts' => collect($parts[$fee->id] ?? [])->map(fn ($part) => ['day' => $day($part->entry_date), 'typed' => $part->created_at,
+                            'until' => $part->status === 'active' ? null : $part->updated_at])->all(),
                         'receipts' => collect($receipts[$fee->id] ?? [])->map(fn ($receipt) => ['day' => $day($receipt->payment_date), 'cents' => Cents::of($receipt->amount),
-                            'method' => self::feeMethod($receipt->payment_method), 'stands' => $receipt->verification_status === 'approved'])->all(),
+                            'method' => self::feeMethod($receipt->payment_method), 'stands' => $receipt->verification_status === 'approved',
+                            'typed' => $receipt->typed, 'until' => $receipt->verification_status === 'approved' ? null : $receipt->updated_at])->all(),
                         'last' => $day($fee->pay_date),
                         'method' => self::feeMethod($fee->payment_method),
                     ],
