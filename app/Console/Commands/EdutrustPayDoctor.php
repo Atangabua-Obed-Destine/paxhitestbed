@@ -14,7 +14,6 @@ use EdutrustPay\Contract\Signer;
 use EdutrustPay\Contract\Validator;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Schema;
 
 /**
  * Checks this institution can report before anyone waits for month end to
@@ -119,9 +118,9 @@ class EdutrustPayDoctor extends Command
             ? $this->pass('Contract copy', 'the one in vendor is the one this system came with')
             : $this->fail('Contract copy', $old);
 
-        Schema::hasColumn('edutrustpay_outbox', 'edition')
+        ($behind = app(UpdateCheck::class)->outbox()) === null
             ? $this->pass('Outbox', 'its table is up to date')
-            : $this->fail('Outbox', 'its table is not up to date. Run: php artisan migrate');
+            : $this->fail('Outbox', $behind);
     }
 
     private function checkConfiguration(): void

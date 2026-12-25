@@ -297,6 +297,17 @@ school(function (EtpSchool $s) {
     [$code, $text] = $output('edutrustpay:doctor');
     check('the doctor says it too, and goes on to the end', $code === 1 && str_contains($text, $contract) && str_contains($text, 'problem(s) found'), $text);
 
+    app()->bind(UpdateCheck::class, fn () => new UpdateCheck(outboxIsCurrent: false));
+
+    foreach (LastRuns::JOBS as $command) {
+        [$code, $text] = $output($command, ['period' => ['2019-05']]);
+        check("a migration not run: $command does its work and says what to run", $code === 0 && str_contains($text, 'Run: php artisan migrate') && ! str_contains($text, $contract), $text);
+    }
+
+    [$code, $text] = $output('edutrustpay:doctor');
+    check('and so does the doctor', $code === 1 && str_contains($text, 'Run: php artisan migrate'), $text);
+    app()->bind(UpdateCheck::class, fn () => new UpdateCheck($old, false));
+
     // The parts not sent, asked with a contract that knows no hospitals yet.
     file_put_contents($php, '<?php namespace EdutrustPay\Contract;
         final class Capability { public static function all(): array { return ["ledger", "budget", "bank_recon"]; } }
@@ -324,7 +335,7 @@ school(function (EtpSchool $s) {
         check('says it in words that can be read when no month is named', str_contains($page, 'Budget sheet prepared Could not be prepared, tried 1 second ago, and tried again during the day') && str_contains($page, 'Connection refused'), mb_substr($page, max(0, (int) strpos($page, 'Budget sheet prepared')), 200));
         check('says what went well', str_contains($page, '2 months looked at, 1 new or changed'));
         check('says what to know about the figures', str_contains($page, '15 000 FCFA have no way of paying recorded.'));
-        check('says what the last update still needs', str_contains($page, 'The last update of this system was not finished') && str_contains($page, $contract));
+        check('says what the last update still needs', str_contains($page, 'The last update of this system was not finished') && str_contains($page, $contract) && str_contains($page, 'Run: php artisan migrate'));
         check('lists no hospital parts', ! str_contains($page, 'pharmacy') && str_contains($page, 'bank recon'));
     }
 

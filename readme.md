@@ -134,10 +134,11 @@ php artisan edutrustpay:doctor
 ```
 
 The contract with the console is a package inside this repository, and what runs is
-the copy of it in `vendor`. The first line renews that copy. When it was forgotten,
-reports still go, by the older rules, and the settings page, the jobs and
-`edutrustpay:doctor` say so; `composer reinstall edutrustpay/reporting-contract`
-renews it whatever Composer thinks is there.
+the copy of it in `vendor`. The first line renews that copy;
+`composer reinstall edutrustpay/reporting-contract` renews it whatever Composer
+thinks is there. When that or the migration was forgotten, reports still go, by the
+older rules, and the jobs do not count as failed. The settings page, the jobs and
+`edutrustpay:doctor` say what is left to run.
 
 Whoever changes the package raises the version in its `composer.json` and in
 `composer.lock`. Otherwise `composer install` does not see that it changed.
