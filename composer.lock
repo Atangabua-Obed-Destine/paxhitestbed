@@ -1299,11 +1299,11 @@
         },
         {
             "name": "edutrustpay/reporting-contract",
-            "version": "1.11.0",
+            "version": "1.11.1",
             "dist": {
                 "type": "path",
                 "url": "./packages/reporting-contract",
-                "reference": "3a434ae154d1adccdd76d7275543215c1bdd057d"
+                "reference": "7f329264003056d73444348c452296a605621fbf"
             },
             "require": {
                 "ext-bcmath": "*",

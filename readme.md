@@ -161,7 +161,12 @@ php scripts/edutrustpay_jobs_test.php
 ```
 
 They run on the database in `.env`, make up their own school inside a transaction,
-take it back at the end, and send nothing.
+take it back at the end, and send nothing. The contract has a test of its own, the
+same as on the console:
+
+```
+php vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php packages/reporting-contract/tests/ContractTest.php
+```
 
 ## About Laravel
 
