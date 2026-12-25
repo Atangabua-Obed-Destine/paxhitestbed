@@ -204,7 +204,7 @@ class Search
             return [collect(), collect()];
         }
 
-        $first = '0';
+        $first = '(c.id is null)'; // nobody in particular; MySQL 8 takes a bare number for a column's position
         $bind = [];
         if ($this->about) {
             $first = '(about_type = ? and about_id = ?)';
