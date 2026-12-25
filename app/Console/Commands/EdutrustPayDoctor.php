@@ -12,13 +12,15 @@ use EdutrustPay\Contract\ContractVersion;
 use EdutrustPay\Contract\Signer;
 use EdutrustPay\Contract\Validator;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Checks this institution can report before anyone waits for month end to
  * discover it cannot.
  *
- * Three things get verified, in the order they fail in practice:
+ * Four things get verified, in the order they fail in practice:
  *
  *   1. THE CONTRACT ITSELF. The shared package is re-signed against its
  *      published test vectors here. If this codebase's serialisation has drifted
@@ -31,12 +33,15 @@ use Illuminate\Support\Facades\Http;
  *      computed would otherwise mean either a failed push or, far worse, a zero
  *      standing in for a figure nobody can measure.
  *
- *   3. WHETHER THE ENDPOINT IS THERE. Last, because it is the only one somebody
+ *   3. WHETHER THE LAST UPDATE WAS FINISHED. The copy of the contract in vendor
+ *      and the outbox table are not part of the code, and are easily forgotten.
+ *
+ *   4. WHETHER THE ENDPOINT IS THERE. Last, because it is the only one somebody
  *      can fix by waiting.
  *
- * Written as a command rather than a test on purpose: this repository's test
- * suite does not currently run (14 of its 16 tests error before any of this was
- * added), and a check nobody can execute is not a check.
+ * Written as a command rather than a test on purpose: it checks this very
+ * installation, with its own settings, books and network. How the figures are
+ * worked out is tested by scripts/edutrustpay_*_test.php.
  */
 class EdutrustPayDoctor extends Command
 {
@@ -54,6 +59,7 @@ class EdutrustPayDoctor extends Command
         $this->newLine();
 
         $this->checkContractVectors();
+        $this->checkUpdateFinished();
         $this->checkConfiguration();
         $this->checkLedger($period);
         $this->checkPayload($builder, $validator, $period);
@@ -106,6 +112,39 @@ class EdutrustPayDoctor extends Command
             : $this->fail('Contract vectors', 'Serialisation has drifted: '.implode(', ', $drifted));
     }
 
+    /**
+     * The contract runs from vendor, as a copy of packages/reporting-contract.
+     * Composer does not renew that copy with an ordinary install, because the
+     * package keeps its version. And the outbox needs its migrations.
+     */
+    private function checkUpdateFinished(): void
+    {
+        $installed = $this->contractFiles(base_path('vendor/edutrustpay/reporting-contract'));
+        $shipped = $this->contractFiles(base_path('packages/reporting-contract'));
+
+        array_diff_assoc($shipped, $installed) === []
+            ? $this->pass('Contract copy', 'the one in vendor is the one this system came with')
+            : $this->fail('Contract copy', 'vendor holds an older copy. Run: composer reinstall edutrustpay/reporting-contract');
+
+        Schema::hasColumn('edutrustpay_outbox', 'edition')
+            ? $this->pass('Outbox', 'its table is up to date')
+            : $this->fail('Outbox', 'its table is not up to date. Run: php artisan migrate');
+    }
+
+    /** @return array<string, string> file => what it holds, whatever its line endings */
+    private function contractFiles(string $package): array
+    {
+        $files = [];
+
+        foreach (array_filter([$package.'/src', $package.'/schema'], 'is_dir') as $folder) {
+            foreach (File::allFiles($folder) as $file) {
+                $files[basename($folder).'/'.$file->getRelativePathname()] = md5(str_replace("\r\n", "\n", $file->getContents()));
+            }
+        }
+
+        return $files;
+    }
+
     private function checkConfiguration(): void
     {
         $settings = app(SettingsResolver::class)->resolve();
@@ -133,7 +172,7 @@ class EdutrustPayDoctor extends Command
             $this->fail('Capabilities', 'Not recognised by the contract: '.implode(', ', $unknown));
         } else {
             $this->pass('Capabilities', 'declaring '.implode(', ', $declared));
-            $this->note('not declared: '.(implode(', ', array_diff(Capability::all(), $declared)) ?: 'nothing'));
+            $this->note('not declared: '.(implode(', ', PeriodReportBuilder::notSent()) ?: 'nothing'));
         }
 
     }
@@ -195,6 +234,10 @@ class EdutrustPayDoctor extends Command
             // Warnings are not errors. They are exactly what the console needs
             // to be told, and the report is sent regardless.
             $this->note('will raise ['.$warning['code'].'] '.$warning['message']);
+        }
+
+        foreach ($builder->remarks($period) as $remark) {
+            $this->note($remark);
         }
     }
 
@@ -284,9 +327,9 @@ class EdutrustPayDoctor extends Command
             // console, on purpose — so say what to check rather than guessing.
             $this->fail('Credentials', sprintf(
                 'REJECTED (401). The key id or secret is wrong, has been rotated, or has been revoked. '
-                .'Ask the operator to reissue and update EDUTRUSTPAY_KEY_ID and EDUTRUSTPAY_SECRET. '
-                .'Current key id: %s',
-                (string) config('edutrustpay.key_id')
+                .'Ask the operator to reissue, then put the new ones in %s. Current key id: %s',
+                $settings['source'] === 'env' ? 'the .env file' : 'Settings, EdutrustPay Reporting',
+                (string) $settings['key_id']
             ));
 
             return;

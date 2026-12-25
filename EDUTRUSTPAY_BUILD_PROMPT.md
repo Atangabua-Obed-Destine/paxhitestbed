@@ -157,6 +157,9 @@ capabilities are even applicable. A `business` institution has no enrolment.
 
 ## 7. The Reporting Contract v1 — the core artefact
 
+> This is the plan as it was written. What this system sends today, and how, is in
+> [readme.md](readme.md), "Reports to the EdutrustPay console".
+
 **Design this before anything else.** Four codebases must agree on it. Everything
 else is downstream. Version it from day one (`contract_version: "1.0"`).
 

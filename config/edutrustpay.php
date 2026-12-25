@@ -109,8 +109,8 @@ return [
          *
          * Better to report nothing and have the console show "not yet
          * reporting", which is true, than a plausible number that is not.
-         * Declaring this properly needs either a monthly budget here or a
-         * year-to-date budget block in the contract.
+         * The year's budget, line by line, goes on its own as the budget sheet
+         * (edutrustpay:budget-sheet).
          */
         // 'budget',
     ],

@@ -70,16 +70,18 @@ class Kernel extends ConsoleKernel
          * console. Nothing reaches in here: outbound HTTPS only, no inbound
          * endpoint, no tunnel.
          *
-         * Three separate jobs on purpose:
+         * Separate jobs on purpose:
          *
-         *   report     builds last month once the books have had time to settle
+         *   report, daybook and budget-sheet
+         *              look at every month and prepare the ones that changed
          *   flush      delivers whatever is waiting, often, because this site's
-         *              connectivity comes and goes
+         *              connectivity comes and goes, and prepares again what could
+         *              not be prepared in the night
          *   heartbeat  says "still here" on the days there is nothing to send,
          *              without which a quiet month and a dead server look
          *              identical from the console
          *
-         * All three are no-ops unless EDUTRUSTPAY_ENABLED is true, so leaving
+         * All are no-ops unless EDUTRUSTPAY_ENABLED is true, so leaving
          * them scheduled on an unconfigured install costs nothing.
          */
         // Daily, not monthly: each looks at every month already sent, and at
