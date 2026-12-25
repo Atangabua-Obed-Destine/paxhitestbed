@@ -95,7 +95,10 @@ owed was as at the day it was written.
 
 A month that held money and has no entry left in the accounts is not sent over
 the good one: the settings page says so. If it is right that it is empty, run the
-job for that month with `--allow-empty`.
+job for that month with `--allow-empty`. The same for a daybook or a budget sheet that
+could still be made from receipts and payments: it would lack what only the accounts
+have. Once `edutrustpay:report` has gone with `--allow-empty` for the months the page
+names, the others follow the next night.
 
 ### The jobs
 

@@ -135,6 +135,37 @@ school(function (EtpSchool $s) {
     $wait('1 day');
     check('once the entries are back all is well', $night()['ok'] && $checkIn()['note'] === 'Alive.', LastRuns::of('report'));
 
+    echo "\n== With the accounts lost and the records still there ==\n";
+    DB::beginTransaction();
+    $line = $s->row('budget_lines', ['code' => 'T1', 'name' => 'Shop (test)', 'section' => 'income', 'status' => 1]);
+    $s->row('budgets', ['title' => 'Budget (test)', 'budget_code' => 'ETPT', 'is_institutional' => 1, 'fiscal_year' => '2019', 'start_date' => '2018-10-01', 'end_date' => '2019-07-31', 'total_amount' => 0]);
+    $s->booked('incomes', 6000, '2019-05-14', PaymentMethod::CASH, true, $line);
+    $s->entry('2018-12-15', ['bank' => 90000, 'capital' => -90000]);
+    $night();
+    $newest = fn () => DB::table('edutrustpay_outbox')->where('kind', '!=', 'heartbeat')->selectRaw('kind, period, MAX(sequence) as version')->groupBy('kind', 'period')->get()
+        ->mapWithKeys(fn ($i) => ["$i->kind $i->period" => (int) $i->version])->all();
+    $before = $newest();
+    check('daybooks and budget sheets were sent', isset($before['daybook 2019-05'], $before['budget_sheet 2019-05'], $before['budget_sheet 2018-11']), array_keys($before));
+    $held = DB::table('edutrustpay_outbox')->where('kind', 'report')->distinct()->orderBy('period')->pluck('period')->all();
+    DB::table('journal_entries')->where('fiscal_year_id', $s->year)->delete();
+    $now = Canonical::decode(Canonical::encode(app()->make(DaybookExporter::class)->document('2019-05')));
+    check('they would change', ! app()->make(DaybookExporter::class)->isEmpty($now) && app()->make(DaybookExporter::class)->changed(EdutrustPayOutbox::where(['kind' => 'daybook', 'period' => '2019-05'])->orderByDesc('sequence')->first(), $now), $now['lines']);
+    $lost = $night();
+    check('none of the three goes over what was sent', $newest() === $before, array_diff_assoc($newest(), $before));
+    check('the jobs say that they failed, and what to do if it was meant', ! $lost['ok'] && str_contains(LastRuns::of('daybook')['problems'][0]['detail'] ?? '', 'The entries of November 2018 are no longer in the accounts')
+        && str_contains(last(LastRuns::of('budget_sheet')['problems'])['detail'] ?? '', 'php artisan edutrustpay:report ' . implode(' ', $held) . ' --allow-empty'), [LastRuns::of('daybook')['problems'], LastRuns::of('budget_sheet')['problems']]);
+    EdutrustPayOutbox::where(['kind' => 'daybook', 'period' => '2019-05'])->update(['status' => EdutrustPayOutbox::PENDING]);
+    $payload = EdutrustPayOutbox::where(['kind' => 'daybook', 'period' => '2019-05'])->orderByDesc('sequence')->value('payload');
+    $run('edutrustpay:daybook', ['period' => ['2019-05']]);
+    check('nor over a good one that is still waiting here', EdutrustPayOutbox::where(['kind' => 'daybook', 'period' => '2019-05'])->orderByDesc('sequence')->value('payload') === $payload);
+    $run('edutrustpay:report', ['period' => $held, '--allow-empty' => true]);
+    $run('edutrustpay:flush', ['--only-deliver' => true]);
+    $after = $night();
+    check('meant, and said once for the reports: the rest follows', $after['ok'] && in_array('budget_sheet 2019-05 v' . ($before['budget_sheet 2019-05'] + 1), $after['queued'], true), $after);
+    DB::rollBack();
+    $wait('1 day');
+    check('and with the accounts there nothing is held back', $night() === ['ok' => true, 'queued' => []]);
+
     echo "\n== What the check-in counts as not getting through ==\n";
     $item = fn (string $kind, ?string $month, int $sequence, string $status) => $s->row('edutrustpay_outbox', ['kind' => $kind, 'period' => $month, 'sequence' => $sequence, 'payload' => '{}',
         'status' => $status, 'last_status_code' => $status === 'failed' ? 409 : 202, 'delivered_at' => $status === 'delivered' ? Carbon::now() : null, 'updated_at' => Carbon::now()]);
