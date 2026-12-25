@@ -43,7 +43,7 @@ class FeeYearService
      *     session: string,
      *     rows: list<array{level: string, category: string, expected: Money, collected: Money, owed: Money, overpaid: Money}>,
      *     students: array{paid: int, part_paid: int, not_paid: int, not_charged: int}
-     * }|null  null before any session has started
+     * }|null  null before any session has started, or any fee of it was billed
      */
     public function position(): ?array
     {
@@ -75,6 +75,11 @@ class FeeYearService
             $students[$fee->student_id] ??= ['collected' => 0, 'owed' => 0];
             $students[$fee->student_id]['collected'] += $fee->collected;
             $students[$fee->student_id]['owed'] += $fee->owed;
+        }
+
+        // Nothing billed is no position at all, not a position of nought.
+        if ($rows === []) {
+            return null;
         }
 
         foreach ($rows as &$row) {

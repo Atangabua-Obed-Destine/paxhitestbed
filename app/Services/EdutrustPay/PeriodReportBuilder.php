@@ -241,7 +241,7 @@ class PeriodReportBuilder implements MonthlyDocument
 
         // The fee position for the academic year, as at month end: expected,
         // collected, owed and overpaid, by programme and fee, and how many
-        // students have paid. Before any session, nothing is sent.
+        // students have paid. Before any session, or any fee of it, nothing is sent.
         if (in_array(Capability::FEES, $capabilities, true) && ($fees = (new FeeYearService($period, $this->fees))->position())) {
             $builder->fees($fees['session'], $fees['rows'], $fees['students']);
         }
@@ -373,9 +373,15 @@ class PeriodReportBuilder implements MonthlyDocument
         $remarks = [];
 
         $paid = $this->fees->waysOfPaying($asAt);
+        $fees = $this->fees->at($asAt);
+        $session = (new PeopleSummaryService($period))->session();
 
-        if (array_sum(array_column($this->fees->at($asAt), 'expected')) <= 0) {
-            $remarks[] = sprintf('No fee had been billed by %s, so fees billed and collected are not sent. What was received by then is in the daybook.', $day);
+        if (array_sum(array_column($fees, 'expected')) > 0 && $session && ! in_array((int) $session->id, array_column($fees, 'session_id'), true)) {
+            $remarks[] = sprintf('No fee of the school year %s had been billed by %s, so the fees of that year are not sent.', $session->title, $day);
+        }
+
+        if (array_sum(array_column($fees, 'expected')) <= 0) {
+            $remarks[] = sprintf('No fee had been billed by %s, so fees billed and collected, and the fees of the school year, are not sent. What was received by then is in the daybook.', $day);
         } elseif ($paid['total'] <= 0) {
             $remarks[] = sprintf('No fee had been received by %s, so fees billed and collected are not sent. What was billed is in the fees of the school year.', $day);
         } elseif ($paid['unknown'] > 0) {
@@ -385,7 +391,7 @@ class PeriodReportBuilder implements MonthlyDocument
                     : 'They are left out of the share taken in cash.');
         }
 
-        $unbacked = -array_sum(array_map(fn ($fee) => min(0, $fee->collected), $this->fees->at($asAt)));
+        $unbacked = -array_sum(array_map(fn ($fee) => min(0, $fee->collected), $fees));
 
         if ($unbacked > 0) {
             $remarks[] = sprintf('%s of credit was used on other fees, and the payment it came from was cancelled since. It counts as owed again, as on the fees report here.', $amount($unbacked));

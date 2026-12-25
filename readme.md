@@ -61,8 +61,9 @@ What the fee figures mean, the same in every system that reports to EdutrustPay:
 - So collected less (expected less owed) is what was received and is set against
   no fee; the console shows exactly that. In the fee position of the year
   (`operational.fees`), expected less collected stays equal to owed less overpaid.
-- When nothing was billed by the end of the month, these figures are left out and
-  the settings page says why. They are never sent as zeros.
+- When nothing was billed by the end of the month, these figures and the fee
+  position of the year are left out and the settings page says why. They are never
+  sent as zeros.
 
 In this system:
 

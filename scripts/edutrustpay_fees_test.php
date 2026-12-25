@@ -139,6 +139,13 @@ school(function (EtpSchool $s) {
     echo "\n== Before anything is billed ==\n";
     check('the part is not sent, rather than sent as nothing', ! in_array('enrolment', ($none = $report('2018-09'))['capabilities'], true) && ! isset($none['operational']['collected'], $none['operational']['expected_fees']), $none['operational'] ?? null);
     check('and it says why', str_contains(implode(' ', $builder()->remarks('2018-09')), 'No fee had been billed by 30 September 2018'), $builder()->remarks('2018-09'));
+    check('nor are the fees of the year sent as zeros', ! in_array('fees', $none['capabilities'], true) && ! isset($none['operational']['fees']) && $builder()->errors($builder()->build('2018-09')) === [], $none['operational'] ?? null);
+    // Written past the ledger, so that nothing of it is left in the books of the checks below.
+    $last = $s->row('fees', ['student_enroll_id' => $s->student((int) DB::table('sessions')->where('title', 'ETP test 2017/2018')->value('id')), 'category_id' => $s->category,
+        'fee_amount' => 8000, 'paid_amount' => 0, 'assign_date' => '2018-09-01', 'due_date' => '2018-09-01']);
+    check('a new school year with no fee yet, after one that had some: the same', isset($report('2018-09')['operational']['fees']) && ! isset($report('2018-10')['operational']['fees'])
+        && str_contains(implode(' ', $builder()->remarks('2018-10')), 'No fee of the school year ETP test 2018/2019 had been billed by 31 October 2018'), $builder()->remarks('2018-10'));
+    DB::table('fees')->where('id', $last)->delete();
     $idle = $s->entry('2018-09-10', ['cash' => 1, 'sales' => -1]);
     $unpaid = $charge($s->student(), 9000, '2018-10-01');
     check('billed and nothing received yet: said too', ! in_array('enrolment', $report('2018-10')['capabilities'], true) && str_contains(implode(' ', $builder()->remarks('2018-10')), 'No fee had been received by 31 October 2018'), $builder()->remarks('2018-10'));
