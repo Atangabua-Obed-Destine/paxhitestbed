@@ -29,22 +29,54 @@ says whether it is sending, how the last night went, and has **Send reports now*
 How the figures are counted:
 
 - **What students owe** is counted once, fee by fee, on the last day of the
-  month: the fee less discounts, plus fines, less what was paid. The age of a
-  debt runs from the date it was due. Other customers come from the ledger. When
-  the ledger and the fees do not say the same, the fees are sent and the
-  difference is shown on the settings page.
+  month: the fee less discounts, plus fines, less what was paid. It is what the
+  Fees Report of this system says is outstanding. The age of a debt runs from the
+  date it was due. Other customers come from the ledger. When the ledger and the
+  fees do not say the same, the fees are sent and the difference is shown on the
+  settings page.
 - **Cash**: money in less money out in the daybook is the change in cash in the
   report. An entry and its reversal in the same month are both left out. A later
   reversal is a line with a minus.
-- **Way of paying** is the one recorded with the payment. It is never guessed.
-- **Share of fees in cash** is of the money whose way of paying is known. When
-  more than a fifth of it is not (`EDUTRUSTPAY_CASH_SHARE_MAX_UNKNOWN`), that part
-  of the report is left out.
+- **Way of paying** is the one recorded with the payment. It is never guessed: a
+  fee paid in two ways has a line for each in the daybook, and a payment no
+  receipt speaks for has none.
 - **Staff cost** is the salaries paid for the month, with the employer's share and
   before loan repayments are taken off. **Taxes and social insurance** is what was
   kept back and not yet paid over on the last day of the month.
 - **Budget sheet**: money on no budget line is shown as "Not on a budget line".
   With the part "Other", the sheet adds up to the daybook.
+
+What the fee figures mean, the same in every system that reports to EdutrustPay:
+
+- `collected`: all money received for fees and kept, up to the end of the month:
+  money set against fees, money held as credit or paid ahead, and money paid
+  before the school began to use the system (it was received). Using a credit is
+  not receiving money again. A refund takes the money off on the day of the
+  refund.
+- `collection_rate`: the part of what was billed that has been paid: (expected
+  less owed) divided by expected, between 0 and 1. Money paid ahead does not
+  raise it.
+- `cash_share`: of the money received with a known way of paying, the part in
+  notes and coins; credit used and money from before the system are not in it.
+- So collected less (expected less owed) is what was received and is set against
+  no fee; the console shows exactly that. In the fee position of the year
+  (`operational.fees`), expected less collected stays equal to owed less overpaid.
+- When nothing was billed by the end of the month, these figures are left out and
+  the settings page says why. They are never sent as zeros.
+
+In this system:
+
+- An applicant's admission fee is in `collected` from the day it was paid. It is
+  billed, and no longer set against no fee, once the applicant is enrolled.
+- A payment cancelled after its month was closed counts until the day it was
+  cancelled, as in the ledger. One cancelled while its month is open was never
+  there.
+- Money from before the system is typed here with its own day and way of paying,
+  so it cannot be told from other payments and is in `cash_share` too.
+- When more than a fifth of the money has no known way of paying
+  (`EDUTRUSTPAY_CASH_SHARE_MAX_UNKNOWN`), `cash_share` would be a guess. The
+  contract does not take the others without it, so all of them are left out. The
+  same when no fee has been received yet.
 
 What this system cannot work out is left out, and the console says it is not
 sent. It is never sent as zero.
@@ -108,6 +140,7 @@ more the first night, and the console may ask about old months that changed.
 ```
 php scripts/edutrustpay_daybook_test.php
 php scripts/edutrustpay_report_test.php
+php scripts/edutrustpay_fees_test.php
 php scripts/edutrustpay_budget_sheet_test.php
 php scripts/edutrustpay_jobs_test.php
 ```

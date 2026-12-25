@@ -58,12 +58,19 @@ school(function (EtpSchool $s) {
         $credits->processRefund($credits->approveRefund($credits->requestRefund($credit->fresh(), 'Left the school')), $way);
     };
 
+    // All the fee money the ledger has by a day, in cents: received, less given back.
+    $inLedger = fn (string $day) => (int) round(100 * DB::table('journal_entry_lines as l')->join('journal_entries as e', 'e.id', '=', 'l.journal_entry_id')
+        ->leftJoin('journal_entries as o', 'o.id', '=', 'e.reversed_entry_id')->join('chart_of_accounts as a', 'a.id', '=', 'l.account_id')
+        ->where('a.class_number', 5)->where('e.is_posted', 1)->where('e.fiscal_year_id', $s->year)->where('e.entry_date', '<=', $day)
+        ->whereIn(DB::raw('COALESCE(o.reference_type, e.reference_type)'), ['fee', 'fee_receipt', 'payment_plan_payment', 'student_credit_receipt', 'student_credit_refund'])
+        ->sum(DB::raw('l.debit - l.credit')));
+
     // Built afresh each time: the services keep what they have read.
     $builder = fn () => app()->make(PeriodReportBuilder::class);
     $report = fn (string $month) => Canonical::decode(Canonical::encode($builder()->build($month)));
     $collected = fn (string $month) => (float) ($report($month)['operational']['collected'] ?? -1);
     $of = fn (string $day, Fee $fee) => collect((new FeePositions())->at($day))->firstWhere('id', $fee->id);
-    $kept = fn (string $day) => array_sum(array_column(($p = new FeePositions())->at($day), 'collected')) + $p->paidAhead($day);
+    $kept = fn (string $day) => (new FeePositions())->received($day);
     $apart = fn (string $day) => app()->make(OwedService::class)->againstLedger($day)['difference'];
 
     echo "\n== Money given back to a student ==\n";
@@ -98,6 +105,45 @@ school(function (EtpSchool $s) {
     check('20,000 of 30,000 used, the other 10,000 given back: 230,000 collected', [$collected('2019-03'), $collected('2019-04')] === [240000.0, 230000.0], [$collected('2019-03'), $collected('2019-04')]);
     check('the share in cash is of what came in, 220,000 of 295,000', $report('2019-04')['operational']['cash_share'] === '0.7458', $report('2019-04')['operational']['cash_share'] ?? null);
     check('fees and ledger agree at the end', $apart('2019-04-30') === 0, $apart('2019-04-30'));
+
+    echo "\n== Collected, and the part of it that pays what was billed ==\n";
+    $part = fn (string $month) => collect($report($month)['operational'])->only(['expected_fees', 'collected', 'collection_rate'])->all();
+    check('March: 230,000 billed and none of it owed, 240,000 received with what is held', $part('2019-03') === ['collected' => '240000.00', 'collection_rate' => '1.0000', 'expected_fees' => '230000.00'], $part('2019-03'));
+    $debt = $charge($s->student(), 170000, '2019-04-01');
+    $on('2019-04-03');
+    $ahead = $credits->createPrepayment($debt->fresh(), 100000, ['pay_date' => '2019-04-03', 'payment_method' => CASH]);
+    check('170,000 more billed and unpaid, 100,000 more paid ahead: 230,000 of 400,000 is paid, not 330,000', $part('2019-04') === ['collected' => '330000.00', 'collection_rate' => '0.5750', 'expected_fees' => '400000.00'], $part('2019-04'));
+    $april = $report('2019-04');
+    check('collected less what is no longer owed is what pays no fee: the 100,000', (float) $april['operational']['collected'] - ((float) $april['operational']['expected_fees'] - (float) $april['financial']['receivables']['total']) === 100000.0, $april['operational']);
+    $on('2019-04-04');
+    $credits->applyToFee($ahead->fresh(), $debt->fresh(), 70000);
+    check('70,000 of it is used: nothing more is received, and more of what was billed is paid', $part('2019-04') === ['collected' => '330000.00', 'collection_rate' => '0.7500', 'expected_fees' => '400000.00'], $part('2019-04'));
+    $gift = $credits->createManualCredit((int) DB::table('student_enrolls')->where('id', $debt->student_enroll_id)->value('student_id'), 60000, 'Bursary');
+    $credits->applyToFee($gift, $debt->fresh(), 60000);
+    check('a credit the school gives is no money received either', $part('2019-04') === ['collected' => '330000.00', 'collection_rate' => '0.9000', 'expected_fees' => '400000.00'], $part('2019-04'));
+    check('it is all the fee money in the ledger', (int) round(100 * $collected('2019-04')) === $inLedger('2019-04-30'), [$collected('2019-04'), $inLedger('2019-04-30')]);
+    check('in the year\'s position expected less collected is owed less overpaid', ($y = $april['operational']['fees']) && (float) $y['expected'] - (float) $y['collected'] === (float) $y['owed'] - (float) $y['overpaid']);
+
+    // An applicant pays the admission fee in May and is enrolled in June.
+    $stub = $s->row('student_enrolls', ['student_id' => null, 'program_id' => $s->programme, 'session_id' => null, 'status' => 0]);
+    $admission = $charge($stub, 21000, '2019-05-02');
+    $on('2019-05-03');
+    DB::table('fees')->where('id', $admission->id)->update(['paid_amount' => 21000, 'pay_date' => '2019-05-03', 'payment_method' => MOMO, 'status' => 1]);
+    $s->row('payment_receipts', ['fee_id' => $admission->id, 'payment_date' => '2019-05-03', 'amount' => 21000, 'payment_method' => MOMO, 'verification_status' => 'approved']);
+    app(FeeLedgerPosting::class)->resync($admission->fresh());
+    check('the fee of an applicant is in the ledger as well', (int) round(100 * $collected('2019-05')) === $inLedger('2019-05-31'), [$collected('2019-05'), $inLedger('2019-05-31')]);
+    check('an applicant\'s fee is received and not billed to any student', $part('2019-05') === ['collected' => '351000.00', 'collection_rate' => '0.9000', 'expected_fees' => '400000.00'], $part('2019-05'));
+    DB::table('fees')->where('id', $admission->id)->update(['student_enroll_id' => $s->student()]);
+    check('once enrolled it is billed too, and what was collected in May does not move', $part('2019-05') === ['collected' => '351000.00', 'collection_rate' => '0.9050', 'expected_fees' => '421000.00'], $part('2019-05'));
+
+    echo "\n== Before anything is billed ==\n";
+    check('the part is not sent, rather than sent as nothing', ! in_array('enrolment', ($none = $report('2018-09'))['capabilities'], true) && ! isset($none['operational']['collected'], $none['operational']['expected_fees']), $none['operational'] ?? null);
+    check('and it says why', str_contains(implode(' ', $builder()->remarks('2018-09')), 'No fee had been billed by 30 September 2018'), $builder()->remarks('2018-09'));
+    $idle = $s->entry('2018-09-10', ['cash' => 1, 'sales' => -1]);
+    $unpaid = $charge($s->student(), 9000, '2018-10-01');
+    check('billed and nothing received yet: said too', ! in_array('enrolment', $report('2018-10')['capabilities'], true) && str_contains(implode(' ', $builder()->remarks('2018-10')), 'No fee had been received by 31 October 2018'), $builder()->remarks('2018-10'));
+    DB::table('journal_entries')->where('id', $idle)->delete();
+    $unpaid->delete();
 
     // Each way of paying on its own line: day, amount, way.
     $daybook = fn (string $month) => Canonical::decode(Canonical::encode(app()->make(DaybookExporter::class)->document($month)));
@@ -153,7 +199,7 @@ school(function (EtpSchool $s) {
     check('January still says both ways', $lines('2019-01', $slip) === $january && $january === [['08', 50000.0, 'cash'], ['08', 30000.0, 'mobile_money']], $lines('2019-01', $slip));
     check('May takes both back and puts the cash in again: 30,000 less by mobile money', collect($lines('2019-05', $slip))->groupBy(2)->map->sum(1)->all() === ['cash' => 0.0, 'mobile_money' => -30000.0], $lines('2019-05', $slip));
     check('what was collected keeps it until the day it was taken back, as the ledger does', [$kept('2019-01-31'), $kept('2019-04-30'), $of('2019-04-30', $slip)->owed] === $before, [$before, $kept('2019-01-31'), $kept('2019-04-30'), $of('2019-04-30', $slip)]);
-    check('then the 30,000 is owed again', [$of('2019-05-06', $slip)->owed, $kept('2019-05-06')] === [3000000, $before[1] - 3000000], [$of('2019-05-06', $slip), $kept('2019-05-06')]);
+    check('then the 30,000 is owed again', [$of('2019-05-06', $slip)->owed, $kept('2019-05-06')] === [3000000, $kept('2019-05-05') - 3000000], [$of('2019-05-06', $slip), $kept('2019-05-05'), $kept('2019-05-06')]);
     check('and the month agrees with the ledger', $balanced('2019-01') && $balanced('2019-05'));
 
     $wrong = $charge($s->student(), 25000, '2019-03-04');
@@ -206,8 +252,8 @@ school(function (EtpSchool $s) {
     check('the credit is still used, so 90,000 is owed on a fee of 40,000', $of('2019-06-04', $empty)->owed === 9000000, $of('2019-06-04', $empty));
     check('and that is what goes, as on the fees report', $sent() === [$school(), $school()], [$sent(), $school()]);
     check('and it is said', str_contains(implode(' ', $builder()->remarks('2019-06')), '50 000 FCFA of credit was used on other fees'), $builder()->remarks('2019-06'));
-    // Since April: 60,000 kept of the 75,000 above, less the 30,000 taken back.
-    check('what was collected has no money that never came', $collected('2019-06') === $collected('2019-04') + 60000 - 30000, [$collected('2019-04'), $collected('2019-06')]);
+    // Since April: 60,000 kept of the 75,000 above and the applicant's 21,000, less the 30,000 taken back.
+    check('what was collected has no money that never came', $collected('2019-06') === $collected('2019-04') + 60000 + 21000 - 30000, [$collected('2019-04'), $collected('2019-06')]);
 
     // The same on the only fee of its kind: the contract takes no amount below zero.
     DB::table('fees')->where('id', $empty->id)->update(['category_id' => $s->row('fees_categories', ['title' => 'Uniform (test)', 'slug' => 'etp-test-uniform'])]);

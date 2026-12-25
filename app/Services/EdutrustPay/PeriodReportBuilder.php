@@ -303,14 +303,18 @@ class PeriodReportBuilder implements MonthlyDocument
     }
 
     /**
-     * Fees billed and received since the school started here, and how much of
-     * them came as physical cash.
+     * Fees billed and received since the school started here, the part of what
+     * was billed that has been paid, and how much came as physical cash.
+     *
+     * The part paid is what is no longer owed. What was received can be more:
+     * money paid ahead pays none of the fees billed, and does not raise it.
      *
      * The share is of the money whose way of paying is known. When too much of
      * it is not (edutrustpay.cash_share_max_unknown), the share would be a
      * guess, and the contract cannot carry the rest of this part without it, so
      * the part is left out: the numbers of students and the fees of the year
-     * are sent on their own anyway. The same before anything is billed.
+     * are sent on their own anyway. The same before anything is billed or
+     * received. remarks() says which it was.
      */
     private function addCollection(PayloadBuilder $builder, PeopleSummaryService $people, string $asAt): void
     {
@@ -322,13 +326,13 @@ class PeriodReportBuilder implements MonthlyDocument
             return;
         }
 
-        $collected = max(0, array_sum(array_column($fees, 'collected')) + $this->fees->paidAhead($asAt));
+        $paid = $billed - array_sum(array_column($fees, 'owed'));
 
         $builder->enrolment(
             array_sum($people->studentsByProgramme()),
             Cents::money($billed),
-            Cents::money($collected),
-            number_format(min(1, $collected / $billed), 4, '.', ''),
+            Cents::money(max(0, $this->fees->received($asAt))),
+            number_format(max(0, $paid / $billed), 4, '.', ''),
             $share
         );
     }
@@ -354,8 +358,9 @@ class PeriodReportBuilder implements MonthlyDocument
 
     /**
      * What somebody reading a month's figures should know about them, in plain
-     * words: money whose way of paying nobody recorded, and what students owe
-     * when the ledger and the fees do not say the same.
+     * words: why fees billed and collected are not sent, money whose way of
+     * paying nobody recorded, and what students owe when the ledger and the fees
+     * do not say the same.
      *
      * @return list<string>
      */
@@ -369,7 +374,11 @@ class PeriodReportBuilder implements MonthlyDocument
 
         $paid = $this->fees->waysOfPaying($asAt);
 
-        if ($paid['unknown'] > 0) {
+        if (array_sum(array_column($this->fees->at($asAt), 'expected')) <= 0) {
+            $remarks[] = sprintf('No fee had been billed by %s, so fees billed and collected are not sent. What was received by then is in the daybook.', $day);
+        } elseif ($paid['total'] <= 0) {
+            $remarks[] = sprintf('No fee had been received by %s, so fees billed and collected are not sent. What was billed is in the fees of the school year.', $day);
+        } elseif ($paid['unknown'] > 0) {
             $remarks[] = sprintf('%s of the %s received in fees by %s have no way of paying recorded. %s', $amount($paid['unknown']), $amount($paid['total']), $day,
                 self::tooManyUnknown($paid)
                     ? 'That is too much to say how much of the fees came in cash, so fees collected and the share in cash are not sent. Record how each fee was paid and they go.'

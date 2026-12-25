@@ -36,6 +36,9 @@ use Illuminate\Support\Facades\DB;
  * receipt and topped up in a later month is the one thing it cannot see: until
  * then it reads as unpaid.
  *
+ * WHAT CAME IN ALL TOGETHER is another question, asked of every fee and not only
+ * of those a student owes: received().
+ *
  * Loaded once and read for as many days as wanted. Amounts are in cents.
  */
 class FeePositions
@@ -46,10 +49,10 @@ class FeePositions
     /** @var array<int, object>|null */
     private ?array $fees = null;
 
-    /** @var array<int, list<array{day: string, cents: int, cash: bool, method: ?string}>> by fee id */
+    /** @var array<int, list<array{day: string, cents: int, cash: bool, method: ?string, back?: bool}>> by fee id; `back` is money given back */
     private array $events = [];
 
-    /** @var list<array{day: string, cents: int, cash: bool, method: ?string}> money taken in advance and held for a student, on no fee yet */
+    /** @var list<array{day: string, cents: int, cash: bool, method: ?string, back?: bool}> money taken in advance and held for a student, on no fee yet */
     private array $held = [];
 
     /**
@@ -96,8 +99,30 @@ class FeePositions
     }
 
     /**
-     * What had been received by a day for fees not billed yet: paid before the
-     * fee was assigned, or taken in advance and held for the student.
+     * All the money received for fees and kept, up to a day: money set against
+     * fees, money held as credit or paid ahead, and the fees of applicants who
+     * are not students yet. Using a credit is not receiving money again. Money
+     * given back is off from the day it was given back.
+     *
+     * It is the fee money the ledger has, whatever became of the fee since.
+     */
+    public function received(string $day): int
+    {
+        $this->load();
+        $received = 0;
+
+        foreach (array_merge([$this->held], array_values($this->events)) as $events) {
+            foreach ($events as $event) {
+                $received += ($event['cash'] || isset($event['back'])) && $event['day'] <= $day ? $event['cents'] : 0;
+            }
+        }
+
+        return $received;
+    }
+
+    /**
+     * What had been received by a day for students' fees not billed yet: paid
+     * before the fee was assigned, or taken in advance and held for the student.
      */
     public function paidAhead(string $day): int
     {
@@ -118,8 +143,8 @@ class FeePositions
     }
 
     /**
-     * How everything received up to a day was paid, fees not billed yet
-     * included. Credit moved between fees is not a payment and is not in it.
+     * How everything received up to a day was paid. Credit moved between fees is
+     * not a payment and is not in it.
      *
      * @return array{total: int, cash: int, unknown: int} `unknown` has no way of paying recorded
      */
@@ -128,7 +153,7 @@ class FeePositions
         $this->load();
         $sums = ['total' => 0, 'cash' => 0, 'unknown' => 0];
 
-        foreach (array_merge([$this->held], array_values(array_intersect_key($this->events, $this->fees))) as $events) {
+        foreach (array_merge([$this->held], array_values($this->events)) as $events) {
             foreach ($events as $event) {
                 if ($event['cash'] && $event['day'] <= $day) {
                     $sums['total'] += $event['cents'];
@@ -161,8 +186,14 @@ class FeePositions
             ->get();
 
         $this->fees = [];
-        $cash = (new FeeCash())->of();
-        $takenBack = (new FeeCash())->takenBack();
+
+        foreach ([(new FeeCash())->of(), (new FeeCash())->takenBack()] as $payments) {
+            foreach ($payments as $fee => $paid) {
+                foreach ($paid as $money) {
+                    $this->events[$fee][] = ['day' => $money['day'], 'cents' => $money['cents'], 'cash' => true, 'method' => $money['method']];
+                }
+            }
+        }
 
         foreach ($rows as $row) {
             $this->fees[$row->id] = (object) [
@@ -176,10 +207,6 @@ class FeePositions
                 'cancelled' => (int) $row->status === self::CANCELLED,
                 'expected' => (int) $row->status === self::CANCELLED ? 0 : Cents::of($row->expected),
             ];
-
-            foreach (array_merge($cash[$row->id] ?? [], $takenBack[$row->id] ?? []) as $paid) {
-                $this->events[$row->id][] = ['day' => $paid['day'], 'cents' => $paid['cents'], 'cash' => true, 'method' => $paid['method']];
-            }
         }
 
         $this->loadCredits($day);
@@ -231,7 +258,7 @@ class FeePositions
         foreach ($refunded->pluck('student_id')->unique() as $student) {
             foreach (app(StudentCreditLedger::class)->desired((int) $student)->where('kind', StudentCreditLedger::REFUND) as $refund) {
                 $credit = $refunded[$refund['student_credit_id']];
-                $event = ['day' => $refund['date'], 'cents' => -Cents::of($refund['amount']), 'cash' => false, 'method' => null];
+                $event = ['day' => $refund['date'], 'cents' => -Cents::of($refund['amount']), 'cash' => false, 'method' => null, 'back' => true];
 
                 if ($credit->source_type === StudentCredit::SOURCE_PREPAYMENT) {
                     $this->held[] = $event;
