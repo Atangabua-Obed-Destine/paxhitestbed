@@ -351,6 +351,9 @@
                         <a href="{{ route($route.'.index') }}" class="btn btn-secondary">
                             <i class="fas fa-arrow-left"></i> {{ __('btn_back') }}
                         </a>
+                        @if(in_array($row->status, ['approved', 'rejected'], true))
+                            @include('partials.whatsapp-button', ['kind' => 'answer-multi', 'id' => $row->id, 'waClass' => 'btn btn-success'])
+                        @endif
                     </div>
                 </div>
             </div>

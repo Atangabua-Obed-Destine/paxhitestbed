@@ -177,6 +177,7 @@
 .pax-done b { display: block; font-size: 15px; font-weight: 800; color: #0f172a; }
 .pax-done small { display: block; margin-top: 4px; color: #475467; font-size: 12.5px; }
 .pax-task-big { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; margin: 10px 0; border-radius: 12px; border: 1px solid #0e7490; color: #0e7490 !important; font-weight: 800; text-decoration: none !important; background: #fff; }
+button.pax-task-big { width: 100%; font: inherit; font-weight: 800; cursor: pointer; }
 .pax-task-links { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; }
 .pax-task-link { border: 0; background: transparent; padding: 4px 2px; color: #155e75 !important; font-weight: 700; font-size: 12.5px; cursor: pointer; text-decoration: none !important; }
 .pax-receipt-img { display: block; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; background: #f8fafc; }

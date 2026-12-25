@@ -131,6 +131,10 @@
         list.forEach(function (o) { var v = String(o[valueKey]); h += '<option value="' + esc(v) + '"' + (String(value) === v ? ' selected' : '') + '>' + esc(o[labelKey]) + '</option>'; });
         return h;
     };
+    // The window itself is the page's (resources/views/partials/whatsapp-send.blade.php).
+    var whatsapp = function (kind, id, label) {
+        return id ? '<button type="button" class="pax-task-big" data-wa="' + esc(kind) + '" data-wa-id="' + esc(id) + '"><i class="fab fa-whatsapp" aria-hidden="true"></i> ' + esc(label) + '</button>' : '';
+    };
     var tick = function (id, text, on) {
         return '<label class="pax-task-tick"><input type="checkbox" id="' + id + '"' + (on ? ' checked' : '') + '><span>' + esc(text) + '</span></label>';
     };
@@ -346,7 +350,8 @@
                     + (r.applied && r.applied.length > 1 ? '<small>' + esc(r.applied.join(' · ')) + '</small>' : '')
                     + (r.credit > 0 ? '<small>' + esc(fill(T.p_credit, { amount: money(r.credit) })) + '</small>' : '')
                     + '<small>' + esc(r.owed_now > 0.005 ? fill(T.p_owes_now, { amount: money(r.owed_now) }) : T.p_owes_none) + '</small></div>'
-                    + '<a class="pax-task-big" href="' + esc(r.receipt_url) + '" target="_blank" rel="noopener"><i class="fas fa-print" aria-hidden="true"></i> ' + esc(T.p_receipt) + '</a>',
+                    + '<a class="pax-task-big" href="' + esc(r.receipt_url) + '" target="_blank" rel="noopener"><i class="fas fa-print" aria-hidden="true"></i> ' + esc(T.p_receipt) + '</a>'
+                    + whatsapp('receipt', r.fee_id, T.p_whatsapp),
                 back: { label: T.close, fn: close },
                 next: { label: T.p_another, fn: function () { s.data = null; s.spread = null; s.amount = ''; who(''); } }
             });
@@ -370,11 +375,14 @@
                 one(0);
             });
         }
+        // The one just answered, not the one now on screen: so the button says who.
+        function tell() { return s.tell ? whatsapp('answer-' + s.tell.type, s.tell.id, fill(T.r_tell, { name: s.tell.who })) : ''; }
         function allDone(text) {
-            screen({ name: '', html: '<div class="pax-done"><i class="fas fa-check-circle" aria-hidden="true"></i><b>' + esc(text) + '</b></div>', next: { label: T.close, fn: close } });
+            screen({ name: '', html: '<div class="pax-done"><i class="fas fa-check-circle" aria-hidden="true"></i><b>' + esc(text) + '</b></div>' + tell(), next: { label: T.close, fn: close } });
         }
         function one(i, msg, kind) {
             s.i = i;
+            if (kind !== 'ok') { s.tell = null; }
             var q = s.queue[i];
             if (!q) { return allDone(T.r_done_all); }
             busy();
@@ -396,7 +404,7 @@
             var facts = [[T.r_paid_on, r.paid_on], [T.r_method, r.method], [T.r_ref, r.reference], [T.r_sent, r.sent]].filter(function (l) { return l[1]; });
             screen({
                 name: fill(T.r_of, { n: s.i + 1, t: n }),
-                html: '<div class="pax-card"><b>' + esc(r.who) + (r.applicant ? ' <span class="pax-tag">' + esc(T.r_applicant) + '</span>' : '') + '</b><small>' + esc([r.ident, r.programme].filter(Boolean).join(' · ')) + '</small></div>'
+                html: (kind === 'ok' && s.tell ? note(msg, 'ok') + tell() : '') + '<div class="pax-card"><b>' + esc(r.who) + (r.applicant ? ' <span class="pax-tag">' + esc(T.r_applicant) + '</span>' : '') + '</b><small>' + esc([r.ident, r.programme].filter(Boolean).join(' · ')) + '</small></div>'
                     + '<div class="pax-sum"><small>' + esc(T.r_amount) + '</small><b>' + esc(money(r.amount)) + '</b></div>'
                     + (r.warnings || []).map(function (w) { return note(w, 'warn'); }).join('')
                     + '<dl class="pax-dl">' + facts.map(function (l) { return '<dt>' + esc(l[0]) + '</dt><dd>' + esc(l[1]) + '</dd>'; }).join('') + '</dl>'
@@ -406,7 +414,7 @@
                     }).join('') + '</div>' : '')
                     + '<div class="pax-task-h">' + esc(T.r_file) + '</div>' + fileHtml(r.file)
                     + '<div class="pax-task-links"><button type="button" class="pax-task-link" id="pax_r_skip">' + esc(T.r_skip) + ' →</button><a class="pax-task-link" href="' + esc(r.screen) + '">' + esc(T.r_screen) + '</a></div>'
-                    + '<div class="pax-task-err">' + note(msg, kind) + '</div>',
+                    + '<div class="pax-task-err">' + (kind === 'ok' && s.tell ? '' : note(msg, kind)) + '</div>',
                 back: { label: T.r_refuse, danger: true, fn: refuse },
                 next: { label: T.r_approve, fn: approve },
                 click: function (e) { if (e.target.id === 'pax_r_skip') { one(s.i + 1); } }
@@ -467,6 +475,7 @@
         function decided(err, res) {
             if (!cur || cur.key !== 'receipts') { return; }
             if (err) { return drawOne(err); }
+            s.tell = { type: s.r.type, id: s.r.id, who: s.r.who };
             s.queue.splice(s.i, 1);
             A.refresh();
             if (!s.queue.length) { return allDone(res.message + ' ' + T.r_done_all); }

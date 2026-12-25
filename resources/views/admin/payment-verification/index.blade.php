@@ -263,6 +263,9 @@
                                                 <a href="{{ route($route.'.show', [$row->payment_type, $row->id]) }}" class="btn btn-sm btn-info">
                                                     <i class="fas fa-eye"></i> {{ __('btn_view') }}
                                                 </a>
+                                                @if(in_array($status, ['approved', 'rejected'], true))
+                                                    @include('partials.whatsapp-button', ['kind' => 'answer-' . $row->payment_type, 'id' => $row->id, 'waIcon' => true, 'waClass' => 'btn btn-sm btn-outline-success', 'waAllowed' => true])
+                                                @endif
 
                                                 {{-- Undoing a payment moves money in the fee, the payment
                                                      account and the ledger, and can pull an application back

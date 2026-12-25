@@ -101,6 +101,10 @@
                         </tr>
                     </thead>
                     <tbody>
+                    @php
+                        $waReceipt = \App\Services\WhatsApp\MessageWriter::allowed(auth('web')->user(), 'receipt');
+                        $waRemind = \App\Services\WhatsApp\MessageWriter::allowed(auth('web')->user(), 'reminder');
+                    @endphp
                     @foreach( $rows as $key => $row )
                         @php
                             // Net of overpayment credit moved to another fee,
@@ -224,6 +228,13 @@
                                 </a>
                                 @endif
                                 @endcan
+                                @endif
+
+                                {{-- What they paid; and what they owe, all of it, not this row alone. --}}
+                                @if($row->studentEnroll && in_array((int) $row->status, [1, 2], true) && (float) $row->paid_amount > 0)
+                                @include('partials.whatsapp-button', ['kind' => 'receipt', 'id' => $row->id, 'waLabel' => __('Receipt on WhatsApp'), 'waIcon' => true, 'waClass' => 'btn btn-icon btn-light btn-sm', 'waAllowed' => $waReceipt])
+                                @elseif($row->studentEnroll && (int) $row->status === 0)
+                                @include('partials.whatsapp-button', ['kind' => 'reminder', 'id' => $row->studentEnroll->student_id, 'waLabel' => __('Fee reminder on WhatsApp'), 'waIcon' => true, 'waClass' => 'btn btn-icon btn-light btn-sm', 'waAllowed' => $waRemind])
                                 @endif
 
                                 @include($view.'.unpay-button')

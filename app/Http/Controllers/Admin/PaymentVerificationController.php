@@ -323,7 +323,7 @@ class PaymentVerificationController extends Controller
         ]);
 
         return $this->decided(app(\App\Services\PaymentReceiptDecision::class)
-            ->approve($this->kind($type), (int) $id, $request->verification_note, $request->payment_account_id));
+            ->approve($this->kind($type), (int) $id, $request->verification_note, $request->payment_account_id), $type, (int) $id);
     }
 
     /**
@@ -383,7 +383,7 @@ class PaymentVerificationController extends Controller
         ]);
 
         return $this->decided(app(\App\Services\PaymentReceiptDecision::class)
-            ->reject($this->kind($type), (int) $id, $request->verification_note));
+            ->reject($this->kind($type), (int) $id, $request->verification_note), $type, (int) $id);
     }
 
     /** The routes take any word; anything but fee or installment always meant a multi-payment. */
@@ -393,11 +393,18 @@ class PaymentVerificationController extends Controller
     }
 
     /** The decision's message as the screen always showed it: back to the list once done, else where it was. */
-    protected function decided(array $result)
+    protected function decided(array $result, $type, int $id)
     {
         $flash = ['success' => 'addSuccess', 'info' => 'addInfo', 'warning' => 'addWarning'][$result['flash']] ?? 'addError';
         Flasher::$flash($result['message']);
 
-        return $result['ok'] ? redirect()->route($this->route . '.index') : redirect()->back();
+        if (!$result['ok']) {
+            return redirect()->back();
+        }
+
+        // Offered on the list that follows; nothing is sent unless they press it.
+        return redirect()->route($this->route . '.index')->with('wa_offer', [
+            'kind' => 'answer-' . $this->kind($type), 'id' => $id,
+        ]);
     }
 }

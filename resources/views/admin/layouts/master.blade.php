@@ -304,6 +304,8 @@
                     </div>
                     @endif
 
+                    @include('partials.whatsapp-offer')
+
                     <!-- Start Content-->
                     @yield('content')
                     <!-- End Content-->
@@ -376,6 +378,7 @@
     @include('components.dynamic-popup', ['area' => 'admin_portal'])
 
     @include('components.activity-bubble', ['portal' => 'staff'])
+    @include('partials.whatsapp-send')
     {{-- Says a click landed, and stops the same form being sent twice. --}}
     @include('partials.loading-screen')
 

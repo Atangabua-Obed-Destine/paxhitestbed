@@ -1328,6 +1328,9 @@
                             <div class="tab-pane fade" id="pills-fees" role="tabpanel" aria-labelledby="pills-fees-tab">
                                 <!-- [ Data table ] start -->
                                 @isset($fees)
+                                @if($fees->whereIn('status', ['0', '2'])->isNotEmpty())
+                                <div class="mb-3">@include('partials.whatsapp-button', ['kind' => 'reminder', 'id' => $row->id, 'waLabel' => __('Fee reminder on WhatsApp')])</div>
+                                @endif
                                 <div class="table-responsive">
                                     <table id="basic-table" class="display table nowrap table-striped table-hover" style="width:100%">
                                         <thead>

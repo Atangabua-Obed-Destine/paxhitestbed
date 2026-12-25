@@ -456,7 +456,10 @@ class PaymentPlanController extends Controller
                 return redirect()->route('admin.fees-student.print', ['id' => $plan->fee_id]);
             }
 
-            return redirect()->route($this->route.'.show', $id);
+            $back = redirect()->route($this->route.'.show', $id);
+
+            // Offered on the page that follows; nothing is sent unless they press it.
+            return $plan->fee_id ? $back->with('wa_offer', ['kind' => 'receipt', 'id' => (int) $plan->fee_id]) : $back;
 
         } catch (\DomainException $e) {
             // The money was refused for a reason worth reading — the balance, a

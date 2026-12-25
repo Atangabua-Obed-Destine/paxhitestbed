@@ -254,6 +254,8 @@ class ReceivePayment
             'applied' => $result['applied'],
             'credit' => $result['credit'],
             'receipt_url' => route('admin.fees-student.print', ['id' => $fee->id]),
+            // The fee whose receipt can go to the student on WhatsApp.
+            'fee_id' => $fee->id,
             'owed_now' => $this->student($student)['owed'],
         ];
     }

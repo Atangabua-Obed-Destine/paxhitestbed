@@ -465,6 +465,9 @@
                             @php
                                 $status = $payment_type == 'fee' ? $row->verification_status : $row->status;
                             @endphp
+                            @if(in_array($status, ['approved', 'rejected'], true))
+                                @include('partials.whatsapp-button', ['kind' => 'answer-' . $payment_type, 'id' => $row->id, 'waClass' => 'btn btn-success'])
+                            @endif
                             @if($status == 'pending')
                                 <div class="pv-decision">
                                     <button type="button" class="btn btn-danger" data-toggle="modal" data-target="#rejectModal">

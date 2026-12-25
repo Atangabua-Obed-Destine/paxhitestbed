@@ -98,7 +98,7 @@ class Tasks
             'p_leftover' => __(':amount is more than everything this student owes.'),
             'p_leftover_tick' => __('I have checked this with the student. Hold the rest as credit.'),
             'p_check' => __('Check and save'), 'p_check_tick' => __('I have received :amount from :name and the figures above are right.'),
-            'p_save' => __('Save the payment'), 'p_done' => __('Payment saved'), 'p_receipt' => __('Print the receipt'),
+            'p_save' => __('Save the payment'), 'p_done' => __('Payment saved'), 'p_receipt' => __('Print the receipt'), 'p_whatsapp' => __('Send the receipt on WhatsApp'),
             'p_owes_now' => __('Still owes :amount'), 'p_owes_none' => __('Owes nothing more'), 'p_another' => __('Receive another payment'),
             'p_credit' => __(':amount held as credit'), 'p_need_amount' => __('Type the amount received.'), 'p_need_method' => __('Say how they paid.'),
             'p_need_fee' => __('Choose the fee.'), 'p_need_tick' => __('Tick the box to say the money is to be held as credit, or lower the amount.'),
@@ -115,7 +115,7 @@ class Tasks
             'r_vnote' => __('Note for the record'), 'r_why' => __('Why is it refused? The student sees this.'),
             'r_reasons' => [__('The receipt cannot be read.'), __('The amount does not match the receipt.'), __('This payment is not in our account.'), __('This receipt was already used.')],
             'r_refuse_go' => __('Refuse this receipt'), 'r_next' => __('Next receipt'), 'r_applicant' => __('Applicant'),
-            'r_done_all' => __('All the receipts are checked.'),
+            'r_done_all' => __('All the receipts are checked.'), 'r_tell' => __('Tell :name on WhatsApp'),
 
             // Send a payment receipt
             's_which' => __('What did you pay?'), 's_none' => __('You have no fee that takes a receipt now.'),

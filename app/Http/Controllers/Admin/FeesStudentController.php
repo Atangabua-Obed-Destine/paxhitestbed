@@ -962,7 +962,7 @@ class FeesStudentController extends Controller
                     Flasher::addWarning(\App\Services\FeePaymentDesk::unmappedWarning($types));
                 }
 
-                return redirect()->back();
+                return redirect()->back()->with('wa_offer', ['kind' => 'receipt', 'id' => (int) $existing->id]);
             }
 
             $twin = Fee::where('student_enroll_id', $request->student)
@@ -1071,7 +1071,7 @@ class FeesStudentController extends Controller
                 Flasher::addWarning(\App\Services\FeePaymentDesk::unmappedWarning($types));
             }
 
-            return redirect()->back();
+            return redirect()->back()->with('wa_offer', ['kind' => 'receipt', 'id' => (int) $fee->id]);
         }
         catch(\Exception $e){
             DB::rollBack();

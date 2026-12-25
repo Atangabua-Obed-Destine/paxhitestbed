@@ -61,6 +61,7 @@
         .toolbar{max-width:820px;margin:14px auto;text-align:right;padding:0 8px}
         .toolbar button,.toolbar a{border:0;background:#224abe;color:#fff;padding:7px 13px;border-radius:4px;text-decoration:none;font-size:13px;cursor:pointer;margin-left:6px}
         .toolbar a.secondary{background:#6c757d}
+        .toolbar .wa{background:#0f7a41}
 
         .sheet{max-width:820px;margin:0 auto 28px;background:#fff;padding:16px 24px 12px;box-shadow:0 6px 24px rgba(0,0,0,.08);font-size:11px;line-height:1.3}
 
@@ -161,6 +162,7 @@
 <div class="toolbar">
     <a href="{{ url()->previous() }}" class="secondary">&larr; {{ __('Back') }}</a>
     <button onclick="window.print()">{{ __('Print') }}</button>
+    @include('partials.whatsapp-button', ['kind' => 'receipt', 'id' => $fee->id, 'waClass' => 'wa'])
 </div>
 
 <div class="sheet">
@@ -391,5 +393,6 @@ document.querySelectorAll('.masthead .letterhead p').forEach(function (p) {
     }
 });
 </script>
+@include('partials.whatsapp-send')
 </body>
 </html>

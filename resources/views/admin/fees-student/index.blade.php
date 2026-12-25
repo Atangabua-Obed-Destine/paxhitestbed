@@ -62,6 +62,7 @@
                         </tr>
                     </thead>
                     <tbody>
+                    @php $waRemind = \App\Services\WhatsApp\MessageWriter::allowed(auth('web')->user(), 'reminder'); @endphp
                     @forelse( $rows as $key => $row )
                         @php
                             $display_paid = min((float) $row->paid_amount, (float) $row->total_amount);
@@ -153,6 +154,11 @@
                                 </a>
                                 @endif
                                 @endcan
+                                @endif
+
+                                {{-- About everything this student owes, not this row alone. --}}
+                                @if(($row->status == 0 || $row->status == 2) && $row->studentEnroll)
+                                @include('partials.whatsapp-button', ['kind' => 'reminder', 'id' => $row->studentEnroll->student_id, 'waLabel' => __('Fee reminder on WhatsApp'), 'waIcon' => true, 'waClass' => 'btn btn-icon btn-light btn-sm', 'waAllowed' => $waRemind])
                                 @endif
 
                                 @include($view.'.unpay-button')

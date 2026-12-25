@@ -1434,6 +1434,10 @@ Route::middleware(['auth:web', 'XSS', 'license'])->name('admin.')->namespace('Ad
     // Application Setting
     Route::resource('setting/application-setting', 'ApplicationSettingController');
 
+    // "Send on WhatsApp": the message to read, and the note that it was opened (App\Services\WhatsApp\MessageWriter checks the right for each kind)
+    Route::get('whatsapp/{kind}/{id}', [\App\Http\Controllers\Admin\WhatsAppController::class, 'show'])->whereNumber('id')->name('whatsapp.show');
+    Route::post('whatsapp/{kind}/{id}', [\App\Http\Controllers\Admin\WhatsAppController::class, 'opened'])->whereNumber('id')->middleware('throttle:60,1')->name('whatsapp.opened');
+
     // The activity bubble (App\Services\Activity): its list, "Ask", and its settings
     Route::get('activity', [\App\Http\Controllers\ActivityController::class, 'staff'])->name('activity');
     Route::post('activity/ask', [\App\Http\Controllers\ActivityController::class, 'staffAsk'])->middleware('throttle:20,1')->name('activity.ask');
