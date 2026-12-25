@@ -132,10 +132,11 @@ run once by hand does not count: the page then says **Not known yet**.
 to, and whether the reference is that school's: copy both from the same page of the
 console. An older console gives no name, and then the test says so.
 
-Only the console's own word counts as delivered. When something else answers, such
-as the sign-in page of a hotspot, or when the school is switched off on the
-console, everything waits here and goes when that is over. What the console refused
-for another reason is prepared and sent again the next night.
+Only the console's own word counts as delivered, and as refused. Without internet,
+when something else answers, such as the sign-in page of a hotspot, or when the school
+is switched off on the console, everything waits here, however long, and goes when that
+is over. What the console refused for another reason is prepared and sent again the
+next night.
 
 A month that could not be prepared is tried again by the hourly delivery, up to
 six times a day, and so is a night the computer was off. Until it works, the

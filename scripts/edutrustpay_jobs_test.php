@@ -249,6 +249,32 @@ school(function (EtpSchool $s) {
     $again = EdutrustPayOutbox::where(['kind' => 'daybook', 'period' => '2019-04'])->orderByDesc('sequence')->first();
     check('a month an older version took for delivered goes again, under the same number', [$again->last_status_code, $again->status, $again->sequence] === [202, 'delivered', 1], [$again->last_status_code, $again->status, $again->sequence]);
 
+    echo "\n== No internet for a week ==\n";
+    $week = function ($answer) use ($s, $two, $wait, $outbox) {
+        $two();
+        $s->console(fn () => $answer ?? throw new Illuminate\Http\Client\ConnectionException('Could not resolve host'));
+
+        for ($hour = 0; $hour < 7 * 24; $hour++) {
+            $wait('1 hour');
+            $outbox->flush();
+        }
+    };
+    $week(null);
+    check('no answer at all is no refusal: both wait', [$states(), $outbox->problems()->count()] === [['pending', 'pending'], 0], [$states(), $outbox->problems()->count()]);
+    check('and it says so', str_contains($said(), 'No answer from the console'), $said());
+    $s->console();
+    $wait('12 hours');
+    $outbox->flush();
+    check('with the internet back both go', $states() === ['delivered', 'delivered'], $states());
+    $week($others['the sign-in page of a hotspot']);
+    check('a sign-in page all week: the same', $states() === ['pending', 'pending'], $states());
+    $week(Http::response('<html><body>502 Bad Gateway</body></html>', 502));
+    check('something on the way that says the console is not there: the same', $states() === ['pending', 'pending'], $states());
+    $week(Http::response(['message' => 'Server Error'], 500));
+    check('the console itself fails on it, twelve times: that is shown', $states() === ['failed', 'failed'], $states());
+    EdutrustPayOutbox::where('period', 'like', '2016%')->delete();
+    Carbon::setTestNow('2019-06-20 12:00:00');
+
     echo "\n== A month prepared again while it is being sent ==\n";
     foreach (['accepted' => 202, 'no answer' => null, 'refused' => 422] as $answer => $code) {
         $s->console();
