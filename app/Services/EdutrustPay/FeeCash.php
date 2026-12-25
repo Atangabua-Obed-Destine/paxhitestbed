@@ -92,6 +92,52 @@ class FeeCash
     }
 
     /**
+     * Payments taken back in a later month, once their own was closed: they
+     * counted until that day, as in the ledger, and as money given back does. One
+     * taken back while its month was open was never there; nor is it here.
+     *
+     * @return array<int, list<array{day: string, cents: int, method: ?string}>> by fee; what came in, and the same going out
+     */
+    public function takenBack(): array
+    {
+        $day = fn ($date) => substr((string) $date, 0, 10);
+        $back = [];
+        $add = function (int $fee, $on, $off, $amount, ?string $method) use (&$back, $day) {
+            $back[$fee][] = ['day' => $day($on), 'cents' => Cents::of($amount), 'method' => $method];
+            $back[$fee][] = ['day' => $day($off), 'cents' => -Cents::of($amount), 'method' => $method];
+        };
+
+        // The ledger takes back whatever entry the receipt was in, the day the receipt is.
+        $reversals = fn () => DB::table('journal_entries as back')->join('journal_entries as entry', 'entry.id', '=', 'back.reversed_entry_id')
+            ->where('back.is_posted', 1)->whereNull('back.deleted_at')
+            ->whereRaw("DATE_FORMAT(back.entry_date, '%Y-%m') > DATE_FORMAT(entry.entry_date, '%Y-%m')");
+
+        $receipts = DB::table('payment_receipts as r')->where('r.verification_status', 'reversed')->where('r.amount', '>', 0)
+            ->whereRaw("DATE_FORMAT(r.updated_at, '%Y-%m') > DATE_FORMAT(r.payment_date, '%Y-%m')")
+            ->whereExists(fn ($q) => $q->selectRaw('1')->fromSub($reversals()
+                ->leftJoin('fee_cash_parts as part', fn ($join) => $join->on('part.id', '=', 'entry.reference_id')->where('entry.reference_type', 'fee_receipt'))
+                ->whereIn('entry.reference_type', ['fee', 'fee_receipt'])
+                ->selectRaw("back.entry_date, CASE WHEN entry.reference_type = 'fee' THEN entry.reference_id ELSE part.fee_id END as fee_id"), 'b')
+                ->whereColumn('b.fee_id', 'r.fee_id')->whereRaw('b.entry_date = DATE(r.updated_at)'))
+            ->orderBy('r.id')->get(['r.fee_id', 'r.payment_date', 'r.updated_at', 'r.amount', 'r.payment_method']);
+
+        foreach ($receipts as $receipt) {
+            $add($receipt->fee_id, $receipt->payment_date, $receipt->updated_at, $receipt->amount, CashBook::feeMethod($receipt->payment_method));
+        }
+
+        $instalments = $reversals()->join('payment_plan_payments as pay', 'pay.id', '=', 'entry.reference_id')
+            ->join('payment_plan_installments as i', 'i.id', '=', 'pay.installment_id')->join('payment_plans as p', 'p.id', '=', 'i.payment_plan_id')
+            ->where('entry.reference_type', 'payment_plan_payment')->where('pay.status', 'reversed')
+            ->orderBy('pay.id')->get(['p.fee_id', 'pay.payment_date', 'back.entry_date', 'pay.amount', 'pay.payment_method']);
+
+        foreach ($instalments as $paid) {
+            $add($paid->fee_id, $paid->payment_date, $paid->entry_date, $paid->amount, CashBook::planMethod($paid->payment_method));
+        }
+
+        return $back;
+    }
+
+    /**
      * An amount by how it was paid, given the payments that stand behind it:
      * one part for each way and day. When the payments come to more than the
      * amount, it is one of them if exactly one way comes to it; otherwise how it

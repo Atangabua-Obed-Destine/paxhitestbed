@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\DB;
  * WHAT IT HAD RECEIVED is built from what is dated:
  *   - its receipts and payment plan instalments on their own day, and the rest
  *     of its cash on the day of its last payment (FeeCash);
+ *   - a payment taken back after its month was closed, until that day;
  *   - credit from another fee, on the day it was applied, taken off the fee it
  *     came from the same day;
  *   - money given back, off the fee it was paid too much on, or off what is
@@ -161,6 +162,7 @@ class FeePositions
 
         $this->fees = [];
         $cash = (new FeeCash())->of();
+        $takenBack = (new FeeCash())->takenBack();
 
         foreach ($rows as $row) {
             $this->fees[$row->id] = (object) [
@@ -175,7 +177,7 @@ class FeePositions
                 'expected' => (int) $row->status === self::CANCELLED ? 0 : Cents::of($row->expected),
             ];
 
-            foreach ($cash[$row->id] ?? [] as $paid) {
+            foreach (array_merge($cash[$row->id] ?? [], $takenBack[$row->id] ?? []) as $paid) {
                 $this->events[$row->id][] = ['day' => $paid['day'], 'cents' => $paid['cents'], 'cash' => true, 'method' => $paid['method']];
             }
         }

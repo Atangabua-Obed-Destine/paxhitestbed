@@ -63,6 +63,7 @@ school(function (EtpSchool $s) {
     $report = fn (string $month) => Canonical::decode(Canonical::encode($builder()->build($month)));
     $collected = fn (string $month) => (float) ($report($month)['operational']['collected'] ?? -1);
     $of = fn (string $day, Fee $fee) => collect((new FeePositions())->at($day))->firstWhere('id', $fee->id);
+    $kept = fn (string $day) => array_sum(array_column(($p = new FeePositions())->at($day), 'collected')) + $p->paidAhead($day);
     $apart = fn (string $day) => app()->make(OwedService::class)->againstLedger($day)['difference'];
 
     echo "\n== Money given back to a student ==\n";
@@ -144,13 +145,32 @@ school(function (EtpSchool $s) {
     $take($slip, 50000, '2019-01-08', CASH);
     $bounced = $take($slip, 30000, '2019-01-08', MOMO);
     $january = $lines('2019-01', $slip);
+    $before = [$kept('2019-01-31'), $kept('2019-04-30'), $of('2019-04-30', $slip)->owed];
     $s->close('2019-01');
     $on('2019-05-06');
     $said = app(FeePaymentReversal::class)->reverse($slip->fresh(), [(string) $bounced->id], 'Never arrived');
     check('the mobile money of January is taken back in May', $said['ok'], $said);
     check('January still says both ways', $lines('2019-01', $slip) === $january && $january === [['08', 50000.0, 'cash'], ['08', 30000.0, 'mobile_money']], $lines('2019-01', $slip));
     check('May takes both back and puts the cash in again: 30,000 less by mobile money', collect($lines('2019-05', $slip))->groupBy(2)->map->sum(1)->all() === ['cash' => 0.0, 'mobile_money' => -30000.0], $lines('2019-05', $slip));
+    check('what was collected keeps it until the day it was taken back, as the ledger does', [$kept('2019-01-31'), $kept('2019-04-30'), $of('2019-04-30', $slip)->owed] === $before, [$before, $kept('2019-01-31'), $kept('2019-04-30'), $of('2019-04-30', $slip)]);
+    check('then the 30,000 is owed again', [$of('2019-05-06', $slip)->owed, $kept('2019-05-06')] === [3000000, $before[1] - 3000000], [$of('2019-05-06', $slip), $kept('2019-05-06')]);
     check('and the month agrees with the ledger', $balanced('2019-01') && $balanced('2019-05'));
+
+    $wrong = $charge($s->student(), 25000, '2019-03-04');
+    $slipTwo = $take($wrong, 25000, '2019-03-05', CASH);
+    $on('2019-05-07');
+    app(FeePaymentReversal::class)->reverse($wrong->fresh(), [(string) $slipTwo->id], 'Typed on the wrong student');
+    check('taken back while its month is open: it was never there, as in the ledger', [$of('2019-03-31', $wrong)->owed, $of('2019-05-31', $wrong)->owed] === [2500000, 2500000], $of('2019-03-31', $wrong));
+    check('and that month agrees with the ledger too', $balanced('2019-03') && $apart('2019-03-31') === 0, $apart('2019-03-31'));
+
+    // An overpaid fee, the excess given back, then the payment itself was cancelled.
+    $twice = $charge($s->student(), 60000, '2019-05-02');
+    $gone = $take($twice, 75000, '2019-05-03', CASH);
+    $giveBack($credits->createFromOverpayment($twice->fresh(), 15000), '2019-05-04');
+    $on('2019-05-08');
+    $said = app(FeePaymentReversal::class)->reverse($twice->fresh(), [(string) $gone->id], 'Never arrived');
+    check('a receipt cannot be cancelled after its excess was given back, so nothing moves', [$said['ok'], $of('2019-05-31', $twice)->owed, $of('2019-05-31', $twice)->collected] === [false, 0, 6000000], [$said, $of('2019-05-31', $twice)]);
+    check('and it is as in the ledger', $apart('2019-05-31') === 0, $apart('2019-05-31'));
 
     echo "\n== A fee type with no account: not in the ledger ==\n";
     $category = $s->row('fees_categories', ['title' => 'Exams (test)', 'slug' => 'etp-test-exams']);
@@ -186,7 +206,8 @@ school(function (EtpSchool $s) {
     check('the credit is still used, so 90,000 is owed on a fee of 40,000', $of('2019-06-04', $empty)->owed === 9000000, $of('2019-06-04', $empty));
     check('and that is what goes, as on the fees report', $sent() === [$school(), $school()], [$sent(), $school()]);
     check('and it is said', str_contains(implode(' ', $builder()->remarks('2019-06')), '50 000 FCFA of credit was used on other fees'), $builder()->remarks('2019-06'));
-    check('what was collected has no money that never came', $collected('2019-06') === $collected('2019-04'), [$collected('2019-04'), $collected('2019-06')]);
+    // Since April: 60,000 kept of the 75,000 above, less the 30,000 taken back.
+    check('what was collected has no money that never came', $collected('2019-06') === $collected('2019-04') + 60000 - 30000, [$collected('2019-04'), $collected('2019-06')]);
 
     // The same on the only fee of its kind: the contract takes no amount below zero.
     DB::table('fees')->where('id', $empty->id)->update(['category_id' => $s->row('fees_categories', ['title' => 'Uniform (test)', 'slug' => 'etp-test-uniform'])]);
