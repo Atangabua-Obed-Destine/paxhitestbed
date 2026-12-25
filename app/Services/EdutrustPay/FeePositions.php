@@ -2,7 +2,6 @@
 
 namespace App\Services\EdutrustPay;
 
-use App\Models\Fee;
 use App\Models\StudentCredit;
 use App\Services\Accounting\StudentCreditLedger;
 use Illuminate\Support\Facades\DB;
@@ -22,17 +21,16 @@ use Illuminate\Support\Facades\DB;
  * now: the system keeps no date for a discount or a fine.
  *
  * WHAT IT HAD RECEIVED is built from what is dated:
- *   - approved receipts earlier than the fee's last payment, on their own day;
- *   - payment plan instalments, on their own day;
- *   - the rest of its cash, on the day of its last payment (pay_date);
+ *   - its receipts and payment plan instalments on their own day, and the rest
+ *     of its cash on the day of its last payment (FeeCash);
  *   - credit from another fee, on the day it was applied, taken off the fee it
  *     came from the same day;
  *   - money given back, off the fee it was paid too much on, or off what is
  *     held for the student, on the day it was given back.
  * Added up over all time this is exactly Fee::netPaidSql(), less what was given
- * back, which the fee itself does not show. A part payment
- * made without a receipt and topped up in a later month is the one thing it
- * cannot see: until then it reads as unpaid.
+ * back, which the fee itself does not show. A part payment made without a
+ * receipt and topped up in a later month is the one thing it cannot see: until
+ * then it reads as unpaid.
  *
  * Loaded once and read for as many days as wanted. Amounts are in cents.
  */
@@ -142,17 +140,6 @@ class FeePositions
 
         $day = fn ($date) => $date === null ? null : substr((string) $date, 0, 10);
 
-        $receipts = DB::table('payment_receipts')->where('verification_status', 'approved')->where('amount', '>', 0)
-            ->orderBy('payment_date')->orderBy('id')
-            ->get(['fee_id', 'payment_date', 'amount', 'payment_method'])->groupBy('fee_id');
-
-        $instalments = DB::table('payment_plan_payments as pay')
-            ->join('payment_plan_installments as i', 'i.id', '=', 'pay.installment_id')
-            ->join('payment_plans as p', 'p.id', '=', 'i.payment_plan_id')
-            ->where('pay.status', '!=', 'reversed')
-            ->orderBy('pay.id')
-            ->get(['p.fee_id', 'pay.payment_date', 'pay.amount', 'pay.payment_method'])->groupBy('fee_id');
-
         $rows = DB::table('fees as f')
             ->join('student_enrolls as e', 'e.id', '=', 'f.student_enroll_id')
             ->leftJoin('programs as p', 'p.id', '=', 'e.program_id')
@@ -160,13 +147,13 @@ class FeePositions
             ->whereNotNull('e.student_id')
             ->whereNotNull('f.assign_date')
             ->whereRaw('NOT (f.status IN (2, 3) AND f.paid_amount = 0)')
-            ->selectRaw('f.id, e.student_id, e.session_id, p.title as level, c.title as category, f.assign_date, f.due_date, f.pay_date, f.payment_method,
-                         (f.fee_amount + COALESCE(f.fine_amount, 0) - COALESCE(f.discount_amount, 0)) as expected,
-                         '.Fee::cashReceivedSql('f').' as cash')
+            ->selectRaw('f.id, e.student_id, e.session_id, p.title as level, c.title as category, f.assign_date, f.due_date,
+                         (f.fee_amount + COALESCE(f.fine_amount, 0) - COALESCE(f.discount_amount, 0)) as expected')
             ->orderBy('f.id')
             ->get();
 
         $this->fees = [];
+        $cash = (new FeeCash())->of();
 
         foreach ($rows as $row) {
             $this->fees[$row->id] = (object) [
@@ -180,25 +167,8 @@ class FeePositions
                 'expected' => Cents::of($row->expected),
             ];
 
-            $paidOn = $day($row->pay_date) ?? $day($row->assign_date);
-            $rest = Cents::of($row->cash);
-
-            foreach ($instalments[$row->id] ?? [] as $instalment) {
-                $rest -= $this->add($row->id, $day($instalment->payment_date), $instalment->amount, CashBook::planMethod($instalment->payment_method));
-            }
-
-            // Receipts that claim more than the fee received date nothing, as
-            // when the ledger posts them (FeeLedgerPosting).
-            $earlier = collect($receipts[$row->id] ?? [])->filter(fn ($receipt) => $day($receipt->payment_date) < $paidOn);
-
-            if ($earlier->sum(fn ($receipt) => Cents::of($receipt->amount)) <= $rest) {
-                foreach ($earlier as $receipt) {
-                    $rest -= $this->add($row->id, $day($receipt->payment_date), $receipt->amount, CashBook::feeMethod($receipt->payment_method));
-                }
-            }
-
-            if ($rest !== 0) {
-                $this->events[$row->id][] = ['day' => $paidOn, 'cents' => $rest, 'cash' => true, 'method' => CashBook::feeMethod($row->payment_method)];
+            foreach ($cash[$row->id] ?? [] as $paid) {
+                $this->events[$row->id][] = ['day' => $paid['day'], 'cents' => $paid['cents'], 'cash' => true, 'method' => $paid['method']];
             }
         }
 
@@ -260,13 +230,5 @@ class FeePositions
                 }
             }
         }
-    }
-
-    private function add(int $fee, string $day, $amount, ?string $method): int
-    {
-        $cents = Cents::of($amount);
-        $this->events[$fee][] = ['day' => $day, 'cents' => $cents, 'cash' => true, 'method' => $method];
-
-        return $cents;
     }
 }

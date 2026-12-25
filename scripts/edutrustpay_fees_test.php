@@ -17,10 +17,14 @@ use App\Models\Fee;
 use App\Models\StudentCredit;
 use App\Models\StudentEnroll;
 use App\Services\Accounting\StudentCreditLedger;
+use App\Services\EdutrustPay\DaybookExporter;
 use App\Services\EdutrustPay\FeePositions;
+use App\Services\EdutrustPay\LedgerSummaryService;
 use App\Services\EdutrustPay\OwedService;
 use App\Services\EdutrustPay\PeriodReportBuilder;
+use App\Services\FeeLedgerPosting;
 use App\Services\FeePaymentRecorder;
+use App\Services\FeePaymentReversal;
 use App\Services\StudentCreditService;
 use Carbon\Carbon;
 use EdutrustPay\Contract\Canonical;
@@ -92,4 +96,67 @@ school(function (EtpSchool $s) {
     check('20,000 of 30,000 used, the other 10,000 given back: 230,000 collected', [$collected('2019-03'), $collected('2019-04')] === [240000.0, 230000.0], [$collected('2019-03'), $collected('2019-04')]);
     check('the share in cash is of what came in, 220,000 of 295,000', $report('2019-04')['operational']['cash_share'] === '0.7458', $report('2019-04')['operational']['cash_share'] ?? null);
     check('fees and ledger agree at the end', $apart('2019-04-30') === 0, $apart('2019-04-30'));
+
+    // Each way of paying on its own line: day, amount, way.
+    $daybook = fn (string $month) => Canonical::decode(Canonical::encode(app()->make(DaybookExporter::class)->document($month)));
+    $lines = fn (string $month, Fee $fee) => collect($daybook($month)['lines'])->where('source_id', 'fee:' . $fee->id)
+        ->map(fn ($l) => [substr($l['date'], 8), (float) $l['amount'], $l['method'] ?? null])->values()->all();
+    $balanced = function (string $month) use ($daybook) {
+        $book = $daybook($month);
+
+        return abs((float) $book['money_in'] - (float) $book['money_out'] - (float) (new LedgerSummaryService($month))->cash()['movement']->value()) < 0.01;
+    };
+
+    echo "\n== One fee paid in two ways ==\n";
+    $two = $charge($s->student(), 175000, '2018-10-02');
+    $take($two, 100000, '2018-10-05', CASH);
+    $take($two, 75000, '2018-10-05', MOMO);
+    check('both on one day: 100,000 in cash and 75,000 by mobile money', $lines('2018-10', $two) === [['05', 100000.0, 'cash'], ['05', 75000.0, 'mobile_money']], $lines('2018-10', $two));
+    check('money in less money out is the change in cash', $balanced('2018-10'));
+    check('and the share in cash is 100,000 of 175,000', $report('2018-10')['operational']['cash_share'] === '0.5714', $report('2018-10')['operational']['cash_share'] ?? null);
+
+    // The bank slip of January was found again in the fee's last payment day, the cash came in March.
+    $late = $charge($s->student(), 300000, '2018-11-02');
+    $take($late, 150000, '2018-11-30', BANK);
+    $take($late, 150000, '2018-12-17', CASH);
+    $on('2018-12-18');
+    DB::table('fees')->where('id', $late->id)->update(['pay_date' => '2018-11-30', 'payment_method' => BANK]);
+    app(FeeLedgerPosting::class)->resync($late->fresh(), null, true);
+    check('the ledger holds all of it on 30 November', $lines('2018-12', $late) === [], $lines('2018-12', $late));
+    check('the daybook says how each half was paid', $lines('2018-11', $late) === [['30', 150000.0, 'bank'], ['30', 150000.0, 'cash']], $lines('2018-11', $late));
+    check('and when the second was received', collect($daybook('2018-11')['lines'])->contains(fn ($l) => str_ends_with($l['description'], 'received 17 Dec 2018')), $daybook('2018-11')['lines']);
+    check('what was collected counts each half on its own day', [$of('2018-11-30', $late)->collected, $of('2018-12-31', $late)->collected] === [15000000, 30000000], $of('2018-11-30', $late));
+    check('so half is owed at the end of November, and nothing is paid too much', [$of('2018-11-30', $late)->owed, $of('2018-11-30', $late)->overpaid] === [15000000, 0], $of('2018-11-30', $late));
+
+    echo "\n== Money with no receipt behind it ==\n";
+    $old = $charge($s->student(), 90000, '2018-12-01');
+    DB::table('fees')->where('id', $old->id)->update(['paid_amount' => 40000, 'pay_date' => '2018-12-03', 'payment_method' => CASH, 'status' => 2]);
+    app(FeeLedgerPosting::class)->resync($old->fresh());
+    check('one payment, no receipt: it was paid as the fee says', $lines('2018-12', $old) === [['03', 40000.0, 'cash']], $lines('2018-12', $old));
+    $take($old, 50000, '2018-12-20', BANK);
+    check('a later payment by bank does not make the first one a bank payment', $lines('2018-12', $old) === [['20', 50000.0, 'bank'], ['20', 40000.0, null]], $lines('2018-12', $old));
+    check('nor in the share taken in cash', (new FeePositions())->waysOfPaying('2018-12-31')['unknown'] === 4000000, (new FeePositions())->waysOfPaying('2018-12-31'));
+
+    echo "\n== A payment corrected in a later month ==\n";
+    $s->close('2018-12');
+    $slip = $charge($s->student(), 80000, '2019-01-03');
+    $take($slip, 50000, '2019-01-08', CASH);
+    $bounced = $take($slip, 30000, '2019-01-08', MOMO);
+    $january = $lines('2019-01', $slip);
+    $s->close('2019-01');
+    $on('2019-05-06');
+    $said = app(FeePaymentReversal::class)->reverse($slip->fresh(), [(string) $bounced->id], 'Never arrived');
+    check('the mobile money of January is taken back in May', $said['ok'], $said);
+    check('January still says both ways', $lines('2019-01', $slip) === $january && $january === [['08', 50000.0, 'cash'], ['08', 30000.0, 'mobile_money']], $lines('2019-01', $slip));
+    check('May takes both back and puts the cash in again: 30,000 less by mobile money', collect($lines('2019-05', $slip))->groupBy(2)->map->sum(1)->all() === ['cash' => 0.0, 'mobile_money' => -30000.0], $lines('2019-05', $slip));
+    check('and the month agrees with the ledger', $balanced('2019-01') && $balanced('2019-05'));
+
+    echo "\n== A fee type with no account: not in the ledger ==\n";
+    $category = $s->row('fees_categories', ['title' => 'Exams (test)', 'slug' => 'etp-test-exams']);
+    $exam = $charge($s->student(), 30000, '2019-02-01', ['category_id' => $category]);
+    $take($exam, 10000, '2019-02-11', CASH);
+    $take($exam, 20000, '2019-03-11', BANK);
+    check('February has its 10,000 in cash', $lines('2019-02', $exam) === [['11', 10000.0, 'cash']], $lines('2019-02', $exam));
+    check('and March its 20,000 by bank', $lines('2019-03', $exam) === [['11', 20000.0, 'bank']], $lines('2019-03', $exam));
+    check('both said to be missing in the ledger', [app()->make(DaybookExporter::class)->difference('2019-02')['count'], app()->make(DaybookExporter::class)->difference('2019-03')['count']] === [1, 1]);
 });

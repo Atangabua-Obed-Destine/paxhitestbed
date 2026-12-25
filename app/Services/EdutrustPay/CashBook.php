@@ -7,7 +7,6 @@ use App\Models\Fee;
 use App\Support\FeesPaymentMethod;
 use App\Support\PaymentMethod;
 use Carbon\Carbon;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -29,6 +28,9 @@ use Illuminate\Support\Facades\DB;
  * both left out. A reversal in a later month is a line of its own there: the
  * original's direction with a minus, so a cancelled salary is money out taken
  * back, never money in.
+ *
+ * HOW IT WAS PAID is never guessed. A fee paid in two ways has a line for each,
+ * from its receipts (FeeCash); what no receipt can say is left without one.
  *
  * NOT IN THE LEDGER. Money recorded in the school's books with no entry in the
  * ledger (a category with no account, a date outside every fiscal year) is
@@ -205,9 +207,9 @@ class CashBook
                 ->whereColumn('c.journal_entry_id', 'e.id')
                 ->where('ca.class_number', LedgerSummaryService::CLASS_TREASURY))
             ->groupBy('e.id', 'e.entry_number', 'e.entry_date', 'e.description', 'e.reference_type', 'e.reference_id',
-                'e.reversed_entry_id', 'a.id', 'a.account_code', 'a.account_name', 'a.class_number')
+                'e.reversed_entry_id', 'e.is_reversed', 'a.id', 'a.account_code', 'a.account_name', 'a.class_number')
             ->orderBy('e.entry_date')->orderBy('e.id')->orderBy('a.account_code')
-            ->selectRaw('e.id, e.entry_number, e.entry_date, e.description, e.reference_type, e.reference_id, e.reversed_entry_id,
+            ->selectRaw('e.id, e.entry_number, e.entry_date, e.description, e.reference_type, e.reference_id, e.reversed_entry_id, e.is_reversed,
                          a.id as account_id, a.account_code, a.account_name, a.class_number, SUM(l.debit) - SUM(l.credit) as net')
             ->get();
 
@@ -222,6 +224,7 @@ class CashBook
                 'type' => $row->reference_type,
                 'reference' => $row->reference_id === null ? null : (int) $row->reference_id,
                 'reverses' => $row->reversed_entry_id === null ? null : (int) $row->reversed_entry_id,
+                'reversed' => (bool) $row->is_reversed,
                 'cash' => [],
                 'against' => [],
             ];
@@ -272,7 +275,7 @@ class CashBook
      * What each entry is about: the record it was posted for or, for a
      * reversal, the record of the entry it reverses.
      *
-     * @return array<int, array{type: ?string, id: ?int, entry: int, date: string, description: string, sign: int}>
+     * @return array<int, array{type: ?string, id: ?int, entry: int, date: string, description: string, sign: int, reversed: bool}>
      */
     private function origins(array $entries): array
     {
@@ -293,7 +296,7 @@ class CashBook
         return array_map(function (array $entry) use ($known) {
             $origin = [
                 'type' => $entry['type'], 'id' => $entry['reference'], 'entry' => $entry['id'],
-                'date' => $entry['date'], 'description' => $entry['description'], 'sign' => 1,
+                'date' => $entry['date'], 'description' => $entry['description'], 'sign' => 1, 'reversed' => $entry['reversed'],
             ];
 
             for ($back = $entry['reverses']; $back !== null && isset($known[$back]); $back = $known[$back]->reversed_entry_id) {
@@ -304,6 +307,7 @@ class CashBook
                     'date' => substr((string) $known[$back]->entry_date, 0, 10),
                     'description' => trim((string) $known[$back]->description),
                     'sign' => -$origin['sign'],
+                    'reversed' => true,
                 ];
             }
 
@@ -372,7 +376,10 @@ class CashBook
     // What each movement was for
     // ---------------------------------------------------------------
 
-    /** @return list<array<string, mixed>> usually one; a supplier payment has one for each budget line it pays */
+    /**
+     * @return list<array<string, mixed>> usually one; a supplier payment has one for each budget line it pays,
+     *     a fee one for each way it was paid
+     */
     private function describe(array $piece, array $origin, array $entry, array $records): array
     {
         $line = [
@@ -395,6 +402,13 @@ class CashBook
         switch ($origin['type']) {
             case 'fee':
             case 'fee_receipt':
+                $record ??= ['paid' => null];
+
+                return array_map(
+                    fn (array $part) => $this->feePart($part, $entry['date'], $record) + ['kind' => 'fee', 'group' => 'fee'] + $record + $line,
+                    $this->paidBy($line['cents'], $origin, $record['paid'])
+                );
+
             case 'payment_plan_payment':
             case 'student_credit_receipt':
                 return [['kind' => 'fee', 'group' => 'fee'] + ($record ?? ['method' => null]) + $line];
@@ -430,6 +444,43 @@ class CashBook
         // Written by hand, or by a part of the system that names no record: the
         // account on the other side says what it was.
         return [$this->byAccount($piece) + ['description' => trim($line['description'].' — '.$piece['against']['name'], ' —')] + $line];
+    }
+
+    /**
+     * A fee's entry by how the money in it was paid.
+     *
+     * An entry that stands is what the fee took, less its plan's instalments and
+     * the receipts that have an entry of their own day. For an entry of one
+     * receipt's day, or one taken back since, it is the receipts of that day.
+     *
+     * @return list<array{cents: int, method: ?string, day: ?string}>
+     */
+    private function paidBy(int $cents, array $origin, ?array $paid): array
+    {
+        if ($paid === null) {
+            return [['cents' => $cents, 'method' => null, 'day' => null]];
+        }
+
+        if ($origin['type'] === 'fee' && ! $origin['reversed']) {
+            return FeeCash::split($cents, array_filter($paid['money'], fn (array $money) => $money['by'] !== 'plan'
+                && ! ($money['by'] === 'receipt' && in_array($money['day'], $paid['apart'], true))));
+        }
+
+        $day = $paid['day'] ?? $origin['date'];
+        $receipts = array_filter($paid['receipts'], fn (array $receipt) => $receipt['day'] === $day && ($receipt['stands'] || $origin['reversed']));
+
+        return $receipts === [] && $paid['last'] === $day
+            ? [['cents' => $cents, 'method' => $paid['method'], 'day' => $day]]
+            : FeeCash::split($cents, $receipts);
+    }
+
+    /** One part of a fee's entry; it says the day it was received when the entry is of another. */
+    private function feePart(array $part, string $date, array $record): array
+    {
+        $other = $part['day'] !== null && $part['day'] !== $date && isset($record['description']);
+
+        return ['cents' => $part['cents'], 'method' => $part['method']]
+            + ($other ? ['description' => $record['description'].' — received '.Carbon::parse($part['day'])->format('j M Y')] : []);
     }
 
     /**
@@ -544,10 +595,20 @@ class CashBook
         return $records;
     }
 
-    /** Fees, named and filed under the same budget lines as in the school's own daybook. */
+    /**
+     * Fees, named and filed under the same budget lines as in the school's own
+     * daybook. `paid` is what is known of how their money came in, for paidBy().
+     */
     private function fees(array $ids): array
     {
         $this->facultyLines ??= BudgetLine::whereNotNull('faculty_id')->pluck('id', 'faculty_id')->all();
+        $money = (new FeeCash())->of($ids);
+        $day = fn ($date) => $date === null ? null : substr((string) $date, 0, 10);
+
+        // The receipts the ledger holds on their own day, and all there have been.
+        $apart = DB::table('fee_cash_parts')->whereIn('fee_id', $ids)->where('status', 'active')->get(['fee_id', 'entry_date'])->groupBy('fee_id');
+        $receipts = DB::table('payment_receipts')->whereIn('fee_id', $ids)->whereIn('verification_status', ['approved', 'reversed'])->where('amount', '>', 0)
+            ->orderBy('id')->get(['fee_id', 'payment_date', 'amount', 'payment_method', 'verification_status'])->groupBy('fee_id');
 
         return DB::table('fees as f')
             ->leftJoin('default_account_mappings as m', fn ($join) => $join->on('m.category_id', '=', 'f.category_id')
@@ -558,11 +619,11 @@ class CashBook
             ->leftJoin('students as s', 's.id', '=', 'se.student_id')
             ->leftJoin('applications as ap', 'ap.id', '=', 'f.applicant_id')
             ->whereIn('f.id', $ids)
-            ->selectRaw("f.id, f.payment_method, m.budget_line_id as mapped_line, fc.title as category, fc.is_admission, fc.is_resit, p.faculty_id,
+            ->selectRaw("f.id, f.pay_date, f.payment_method, m.budget_line_id as mapped_line, fc.title as category, fc.is_admission, fc.is_resit, p.faculty_id,
                          TRIM(CONCAT(COALESCE(s.first_name, ap.first_name, ''), ' ', COALESCE(s.last_name, ap.last_name, ''))) as payer")
             ->get()
             ->keyBy('id')
-            ->map(function ($fee) {
+            ->map(function ($fee) use ($money, $apart, $receipts, $day) {
                 $tuition = ! $fee->is_admission && ! $fee->is_resit;
                 $line = ($tuition && $fee->faculty_id ? $this->facultyLines[$fee->faculty_id] ?? null : null) ?? $fee->mapped_line;
 
@@ -571,33 +632,33 @@ class CashBook
                     'description' => ($fee->payer ?: 'Student').' — '.(trim((string) $fee->category) ?: 'Fee'),
                     'party' => $fee->payer ?: null,
                     'line_id' => $line ? (int) $line : null,
-                    'method' => self::feeMethod($fee->payment_method),
                     'source_id' => 'fee:'.$fee->id,
+                    'paid' => [
+                        'money' => $money[$fee->id] ?? [],
+                        'apart' => collect($apart[$fee->id] ?? [])->map(fn ($part) => $day($part->entry_date))->all(),
+                        'receipts' => collect($receipts[$fee->id] ?? [])->map(fn ($receipt) => ['day' => $day($receipt->payment_date), 'cents' => Cents::of($receipt->amount),
+                            'method' => self::feeMethod($receipt->payment_method), 'stands' => $receipt->verification_status === 'approved'])->all(),
+                        'last' => $day($fee->pay_date),
+                        'method' => self::feeMethod($fee->payment_method),
+                    ],
                 ];
             })
             ->all();
     }
 
-    /** Earlier receipts posted on their own days: the fee, and how that receipt was paid. */
+    /** Earlier receipts posted apart: the fee, and the day the receipts are of. */
     private function feeReceipts(array $ids): array
     {
         $parts = DB::table('fee_cash_parts')->whereIn('id', $ids)->get(['id', 'fee_id', 'entry_date']);
-        $fees = $this->fees($parts->pluck('fee_id')->unique()->all());
-        $day = fn ($fee, $date) => $fee.'|'.substr((string) $date, 0, 10);
+        $fees = $this->fees($parts->pluck('fee_id')->unique()->values()->all());
 
-        // Two receipts of one day paid in two ways: neither is right for both.
-        $methods = DB::table('payment_receipts')->whereIn('fee_id', $parts->pluck('fee_id')->unique())
-            ->where('verification_status', 'approved')
-            ->get(['fee_id', 'payment_date', 'payment_method'])
-            ->groupBy(fn ($receipt) => $day($receipt->fee_id, $receipt->payment_date))
-            ->map(function (Collection $receipts) {
-                $ways = $receipts->map(fn ($receipt) => self::feeMethod($receipt->payment_method))->unique();
+        return $parts->filter(fn ($part) => isset($fees[$part->fee_id]))->keyBy('id')
+            ->map(function ($part) use ($fees) {
+                $fee = $fees[$part->fee_id];
+                $fee['paid']['day'] = substr((string) $part->entry_date, 0, 10);
 
-                return $ways->count() === 1 ? $ways->first() : null;
-            });
-
-        return $parts->keyBy('id')
-            ->map(fn ($part) => ['method' => $methods[$day($part->fee_id, $part->entry_date)] ?? null] + ($fees[$part->fee_id] ?? []))
+                return $fee;
+            })
             ->all();
     }
 
@@ -608,7 +669,7 @@ class CashBook
             ->join('payment_plans as p', 'p.id', '=', 'i.payment_plan_id')
             ->whereIn('pay.id', $ids)
             ->get(['pay.id', 'pay.payment_method', 'p.fee_id']);
-        $fees = $this->fees($payments->pluck('fee_id')->filter()->unique()->all());
+        $fees = $this->fees($payments->pluck('fee_id')->filter()->unique()->values()->all());
 
         return $payments->keyBy('id')
             ->map(fn ($payment) => ['method' => self::planMethod($payment->payment_method)] + ($fees[$payment->fee_id] ?? []))
@@ -786,19 +847,33 @@ class CashBook
         $lines = [];
 
         // A fee is in the ledger as its own entry, its earlier receipts and its
-        // plan instalments, so what is missing is its cash less all three.
+        // plan instalments, so what is missing is its cash less all three. When
+        // nothing of it is there, each payment is missing on its own day; when
+        // only part is, the rest counts on the day of the last payment.
         $fees = DB::table('fees as f')
-            ->whereBetween('f.pay_date', [$from, $to])
             ->where('f.paid_amount', '>', 0)
+            ->where(fn ($q) => $q->whereBetween('f.pay_date', [$from, $to])
+                ->orWhereExists(fn ($r) => $r->selectRaw('1')->from('payment_receipts as r')->whereColumn('r.fee_id', 'f.id')
+                    ->where('r.verification_status', 'approved')->whereBetween('r.payment_date', [$from, $to]))
+                ->orWhereExists(fn ($p) => $p->selectRaw('1')->from('payment_plan_payments as pay')
+                    ->join('payment_plan_installments as i', 'i.id', '=', 'pay.installment_id')->join('payment_plans as p', 'p.id', '=', 'i.payment_plan_id')
+                    ->whereColumn('p.fee_id', 'f.id')->where('pay.status', '!=', 'reversed')->whereBetween('pay.payment_date', [$from, $to])))
             ->orderBy('f.id')
             ->get(['f.id', 'f.pay_date', DB::raw(Fee::cashReceivedSql('f').' as cash')]);
         $posted = $this->feesInLedger($fees->pluck('id')->all());
         $missing = $fees->filter(fn ($fee) => Cents::of($fee->cash) > ($posted[$fee->id] ?? 0))->keyBy('id');
 
         foreach ($this->fees($missing->keys()->all()) as $id => $fee) {
-            $lines[] = $this->line(['kind' => 'fee', 'direction' => 'in', 'group' => 'fee',
-                'cents' => Cents::of($missing[$id]->cash) - ($posted[$id] ?? 0)] + $fee,
-                substr((string) $missing[$id]->pay_date, 0, 10), 1, '', false);
+            $last = substr((string) $missing[$id]->pay_date, 0, 10);
+            $parts = ($posted[$id] ?? 0) === 0 ? $fee['paid']['money']
+                : array_map(fn (array $part) => ['day' => $last] + $part, FeeCash::split(Cents::of($missing[$id]->cash) - $posted[$id], $fee['paid']['money']));
+
+            foreach ($parts as $part) {
+                if ($part['day'] >= $from && $part['day'] <= $to) {
+                    $lines[] = $this->line(['kind' => 'fee', 'direction' => 'in', 'group' => 'fee', 'cents' => $part['cents'], 'method' => $part['method']] + $fee,
+                        $part['day'], 1, '', false);
+                }
+            }
         }
 
         foreach (['income' => ['incomes', 'in'], 'expense' => ['expenses', 'out']] as $type => [$table, $direction]) {
