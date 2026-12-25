@@ -86,7 +86,9 @@ sent. It is never sent as zero.
 Every night each job looks at every month already sent, at this school year and
 the last, and at the month in progress. A month goes again only when something in
 it changed, so a payment dated back into March reaches the console the night
-after. Unchanged months are not sent.
+after. Unchanged months are not sent, but for one case: a month sent while it was
+still running goes once more after it has ended, because what was owed was as at
+the day it was written.
 
 A month that held money and has no entry left in the accounts is not sent over
 the good one: the settings page says so. If it is right that it is empty, run the
