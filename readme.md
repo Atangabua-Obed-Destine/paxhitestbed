@@ -110,7 +110,7 @@ job for that month with `--allow-empty`.
 They are in `app/Console/Kernel.php` and run when the scheduler runs. A computer
 that starts these commands one by one from the Windows Task Scheduler works too:
 give its tasks the same options. **Without `--to-date` the month in progress is
-not sent.**
+not sent**, and the settings page and `edutrustpay:doctor` say so.
 
 - `edutrustpay:report 2026-03 2026-04` does only those months; so do the other two.
 - `--dry-run` shows the figures and sends nothing.
@@ -148,6 +148,14 @@ the copy of it in `vendor`. The first line renews that copy;
 thinks is there. When that or the migration was forgotten, reports still go, by the
 older rules, and the jobs do not count as failed. The settings page, the jobs and
 `edutrustpay:doctor` say what is left to run.
+
+On Windows, look at the tasks too. Where the Task Scheduler starts the jobs one by
+one, the tasks for `edutrustpay:report`, `edutrustpay:daybook` and
+`edutrustpay:budget-sheet` need `--to-date` at the end; tasks made before 25 December
+2026 do not have it. The script `scripts/windows/install-tasks.ps1` that comes with the
+EdutrustPay console, not with this system, makes these tasks anew and adds it: run it
+again with `-Schools` and the folder of this system. Older copies of the script do not
+add it. Tasks that start `schedule:run` need nothing.
 
 Whoever changes the package raises the version in its `composer.json` and in
 `composer.lock`. Otherwise `composer install` does not see that it changed.

@@ -63,6 +63,13 @@
                     </div>
                 @endif
 
+                @if ($leftOutThisMonth)
+                    <div class="alert alert-warning" style="font-size:0.85rem;">
+                        <strong>{{ __('The month in progress is not sent') }}</strong>
+                        <div>{{ $leftOutThisMonth }} {{ __('Ask whoever looks after this computer to do it.') }}</div>
+                    </div>
+                @endif
+
                 <table class="table table-sm mb-3" style="font-size:0.88rem;">
                     <tr>
                         <th style="width:42%; border-top:0;">{{ __('Automatic sending (scheduler)') }}</th>

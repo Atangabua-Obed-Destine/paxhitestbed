@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Services\EdutrustPay\ConnectionCheck;
+use App\Services\EdutrustPay\LastRuns;
 use App\Services\EdutrustPay\LedgerSummaryService;
 use App\Services\EdutrustPay\PeriodReportBuilder;
 use App\Services\EdutrustPay\SettingsResolver;
@@ -60,6 +61,7 @@ class EdutrustPayDoctor extends Command
 
         $this->checkContractVectors();
         $this->checkUpdateFinished();
+        $this->checkNightlyJobs();
         $this->checkConfiguration();
         $this->checkLedger($period);
         $this->checkPayload($builder, $validator, $period);
@@ -122,6 +124,14 @@ class EdutrustPayDoctor extends Command
         ($behind = app(UpdateCheck::class)->outbox()) === null
             ? $this->pass('Outbox', 'its table is up to date')
             : $this->fail('Outbox', $behind);
+    }
+
+    /** Nothing fails without the month in progress, so nothing else would say it. */
+    private function checkNightlyJobs(): void
+    {
+        if ($left = LastRuns::leftOutThisMonth()) {
+            $this->warn2('This month', 'The month in progress is not sent. '.$left);
+        }
     }
 
     private function checkConfiguration(): void

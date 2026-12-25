@@ -275,6 +275,21 @@ school(function (EtpSchool $s) {
     $run('edutrustpay:flush');
     check('and the first delivery prepares them', LastRuns::due() === [] && LastRuns::of('report')['at'] === Carbon::now()->toIso8601String());
 
+    echo "\n== Jobs started without the month in progress ==\n";
+    $doctorSays = function () use ($run): string {
+        $run('edutrustpay:doctor');
+
+        return Artisan::output();
+    };
+    $night();
+    check('nothing to say when each was started with --to-date', LastRuns::leftOutThisMonth() === null && ! str_contains($doctorSays(), 'month in progress is not sent'), LastRuns::leftOutThisMonth());
+    $run('edutrustpay:report', ['--months' => 3]);
+    $run('edutrustpay:daybook', ['--months' => 3]);
+    check('it is said which were not', str_contains((string) LastRuns::leftOutThisMonth(), 'without --to-date: monthly report, daybook. Add'), LastRuns::leftOutThisMonth());
+    check('and the doctor says it', str_contains($text = $doctorSays(), 'The month in progress is not sent. Only months that have ended'), $text);
+    $run('edutrustpay:report', ['period' => ['2019-05']]);
+    check('a run of one month by hand changes nothing about it', str_contains((string) LastRuns::leftOutThisMonth(), 'monthly report, daybook'), LastRuns::leftOutThisMonth());
+
     echo "\n== Is the scheduler running? ==\n";
     Carbon::setTestNow();
     @unlink(SchedulerPulse::path());
@@ -395,7 +410,7 @@ school(function (EtpSchool $s) {
     Carbon::setTestNow('2019-06-26 09:00:00');
     LastRuns::record('daybook', ['2019-03'], 0, [['month' => '2019-03', 'detail' => 'The accounts have no entry at all']], null);
     LastRuns::record('report', ['2019-04', '2019-05'], 1, [], LastRuns::NIGHTLY, ['15 000 FCFA have no way of paying recorded.']);
-    LastRuns::record('budget_sheet', [], 0, [['month' => null, 'detail' => 'Connection refused']], LastRuns::NIGHTLY);
+    LastRuns::record('budget_sheet', [], 0, [['month' => null, 'detail' => 'Connection refused']], ['--months' => 3]);
     Illuminate\Support\Facades\View::share('errors', new Illuminate\Support\ViewErrorBag());
 
     if ($admin = App\User::where('is_admin', 1)->first()) {
@@ -405,6 +420,7 @@ school(function (EtpSchool $s) {
         check('says it in words that can be read when no month is named', str_contains($page, 'Budget sheet prepared Could not be prepared, tried 1 second ago, and tried again during the day') && str_contains($page, 'Connection refused'), mb_substr($page, max(0, (int) strpos($page, 'Budget sheet prepared')), 200));
         check('says what went well', str_contains($page, '2 months looked at, 1 new or changed'));
         check('says what to know about the figures', str_contains($page, '15 000 FCFA have no way of paying recorded.'));
+        check('says that the month in progress is not sent, and by which job', str_contains($page, 'The month in progress is not sent') && str_contains($page, 'budget sheet. Add --to-date'), mb_substr($page, (int) strpos($page, 'Is it sending?'), 900));
         check('says what the last update still needs', str_contains($page, 'The last update of this system was not finished') && str_contains($page, $contract) && str_contains($page, 'Run: php artisan migrate'));
         check('lists no hospital parts', ! str_contains($page, 'pharmacy') && str_contains($page, 'bank recon'));
     }

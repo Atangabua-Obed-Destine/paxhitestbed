@@ -86,6 +86,7 @@ class EdutrustPayController extends Controller
 
         // How each nightly job went, and what could not be prepared.
         $data['jobs'] = collect(LastRuns::JOBS)->map(fn ($command, $job) => LastRuns::of($job));
+        $data['leftOutThisMonth'] = LastRuns::leftOutThisMonth();
         $data['remarks'] = $data['jobs']->pluck('remarks')->flatten()->filter()->values()->all();
 
         return view($this->view . '.index', $data);

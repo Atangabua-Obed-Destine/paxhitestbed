@@ -136,6 +136,20 @@ class LastRuns
             : mb_substr('Alive, but this could not be prepared here: '.implode('; ', $parts).'. It is tried again during the day.', 0, 255);
     }
 
+    /**
+     * What to say when a nightly job was last started without --to-date, as a
+     * Windows task made for an older version does. Nothing fails then: the month
+     * in progress is only never sent. Null when each was started with it.
+     */
+    public static function leftOutThisMonth(): ?string
+    {
+        $jobs = array_filter(array_keys(self::JOBS), fn (string $job) => isset(self::of($job)['arguments']) && empty(self::of($job)['arguments']['--to-date']));
+
+        return $jobs === [] ? null
+            : 'Only months that have ended are sent. Last started without --to-date: '.implode(', ', array_map([self::class, 'name'], $jobs))
+                .'. Add --to-date to the end of the command in the tasks that start them.';
+    }
+
     /** @param  list<array{month: ?string, detail: string}>  $problems */
     public static function monthsInWords(array $problems): string
     {
