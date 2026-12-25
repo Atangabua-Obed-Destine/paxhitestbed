@@ -103,6 +103,12 @@ class EtpSchool
         FeeAccrual::flush();
 
         $this->year = $this->row('fiscal_years', ['name' => 'ETP test 2018-2019', 'start_date' => '2018-01-01', 'end_date' => '2019-12-31']);
+
+        for ($month = Carbon::parse('2018-10-01'), $n = 1; $month->year < 2020; $month->addMonth()) {
+            $this->row('accounting_periods', ['fiscal_year_id' => $this->year, 'name' => $month->format('F Y'), 'period_number' => $n++,
+                'start_date' => $month->toDateString(), 'end_date' => $month->copy()->endOfMonth()->toDateString()]);
+        }
+
         $this->session('ETP test 2017/2018', '2017-10-02', '2018-07-31');
         $this->session = $this->session('ETP test 2018/2019', '2018-10-01', '2019-07-31');
         $faculty = $this->row('faculties', ['title' => 'ETP test faculty', 'slug' => 'etp-test']);
@@ -224,6 +230,11 @@ class EtpSchool
         $entry = $this->entry($paid, array_filter(['wages' => $gross + $employer, 'bank' => -$net, 'tax' => -$tax, 'social' => -$social - $employer, 'staff' => -$repaid]), 'payroll', $id);
 
         return ['id' => $id, 'entry' => $entry];
+    }
+
+    public function close(string $month): void
+    {
+        DB::table('accounting_periods')->where('fiscal_year_id', $this->year)->where('start_date', $month . '-01')->update(['is_closed' => 1]);
     }
 
     /** What the console answers from now on: 202 to everything unless told otherwise. */

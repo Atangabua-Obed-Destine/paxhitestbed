@@ -81,14 +81,15 @@ return [
 
     'capabilities' => [
         'ledger',       // income/expenditure by OHADA group, cash, control totals
-        'receivables',  // Accounting\AgingReportService, class 41
-        'payables',     // Accounting\AgingReportService, class 40
-        'payroll',      // Payroll.total_cost + payroll_tax_lines
+        'receivables',  // what students owe, fee by fee, and other customers (class 41), by age
+        'payables',     // what suppliers are owed, bill by bill, and by hand (class 40), by age
+        'payroll',      // salaries paid for the month, and taxes and insurance not yet paid over
         'integrity',    // ledger hash, reversals, late entries
         'fees_charged', // amounts charged per programme and fee, no student named
         'students',     // student_enrolls, each student once, per programme
         'staff',        // users: staff number, name, department, post. Never pay.
         'fees',         // the year's fees: expected, collected, owed, by programme and fee
+        'enrolment',    // fees billed and collected since the start, and the share taken in cash
 
         /*
          * NOT DECLARED: 'budget'.
@@ -113,6 +114,13 @@ return [
          */
         // 'budget',
     ],
+
+    /*
+     * The share of fees taken in cash is worked out from the fees whose way of
+     * paying was recorded. When more than this part of the money has none, the
+     * share would be a guess and is not sent.
+     */
+    'cash_share_max_unknown' => (float) env('EDUTRUSTPAY_CASH_SHARE_MAX_UNKNOWN', 0.2),
 
     /*
     |--------------------------------------------------------------------------

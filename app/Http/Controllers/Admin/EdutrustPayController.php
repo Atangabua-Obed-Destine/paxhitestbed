@@ -5,9 +5,9 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\EdutrustPayOutbox;
 use App\Models\EdutrustPaySetting;
+use App\Services\EdutrustPay\PeriodReportBuilder;
 use App\Services\EdutrustPay\SchedulerPulse;
 use App\Services\EdutrustPay\SettingsResolver;
-use EdutrustPay\Contract\Capability;
 use EdutrustPay\Contract\ContractVersion;
 use EdutrustPay\Contract\Signer;
 use Illuminate\Http\Request;
@@ -64,7 +64,7 @@ class EdutrustPayController extends Controller
         $data['resolved'] = $resolver->resolve();
 
         $data['capabilities'] = (array) config('edutrustpay.capabilities', []);
-        $data['notDeclared'] = array_diff(Capability::all(), $data['capabilities']);
+        $data['notDeclared'] = PeriodReportBuilder::notSent();
         $data['contractVersion'] = ContractVersion::CURRENT;
 
         // Is it sending? The scheduler, the queue and what the console answered.

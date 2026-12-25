@@ -51,7 +51,7 @@ class OutboxService
                 'next_attempt_at' => null,
                 'last_status_code' => null,
                 'last_response' => null,
-            ]
+            ] + (EdutrustPayOutbox::keepsEdition() ? ['edition' => EdutrustPayOutbox::EDITION] : [])
         );
     }
 

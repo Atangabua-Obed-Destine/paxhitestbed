@@ -3,12 +3,14 @@
 namespace App\Services\EdutrustPay;
 
 use App\Models\AccountingPeriod;
-use App\Models\Payroll;
-use App\Services\Accounting\AgingReportService;
+use App\Models\EdutrustPayOutbox;
 use Carbon\Carbon;
+use EdutrustPay\Contract\Canonical;
 use EdutrustPay\Contract\Capability;
+use EdutrustPay\Contract\Fingerprint;
 use EdutrustPay\Contract\Money;
 use EdutrustPay\Contract\PayloadBuilder;
+use EdutrustPay\Contract\Validator;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -25,11 +27,85 @@ use Illuminate\Support\Facades\DB;
  * console a missing figure and a zero figure are different facts, and the wrong
  * one here would be a lie told in this institution's name.
  */
-class PeriodReportBuilder
+class PeriodReportBuilder implements MonthlyDocument
 {
+    /** The finished months in which any change is worth sending. */
+    private const RECENT_MONTHS = 3;
+
     public function __construct(
-        private AgingReportService $ageing,
+        private OwedService $owed,
+        private FeePositions $fees,
+        private PayrollSummaryService $payroll,
     ) {
+    }
+
+    public function kind(): string
+    {
+        return 'report';
+    }
+
+    public function document(string $period, int $sequence = 1): array
+    {
+        return $this->build($period, $sequence);
+    }
+
+    /**
+     * Every month already sent is looked at each night, so this has to be strict
+     * both ways: a payment dated back into March must go, and a member of staff
+     * engaged today must not send twenty old months again.
+     *
+     * While a month is recent and open, anything new in it goes. Once it is
+     * closed, or over for some months, only its own content counts: its books,
+     * its payroll, what was collected, its status. The staff list, the number of
+     * students and what a fee asks are read as they stand today, and today's are
+     * in the latest month.
+     *
+     * What is owed is not in either comparison. So a report built before it was
+     * counted once and by bill (EdutrustPayOutbox::EDITION) holds a wrong figure
+     * nothing would correct: it is compared whole, this one time.
+     */
+    public function changed(EdutrustPayOutbox $sent, array $document): bool
+    {
+        $before = Canonical::decode($sent->payload);
+        $now = Canonical::decode(Canonical::encode($document));
+
+        if ($sent->isOfOlderEdition() && self::figures($before) !== self::figures($now)) {
+            return true;
+        }
+
+        if (($before['status'] ?? null) !== 'final' && ! self::isLongOver((string) $now['period'])) {
+            return Fingerprint::needsRefiling($sent->payload, $document);
+        }
+
+        unset($before['operational']['enrolment'], $now['operational']['enrolment']);
+
+        return Fingerprint::of($before) !== Fingerprint::of($now);
+    }
+
+    /** Everything a report says, less how and when it was written. */
+    private static function figures(array $payload): string
+    {
+        unset($payload['generated_at'], $payload['sequence'], $payload['contract_version'], $payload['status'], $payload['integrity']['audit_events']);
+
+        return Canonical::encode($payload);
+    }
+
+    private static function isLongOver(string $period): bool
+    {
+        return $period < Carbon::now()->startOfMonth()->subMonths(self::RECENT_MONTHS)->format('Y-m');
+    }
+
+    public function errors(array $document): array
+    {
+        $result = app(Validator::class)->validate($document);
+
+        return $result['valid'] ? [] : array_values($result['errors']);
+    }
+
+    /** A month with no entry in the accounts. */
+    public function isEmpty(array $document): bool
+    {
+        return (int) ($document['financial']['control']['journal_entry_count'] ?? 0) === 0;
     }
 
     /**
@@ -72,12 +148,16 @@ class PeriodReportBuilder
         // amount travel; the contract drops the rest.
         $builder->groupNames($ledger->groupNames());
 
+        // Balances are as at the end of the month, or today for the month in
+        // progress: nobody can say yet what will be owed at the end of it.
+        $asAt = min($ledger->endDate(), Carbon::today()->toDateString());
+
         if (in_array(Capability::RECEIVABLES, $capabilities, true)) {
-            $this->addAgeing($builder, 'receivables', $ledger->endDate());
+            $builder->receivables(...self::aged($this->owed->receivables($asAt)));
         }
 
         if (in_array(Capability::PAYABLES, $capabilities, true)) {
-            $this->addAgeing($builder, 'payables', $ledger->endDate());
+            $builder->payables(...self::aged($this->owed->payables($asAt)));
         }
 
         if (in_array(Capability::BUDGET, $capabilities, true)) {
@@ -91,7 +171,7 @@ class PeriodReportBuilder
         }
 
         if (in_array(Capability::PAYROLL, $capabilities, true)) {
-            $this->addPayroll($builder, $period);
+            $this->addPayroll($builder, $period, $asAt);
         }
 
         if (in_array(Capability::INTEGRITY, $capabilities, true)) {
@@ -109,10 +189,8 @@ class PeriodReportBuilder
 
         $people = new PeopleSummaryService($period);
 
-        // Students per programme, in the session the month falls in. Sent on its
-        // own, without the enrolment part: that part also needs fees billed,
-        // collected and the share paid in cash, and this system's payment-method
-        // codes cannot yet say what was cash. Before any session, nothing is sent.
+        // Students per programme, in the session the month falls in. Before any
+        // session, nothing is sent.
         if (in_array(Capability::STUDENTS, $capabilities, true) && ($session = $people->session())) {
             $builder->students($session->title, collect($people->studentsByProgramme())
                 ->map(fn (int $students, string $programme) => ['level' => $programme, 'students' => $students])
@@ -128,8 +206,12 @@ class PeriodReportBuilder
         // The fee position for the academic year, as at month end: expected,
         // collected, owed and overpaid, by programme and fee, and how many
         // students have paid. Before any session, nothing is sent.
-        if (in_array(Capability::FEES, $capabilities, true) && ($fees = (new FeeYearService($period))->position())) {
+        if (in_array(Capability::FEES, $capabilities, true) && ($fees = (new FeeYearService($period, $this->fees))->position())) {
             $builder->fees($fees['session'], $fees['rows'], $fees['students']);
+        }
+
+        if (in_array(Capability::ENROLMENT, $capabilities, true)) {
+            $this->addCollection($builder, $people, $asAt);
         }
 
         return $builder->build();
@@ -187,88 +269,129 @@ class PeriodReportBuilder
     }
 
     /**
-     * Receivables or payables, re-bucketed to the contract's four brackets.
+     * Fees billed and received since the school started here, and how much of
+     * them came as physical cash.
      *
-     * The local service defaults to FIVE brackets — 0-30, 31-60, 61-90, 91-120
-     * and over 120 — while the contract has four, with everything past ninety
-     * days in one. Rather than summing the last two afterwards, the brackets are
-     * set to match the contract exactly, so nothing is added up twice and the
-     * bucket totals reconcile with the stated total by construction.
+     * The share is of the money whose way of paying is known. When too much of
+     * it is not (edutrustpay.cash_share_max_unknown), the share would be a
+     * guess, and the contract cannot carry the rest of this part without it, so
+     * the part is left out: the numbers of students and the fees of the year
+     * are sent on their own anyway. The same before anything is billed.
      */
-    private function addAgeing(PayloadBuilder $builder, string $kind, string $asOf): void
+    private function addCollection(PayloadBuilder $builder, PeopleSummaryService $people, string $asAt): void
     {
-        $report = $this->ageing
-            ->setAgeBrackets([
-                ['min' => 0, 'max' => 30, 'label' => '0-30 Days'],
-                ['min' => 31, 'max' => 60, 'label' => '31-60 Days'],
-                ['min' => 61, 'max' => 90, 'label' => '61-90 Days'],
-                ['min' => 91, 'max' => null, 'label' => 'Over 90 Days'],
-            ]);
+        $fees = $this->fees->at($asAt);
+        $billed = array_sum(array_column($fees, 'expected'));
+        $share = $this->cashShare($asAt);
 
-        $data = $kind === 'receivables'
-            ? $report->getReceivablesAging($asOf)
-            : $report->getPayablesAging($asOf);
+        if ($billed <= 0 || $share === null) {
+            return;
+        }
 
-        /*
-         * What students owe lives in the fees table, not the ledger: fees reach
-         * the ledger only when paid, so class 41 stays empty and the ledger
-         * ageing alone reported "nothing outstanding" for a school with fees
-         * overdue. Same report the bursar sees under Student Fee Aging.
-         */
-        $fees = $kind === 'receivables' ? $report->getStudentFeeAging($asOf) : ['totals' => []];
+        $collected = max(0, array_sum(array_column($fees, 'collected')) + $this->fees->paidAhead($asAt));
 
-        $bucket = fn (string $key) => Money::fromNumeric(number_format(
-            (float) ($data['totals'][$key] ?? 0) + (float) ($fees['totals'][$key] ?? 0),
-            2,
-            '.',
-            ''
-        ));
+        $builder->enrolment(
+            array_sum($people->studentsByProgramme()),
+            Cents::money($billed),
+            Cents::money($collected),
+            number_format(min(1, $collected / $billed), 4, '.', ''),
+            $share
+        );
+    }
 
-        $buckets = [
-            '0_30' => $bucket('bracket_0'),
-            '31_60' => $bucket('bracket_1'),
-            '61_90' => $bucket('bracket_2'),
-            '90_plus' => $bucket('bracket_3'),
-        ];
+    /** The share of the fees received that came as physical cash, or null when it cannot be said. */
+    private function cashShare(string $asAt): ?string
+    {
+        $paid = $this->fees->waysOfPaying($asAt);
+        $known = $paid['total'] - $paid['unknown'];
 
-        /*
-         * The total is the sum of the buckets, not the service's grand_total.
-         *
-         * They should agree, and if they ever do not it is a bug worth knowing
-         * about here rather than one the console reports as an inconsistency in
-         * this institution's figures.
-         */
-        $total = Money::sum(array_values($buckets));
+        if ($known <= 0 || self::tooManyUnknown($paid)) {
+            return null;
+        }
 
-        $kind === 'receivables'
-            ? $builder->receivables($total, $buckets)
-            : $builder->payables($total, $buckets);
+        return number_format(max(0, min(1, $paid['cash'] / $known)), 4, '.', '');
+    }
+
+    /** @param  array{total: int, cash: int, unknown: int}  $paid */
+    private static function tooManyUnknown(array $paid): bool
+    {
+        return $paid['total'] > 0 && $paid['unknown'] / $paid['total'] > (float) config('edutrustpay.cash_share_max_unknown', 0.2);
     }
 
     /**
-     * Staff cost and the statutory liabilities standing against it.
+     * What somebody reading a month's figures should know about them, in plain
+     * words: money whose way of paying nobody recorded, and what students owe
+     * when the ledger and the fees do not say the same.
+     *
+     * @return list<string>
+     */
+    public function remarks(string $period): array
+    {
+        $end = Carbon::createFromFormat('!Y-m', $period)->endOfMonth();
+        $asAt = $end->min(Carbon::today())->toDateString();
+        $day = Carbon::parse($asAt)->format('j F Y');
+        $amount = fn (int $cents) => number_format($cents / 100, 0, '.', ' ').' FCFA';
+        $remarks = [];
+
+        $paid = $this->fees->waysOfPaying($asAt);
+
+        if ($paid['unknown'] > 0) {
+            $remarks[] = sprintf('%s of the %s received in fees by %s have no way of paying recorded. %s', $amount($paid['unknown']), $amount($paid['total']), $day,
+                self::tooManyUnknown($paid)
+                    ? 'That is too much to say how much of the fees came in cash, so fees collected and the share in cash are not sent. Record how each fee was paid and they go.'
+                    : 'They are left out of the share taken in cash.');
+        }
+
+        $check = $this->owed->againstLedger($asAt);
+
+        if ($check !== null && $check['difference'] !== 0) {
+            $remarks[] = sprintf('What students owe is counted fee by fee: %s on %s. The ledger has %s %s than the fees say. The fees are what is sent; the difference is in the postings of some fees.',
+                $amount($check['owed']), $day, $amount(abs($check['difference'])), $check['difference'] > 0 ? 'more' : 'less');
+        }
+
+        return $remarks;
+    }
+
+    /**
+     * The parts a school could send and this one does not. The parts only a
+     * hospital sends are left out: nobody here misses them.
+     *
+     * @return list<string>
+     */
+    public static function notSent(): array
+    {
+        return array_values(array_diff(Capability::all(), Capability::HEALTH_PARTS, [Capability::INDICATORS, Capability::DAILY],
+            (array) config('edutrustpay.capabilities', [])));
+    }
+
+    /**
+     * A total and its four age bands, as the contract takes them. The total is
+     * the sum of the bands, so the two always agree.
+     *
+     * @param  array<string, int>  $bands  cents
+     * @return array{0: Money, 1: array<string, Money>}
+     */
+    private static function aged(array $bands): array
+    {
+        return [Cents::money(array_sum($bands)), array_map(fn (int $cents) => Cents::money($cents), $bands)];
+    }
+
+    /**
+     * Staff cost, and the taxes and social insurance still to be paid over.
      *
      * Reported separately on purpose: an institution paying salaries but not
      * remitting the withholdings is a specific and common failure, and it is
      * completely invisible inside a single staff-cost total.
      *
-     * salary_month is the natural grouping key here — payroll is monthly, and
-     * total_cost already includes employer tax.
+     * Left out until the school has paid a first salary through its payroll. A
+     * school that enters salaries as ordinary expenses has no figure to give
+     * here, and zero would say it pays nobody.
      */
-    private function addPayroll(PayloadBuilder $builder, string $period): void
+    private function addPayroll(PayloadBuilder $builder, string $period, string $asAt): void
     {
-        $start = Carbon::createFromFormat('Y-m-d', $period.'-01')->startOfMonth();
-
-        $staffCost = (string) (Payroll::query()
-            ->whereBetween('salary_month', [$start->toDateString(), $start->copy()->endOfMonth()->toDateString()])
-            ->sum('total_cost') ?? 0);
-
-        $statutory = (string) (DB::table('payroll_tax_lines')
-            ->whereBetween('salary_month', [$start->toDateString(), $start->copy()->endOfMonth()->toDateString()])
-            ->selectRaw('SUM(employee_amount + employer_amount) as total')
-            ->value('total') ?? 0);
-
-        $builder->payroll(Money::fromNumeric($staffCost), Money::fromNumeric($statutory));
+        if ($this->payroll->inUseBy($period)) {
+            $builder->payroll(Cents::money($this->payroll->staffCost($period)), Cents::money($this->payroll->toPayOver($asAt)));
+        }
     }
 
     /**
@@ -282,10 +405,16 @@ class PeriodReportBuilder
      * Falls back to a grace period when no accounting period exists for the
      * month, because accounting_period_id is nullable in this schema and a month
      * with no period row is common enough not to be an error.
+     *
+     * A month still running is provisional whatever the books say.
      */
     private function statusFor(string $period): string
     {
         $end = Carbon::createFromFormat('Y-m-d', $period.'-01')->endOfMonth();
+
+        if ($end->isFuture()) {
+            return 'provisional';
+        }
 
         $accountingPeriod = AccountingPeriod::query()
             ->where('start_date', '<=', $end->toDateString())
