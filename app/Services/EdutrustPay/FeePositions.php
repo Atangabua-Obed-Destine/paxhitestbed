@@ -4,6 +4,7 @@ namespace App\Services\EdutrustPay;
 
 use App\Models\Fee;
 use App\Models\StudentCredit;
+use App\Services\Accounting\StudentCreditLedger;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -25,8 +26,11 @@ use Illuminate\Support\Facades\DB;
  *   - payment plan instalments, on their own day;
  *   - the rest of its cash, on the day of its last payment (pay_date);
  *   - credit from another fee, on the day it was applied, taken off the fee it
- *     came from the same day.
- * Added up over all time this is exactly Fee::netPaidSql(). A part payment
+ *     came from the same day;
+ *   - money given back, off the fee it was paid too much on, or off what is
+ *     held for the student, on the day it was given back.
+ * Added up over all time this is exactly Fee::netPaidSql(), less what was given
+ * back, which the fee itself does not show. A part payment
  * made without a receipt and topped up in a later month is the one thing it
  * cannot see: until then it reads as unpaid.
  *
@@ -229,6 +233,32 @@ class FeePositions
         foreach (DB::table('student_credits')->where('source_type', StudentCredit::SOURCE_TRANSFER)->whereNotNull('source_fee_id')
             ->orderBy('id')->get(['source_fee_id', 'original_amount', 'created_at']) as $transfer) {
             $moved($transfer->source_fee_id, $transfer->created_at, -Cents::of($transfer->original_amount));
+        }
+
+        $this->loadRefunds();
+    }
+
+    /**
+     * Money given back to students. How much, and on which day, is what the
+     * school's own ledger says: only what a payment really brought in can be
+     * given back, so credit no payment stands behind took nothing out.
+     */
+    private function loadRefunds(): void
+    {
+        $refunded = DB::table('student_credits')->where('status', StudentCredit::STATUS_REFUNDED)->whereNotNull('refund_processed_at')
+            ->orderBy('id')->get(['id', 'student_id', 'source_fee_id', 'source_type'])->keyBy('id');
+
+        foreach ($refunded->pluck('student_id')->unique() as $student) {
+            foreach (app(StudentCreditLedger::class)->desired((int) $student)->where('kind', StudentCreditLedger::REFUND) as $refund) {
+                $credit = $refunded[$refund['student_credit_id']];
+                $event = ['day' => $refund['date'], 'cents' => -Cents::of($refund['amount']), 'cash' => false, 'method' => null];
+
+                if ($credit->source_type === StudentCredit::SOURCE_PREPAYMENT) {
+                    $this->held[] = $event;
+                } else {
+                    $this->events[$credit->source_fee_id][] = $event;
+                }
+            }
         }
     }
 
