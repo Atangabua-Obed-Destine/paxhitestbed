@@ -314,12 +314,14 @@ school(function (EtpSchool $s) {
     Carbon::setTestNow('2019-06-26 09:00:00');
     LastRuns::record('daybook', ['2019-03'], 0, [['month' => '2019-03', 'detail' => 'The accounts have no entry at all']], null);
     LastRuns::record('report', ['2019-04', '2019-05'], 1, [], LastRuns::NIGHTLY, ['15 000 FCFA have no way of paying recorded.']);
+    LastRuns::record('budget_sheet', [], 0, [['month' => null, 'detail' => 'Connection refused']], LastRuns::NIGHTLY);
     Illuminate\Support\Facades\View::share('errors', new Illuminate\Support\ViewErrorBag());
 
     if ($admin = App\User::where('is_admin', 1)->first()) {
         Illuminate\Support\Facades\Auth::guard('web')->login($admin);
         $page = preg_replace('/\s+/', ' ', strip_tags((new EdutrustPayController())->index(app(SettingsResolver::class), app(OutboxService::class))->render()));
-        check('says what could not be prepared, and why', str_contains($page, 'Daybook prepared Not for March 2019') && str_contains($page, 'March 2019: The accounts have no entry at all'), mb_substr($page, max(0, (int) strpos($page, 'Is it sending?')), 900));
+        check('says what could not be prepared, and why', str_contains($page, 'Daybook prepared Not for March 2019, tried 1 second ago') && str_contains($page, 'March 2019: The accounts have no entry at all'), mb_substr($page, max(0, (int) strpos($page, 'Is it sending?')), 900));
+        check('says it in words that can be read when no month is named', str_contains($page, 'Budget sheet prepared Could not be prepared, tried 1 second ago, and tried again during the day') && str_contains($page, 'Connection refused'), mb_substr($page, max(0, (int) strpos($page, 'Budget sheet prepared')), 200));
         check('says what went well', str_contains($page, '2 months looked at, 1 new or changed'));
         check('says what to know about the figures', str_contains($page, '15 000 FCFA have no way of paying recorded.'));
         check('says what the last update still needs', str_contains($page, 'The last update of this system was not finished') && str_contains($page, $contract));

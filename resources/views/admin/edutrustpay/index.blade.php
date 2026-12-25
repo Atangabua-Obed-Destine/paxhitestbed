@@ -86,7 +86,9 @@
                             <th>{{ __(ucfirst(\App\Services\EdutrustPay\LastRuns::name($job)) . ' prepared') }}</th>
                             <td>
                                 @if ($last && $last['problems'])
-                                    <span class="text-danger font-weight-bold">{{ __('Not' . \App\Services\EdutrustPay\LastRuns::monthsInWords($last['problems'])) }}</span>
+                                    {{-- No month is named when the job stopped before it came to one. --}}
+                                    @php $which = \App\Services\EdutrustPay\LastRuns::monthsInWords($last['problems']); @endphp
+                                    <span class="text-danger font-weight-bold">{{ $which === '' ? __('Could not be prepared') : __('Not' . $which) }}</span>,
                                     <small class="text-muted">{{ __('tried :when, and tried again during the day', ['when' => \Carbon\Carbon::parse($last['tried_at'])->diffForHumans()]) }}</small>
                                     <details>
                                         <summary style="cursor:pointer; font-size:0.8rem;">{{ __('What went wrong') }}</summary>
