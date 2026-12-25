@@ -2,6 +2,7 @@
 
 namespace App\Services\Audit;
 
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -58,8 +59,9 @@ class BelongingRows
     /** parent table => [[child table, its column, the parent's column], ...] */
     private static function children(): array
     {
-        if (self::$children === null) {
-            self::$children = [];
+        // Slow to ask for, and only a deploy changes it (which empties the cache).
+        return self::$children ??= Cache::remember('audit.cascades', 86400, function () {
+            $children = [];
             $rows = DB::select(
                 'select k.table_name as child, k.column_name as col, k.referenced_table_name as parent, k.referenced_column_name as pkey
                  from information_schema.key_column_usage k
@@ -70,10 +72,10 @@ class BelongingRows
             );
             foreach ($rows as $r) {
                 $r = array_change_key_case((array) $r);
-                self::$children[$r['parent']][] = [$r['child'], $r['col'], $r['pkey']];
+                $children[$r['parent']][] = [$r['child'], $r['col'], $r['pkey']];
             }
-        }
 
-        return self::$children;
+            return $children;
+        });
     }
 }
