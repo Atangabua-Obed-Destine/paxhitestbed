@@ -1,0 +1,205 @@
+<?php
+/**
+ * The nightly reporting jobs: which months they look at, what is sent again,
+ * what is never replaced by nothing, what is said when a month cannot be
+ * prepared, and when it is tried again. The console is answered for here;
+ * nothing is sent anywhere.
+ *
+ * Usage: php scripts/edutrustpay_jobs_test.php
+ */
+
+require __DIR__ . '/support/edutrustpay_school.php';
+
+use App\Http\Controllers\Admin\EdutrustPayController;
+use App\Models\EdutrustPayOutbox;
+use App\Services\EdutrustPay\CashBook;
+use App\Services\EdutrustPay\DaybookExporter;
+use App\Services\EdutrustPay\LastRuns;
+use App\Services\EdutrustPay\OutboxService;
+use App\Services\EdutrustPay\ReportingMonths;
+use App\Services\EdutrustPay\SchedulerPulse;
+use App\Services\EdutrustPay\SettingsResolver;
+use App\Support\PaymentMethod;
+use Carbon\Carbon;
+use EdutrustPay\Contract\Canonical;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+
+school(function (EtpSchool $s) {
+    $run = fn (string $command, array $arguments = []) => Artisan::call($command, $arguments);
+    $night = function (array $arguments = LastRuns::NIGHTLY) use ($run) {
+        $before = (int) DB::table('edutrustpay_outbox')->max('id');
+        $codes = [];
+
+        foreach (LastRuns::JOBS as $command) {
+            $codes[] = $run($command, $arguments);
+        }
+
+        $queued = DB::table('edutrustpay_outbox')->where('id', '>', $before)->orderBy('id')->get(['kind', 'period', 'sequence'])
+            ->map(fn ($i) => "$i->kind $i->period v$i->sequence")->all();
+        $run('edutrustpay:flush', ['--only-deliver' => true]);
+
+        return ['ok' => array_sum($codes) === 0, 'queued' => $queued];
+    };
+    $checkIn = function () use ($run): array {
+        $run('edutrustpay:heartbeat');
+
+        return Canonical::decode(EdutrustPayOutbox::where('kind', 'heartbeat')->firstOrFail()->payload);
+    };
+    $wait = fn (string $time) => Carbon::setTestNow(Carbon::now()->add($time));
+    $s->console();
+
+    echo "\n== Which months ==\n";
+    foreach (['2018-11-05', '2018-12-06', '2019-02-07', '2019-03-08', '2019-05-09', '2019-06-10'] as $day) {
+        $s->booked('incomes', 10000, $day, PaymentMethod::CASH);
+    }
+
+    check('from the first entry in the accounts to the month that ended', [ReportingMonths::toCheck('report')[0], count(ReportingMonths::toCheck('report'))] === ['2018-11', 7], ReportingMonths::toCheck('report'));
+    check('and the month in progress when asked', last(ReportingMonths::toCheck('report', 3, true)) === '2019-06');
+    $s->row('edutrustpay_outbox', ['kind' => 'report', 'period' => '2015-04', 'sequence' => 1, 'payload' => '{}', 'status' => 'delivered']);
+    check('and any month ever sent', ReportingMonths::toCheck('report')[0] === '2015-04');
+    DB::table('edutrustpay_outbox')->delete();
+
+    echo "\n== The first night, and a night when nothing changed ==\n";
+    $first = $night();
+    check('every month goes once: 8 reports, 8 daybooks', $first['ok'] && count($first['queued']) === 16, $first);
+    check('all were delivered', EdutrustPayOutbox::where('status', 'delivered')->count() === 16);
+    check('the month in progress went as still open', $s->sent('report', '2019-06')['status'] === 'provisional');
+    $s->close('2019-02');
+    $night();
+    check('a night when nothing changed sends nothing', ($n = $night()) === ['ok' => true, 'queued' => []], $n);
+
+    echo "\n== What sends an old month again ==\n";
+    $s->entry('2018-12-20', ['students' => 7000, 'fees' => -7000]);
+    check('an entry dated back seven months: that report, and nothing else', ($n = $night()['queued']) === ['report 2018-12 v2'], $n);
+    $old = EdutrustPayOutbox::where(['kind' => 'daybook', 'period' => '2018-11'])->first();
+    DB::table('edutrustpay_outbox')->where('id', $old->id)->update(['payload' => str_replace('"method":"cash"', '"method":"card"', $old->payload)]);
+    check('a daybook sent with the wrong way of paying: that daybook', ($n = $night()['queued']) === ['daybook 2018-11 v2'], $n);
+    check('and it now says cash', $s->sent('daybook', '2018-11')['lines'][0]['method'] === 'cash');
+    $income = $s->booked('incomes', 4000, '2019-06-19', PaymentMethod::BANK);
+    check('money today: the month in progress goes again', ($n = $night()['queued']) === ['report 2019-06 v2', 'daybook 2019-06 v2'], $n);
+    check('the nightly run without --to-date leaves the month in progress alone', ! in_array('2019-06', ReportingMonths::toCheck('daybook', 3), true));
+
+    echo "\n== What is never replaced by nothing ==\n";
+    $entry = (int) DB::table('journal_entries')->where('fiscal_year_id', $s->year)->where('entry_date', '2019-05-09')->value('id');
+    $s->reverse($entry, '2019-05-20');
+    DB::table('incomes')->where('date', '2019-05-09')->delete();
+    $night();
+    check('an entry taken back empties its month\'s daybook, and that goes', $s->sent('daybook', '2019-05')['lines'] === []);
+
+    $march = DB::table('journal_entries')->where('fiscal_year_id', $s->year)->whereBetween('entry_date', ['2019-03-01', '2019-03-31']);
+    $kept = [(clone $march)->get(), DB::table('journal_entry_lines')->whereIn('journal_entry_id', (clone $march)->pluck('id'))->get(), DB::table('incomes')->where('date', '2019-03-08')->get()];
+    DB::table('incomes')->where('date', '2019-03-08')->delete();
+    $march->delete();
+    $lost = $night();
+    check('the entries of a month are gone: nothing goes for it', ! collect($lost['queued'])->contains(fn ($q) => str_contains($q, '2019-03')), $lost['queued']);
+    check('the console keeps what it had', count($s->sent('daybook', '2019-03')['lines']) === 1);
+    check('the job says it failed', ! $lost['ok']);
+    $note = $checkIn();
+    check('and the check-in says which month, in plain words', str_starts_with($note['note'], 'Alive, but this could not be prepared here: monthly report for March 2019; daybook for March 2019'), $note['note']);
+    check('asked for on purpose, it goes', $run('edutrustpay:daybook', ['period' => ['2019-03'], '--allow-empty' => true]) === 0
+        && EdutrustPayOutbox::where(['kind' => 'daybook', 'period' => '2019-03'])->orderByDesc('sequence')->first()->sequence === 2);
+    check('and is no longer among what could not be prepared', (LastRuns::of('daybook')['problems'] ?? null) === []);
+
+    foreach (['journal_entries', 'journal_entry_lines', 'incomes'] as $i => $table) {
+        DB::table($table)->insert($kept[$i]->map(fn ($row) => (array) $row)->all());
+    }
+
+    $wait('1 day');
+    check('once the entries are back all is well', $night()['ok'] && $checkIn()['note'] === 'Alive.', LastRuns::of('report'));
+
+    echo "\n== What the check-in counts as not getting through ==\n";
+    $item = fn (string $kind, ?string $month, int $sequence, string $status) => $s->row('edutrustpay_outbox', ['kind' => $kind, 'period' => $month, 'sequence' => $sequence, 'payload' => '{}',
+        'status' => $status, 'last_status_code' => $status === 'failed' ? 409 : 202, 'delivered_at' => $status === 'delivered' ? Carbon::now() : null, 'updated_at' => Carbon::now()]);
+    $item('report', '2016-01', 1, 'failed');
+    $item('report', '2016-01', 2, 'delivered');
+    check('a refused report replaced by a later version is not a failure', [($n = $checkIn())['note'], $n['failed_reports']] === ['Alive.', 0], $n);
+    $item('daybook', '2016-01', 3, 'failed');
+    check('the daybook of the same month is another matter', [($n = $checkIn())['note'], $n['failed_reports']] === ['Alive, but reports are failing to deliver from this end.', 1], $n);
+    check('the page and the delivery count the same one', app(OutboxService::class)->problems()->count() === 1);
+    $run('edutrustpay:flush', ['--retry-failed' => true, '--only-deliver' => true]);
+    check('retrying sends that one, and leaves the replaced one alone', EdutrustPayOutbox::where('status', 'failed')->pluck('kind')->all() === ['report'] && app(OutboxService::class)->problems()->isEmpty());
+    EdutrustPayOutbox::where('period', '2016-01')->delete();
+
+    echo "\n== When the console asks to slow down ==\n";
+    $asked = 0;
+    $s->console(function () use (&$asked) {
+        return ++$asked > 2 ? Http::response(['message' => 'Too Many Attempts.'], 429) : Http::response(['status' => 'accepted'], 202);
+    });
+    foreach ([1, 2, 3, 4] as $n) {
+        $item('daybook', '2016-0' . $n, 1, 'pending');
+    }
+    $result = app(OutboxService::class)->flush();
+    check('two went, one waits, the last was not even tried, none failed', $result === ['attempted' => 3, 'delivered' => 2, 'deferred' => 1, 'failed' => 0], $result);
+    EdutrustPayOutbox::where('period', 'like', '2016%')->delete();
+    $s->console();
+
+    echo "\n== A job that could not run at all, and trying again the same day ==\n";
+    $broken = false;
+    app()->bind(DaybookExporter::class, function ($app) use (&$broken) {
+        return $broken ? throw new RuntimeException('Connection refused') : new DaybookExporter($app->make(CashBook::class));
+    });
+    $broken = true;
+    $bad = $night();
+    check('the other two did their work', ! $bad['ok'] && LastRuns::of('report')['problems'] === [] && LastRuns::of('budget_sheet')['problems'] === []);
+    check('the check-in says it without the error itself', $checkIn()['note'] === 'Alive, but this could not be prepared here: daybook. It is tried again during the day.', $checkIn()['note']);
+    check('not tried again at once', LastRuns::due() === []);
+    $wait('1 hour');
+    check('but at the next hourly delivery', array_keys($due = LastRuns::due()) === ['daybook'] && $due['daybook']['months'] === [], $due);
+    $run('edutrustpay:flush');
+    check('still broken: it stays known', LastRuns::of('daybook')['problems'][0]['detail'] === 'Connection refused', LastRuns::of('daybook'));
+    $broken = false;
+    $wait('1 hour');
+    $run('edutrustpay:flush');
+    check('repaired: the delivery prepared it, and nothing is said any more', LastRuns::of('daybook')['problems'] === [] && $checkIn()['note'] === 'Alive.', LastRuns::of('daybook'));
+
+    $broken = true;
+    for ($hour = 0; $hour < 10; $hour++) {
+        $run('edutrustpay:flush');
+        $wait('1 hour');
+        $hour === 0 && $run('edutrustpay:daybook', LastRuns::NIGHTLY);
+    }
+    check('it is not tried more than six times in a day', LastRuns::of('daybook')['runs'] <= 6 && LastRuns::due() === [], LastRuns::of('daybook'));
+    $broken = false;
+
+    echo "\n== A night the computer was off ==\n";
+    Carbon::setTestNow('2019-06-25 03:30:00');
+    $night();
+    Carbon::setTestNow('2019-06-26 02:00:00');
+    check('before the night is over nothing is due', LastRuns::due() === [], LastRuns::due());
+    Carbon::setTestNow('2019-06-26 08:00:00');
+    check('in the morning all three are, with the nightly settings', array_keys($due = LastRuns::due()) === array_keys(LastRuns::JOBS) && $due['report'] === ['months' => [], 'arguments' => LastRuns::NIGHTLY], $due);
+    $run('edutrustpay:flush');
+    check('and the first delivery prepares them', LastRuns::due() === [] && LastRuns::of('report')['at'] === Carbon::now()->toIso8601String());
+
+    echo "\n== Is the scheduler running? ==\n";
+    Carbon::setTestNow();
+    @unlink(SchedulerPulse::path());
+    @unlink(SchedulerPulse::path() . '-jobs');
+    check('never seen: not set up', SchedulerPulse::state() === 'never');
+    $run('edutrustpay:heartbeat');
+    check('Windows tasks that run each job directly: running', SchedulerPulse::state() === 'running');
+    file_put_contents(SchedulerPulse::path() . '-jobs', (string) (time() - 4 * 3600));
+    check('no job for four hours: stopped', SchedulerPulse::state() === 'stopped');
+    SchedulerPulse::beat();
+    check('schedule:run: running', SchedulerPulse::state() === 'running');
+    file_put_contents(SchedulerPulse::path(), (string) (time() - 1800));
+    file_put_contents(SchedulerPulse::path() . '-jobs', (string) (time() - 1790));
+    check('it stopped half an hour ago: a job it started then does not hide that', SchedulerPulse::state() === 'stopped');
+
+    echo "\n== The settings page ==\n";
+    Carbon::setTestNow('2019-06-26 09:00:00');
+    LastRuns::record('daybook', ['2019-03'], 0, [['month' => '2019-03', 'detail' => 'The accounts have no entry at all']], null);
+    LastRuns::record('report', ['2019-04', '2019-05'], 1, [], LastRuns::NIGHTLY, ['15 000 FCFA have no way of paying recorded.']);
+    Illuminate\Support\Facades\View::share('errors', new Illuminate\Support\ViewErrorBag());
+
+    if ($admin = App\User::where('is_admin', 1)->first()) {
+        Illuminate\Support\Facades\Auth::guard('web')->login($admin);
+        $page = preg_replace('/\s+/', ' ', strip_tags((new EdutrustPayController())->index(app(SettingsResolver::class), app(OutboxService::class))->render()));
+        check('says what could not be prepared, and why', str_contains($page, 'Daybook prepared Not for March 2019') && str_contains($page, 'March 2019: The accounts have no entry at all'), mb_substr($page, max(0, (int) strpos($page, 'Is it sending?')), 900));
+        check('says what went well', str_contains($page, '2 months looked at, 1 new or changed'));
+        check('says what to know about the figures', str_contains($page, '15 000 FCFA have no way of paying recorded.'));
+        check('lists no hospital parts', ! str_contains($page, 'pharmacy') && str_contains($page, 'bank recon'));
+    }
+});

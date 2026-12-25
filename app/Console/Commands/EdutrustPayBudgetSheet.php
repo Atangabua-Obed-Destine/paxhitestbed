@@ -2,102 +2,39 @@
 
 namespace App\Console\Commands;
 
-use App\Models\EdutrustPayOutbox;
-use App\Services\EdutrustPay\BudgetSheetExporter;
-use App\Services\EdutrustPay\OutboxService;
-use App\Services\EdutrustPay\SettingsResolver;
-use Carbon\Carbon;
-use EdutrustPay\Contract\BudgetSheet;
-use Illuminate\Console\Command;
-
 /**
  * Sends the budget sheet as it stood at the end of each month. A month no budget
  * covers is skipped and said so, rather than sent as an empty sheet.
  */
-class EdutrustPayBudgetSheet extends Command
+class EdutrustPayBudgetSheet extends EdutrustPayMonths
 {
     protected $signature = 'edutrustpay:budget-sheet
-        {period? : Calendar month YYYY-MM. Defaults to last month.}
-        {--months= : The last N complete months, oldest first}
+        {period?* : Only these months, YYYY-MM. Otherwise every month already sent, this school year and the last}
+        {--months= : At least the last N complete months}
+        {--to-date : Also the month in progress, up to today, sent again as it changes}
+        {--allow-empty : Send a month even when its entries are no longer in the accounts}
         {--dry-run : Build the sheets without queueing anything}
         {--send : Attempt delivery immediately rather than waiting for the flush}';
 
     protected $description = 'Queue the budget sheet at the end of each month for the EdutrustPay console.';
 
-    public function handle(BudgetSheetExporter $exporter, OutboxService $outbox): int
+    protected function kind(): string
     {
-        if (! $this->option('dry-run') && ! app(SettingsResolver::class)->isReporting()) {
-            $this->error('EdutrustPay reporting is switched off, or no credentials are configured.');
-
-            return self::FAILURE;
-        }
-
-        $rows = [];
-        $failed = 0;
-
-        foreach ($this->periods() as $period) {
-            try {
-                $latest = $outbox->latestBudgetSheetFor($period);
-                $document = $exporter->document($period, $latest?->sequence ?? 1);
-
-                if ($document === null) {
-                    $rows[] = [$period, '—', '—', 'no budget covers this month'];
-
-                    continue;
-                }
-
-                if ($latest?->status === EdutrustPayOutbox::DELIVERED) {
-                    if (! BudgetSheet::changed($latest->payload, $document)) {
-                        $rows[] = [$period, $document['budget']['title'], count($document['lines']), 'unchanged'];
-
-                        continue;
-                    }
-
-                    $document = $exporter->document($period, $latest->sequence + 1);
-                }
-
-                if ($errors = BudgetSheet::errors($document)) {
-                    $this->error("  $period is not valid: ".implode('; ', array_slice($errors, 0, 3)));
-                    $failed++;
-
-                    continue;
-                }
-            } catch (\Throwable $e) {
-                $this->error("  $period could not be built: ".$e->getMessage());
-                $failed++;
-
-                continue;
-            }
-
-            $queued = $this->option('dry-run') ? null : $outbox->enqueue($document, 'budget_sheet');
-
-            if ($queued && $this->option('send')) {
-                $outbox->deliver($queued);
-                $queued = $outbox->latestBudgetSheetFor($period);
-            }
-
-            $rows[] = [$period, $document['budget']['title'], count($document['lines']), $queued?->status ?? 'not queued'];
-        }
-
-        $this->table(['Period', 'Budget', 'Lines', 'Outbox'], $rows);
-
-        return $failed > 0 ? self::FAILURE : self::SUCCESS;
+        return 'budget_sheet';
     }
 
-    /**
-     * @return array<int, string>
-     */
-    private function periods(): array
+    protected function headings(): array
     {
-        if ($period = $this->argument('period')) {
-            return [$period];
-        }
+        return ['Budget', 'Lines'];
+    }
 
-        $count = max(1, (int) ($this->option('months') ?: 1));
-        $cursor = Carbon::now()->startOfMonth()->subMonths($count + 1);
+    protected function figures(array $document): array
+    {
+        return [$document['budget']['title'], count($document['lines'])];
+    }
 
-        return collect(range(1, $count))
-            ->map(fn () => $cursor->addMonth()->format('Y-m'))
-            ->all();
+    protected function nothing(): string
+    {
+        return 'no budget covers this month';
     }
 }

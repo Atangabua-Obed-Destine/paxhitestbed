@@ -69,6 +69,35 @@
                             @endif
                         </td>
                     </tr>
+                    {{-- How each nightly job went. A month that could not be
+                         prepared used to be known to nobody. --}}
+                    @foreach ($jobs as $job => $last)
+                        <tr>
+                            <th>{{ __(ucfirst(\App\Services\EdutrustPay\LastRuns::name($job)) . ' prepared') }}</th>
+                            <td>
+                                @if ($last && $last['problems'])
+                                    <span class="text-danger font-weight-bold">{{ __('Not' . \App\Services\EdutrustPay\LastRuns::monthsInWords($last['problems'])) }}</span>
+                                    <small class="text-muted">{{ __('tried :when, and tried again during the day', ['when' => \Carbon\Carbon::parse($last['tried_at'])->diffForHumans()]) }}</small>
+                                    <details>
+                                        <summary style="cursor:pointer; font-size:0.8rem;">{{ __('What went wrong') }}</summary>
+                                        <ul class="mb-0 pl-3" style="font-size:0.8rem; overflow-wrap:anywhere;">
+                                            @foreach (array_slice($last['problems'], 0, 12) as $problem)
+                                                <li>{{ $problem['month'] ? \Carbon\Carbon::parse($problem['month'] . '-01')->format('F Y') . ': ' : '' }}{{ $problem['detail'] }}</li>
+                                            @endforeach
+                                        </ul>
+                                    </details>
+                                @elseif ($last && $last['at'])
+                                    {{ \Carbon\Carbon::parse($last['at'])->diffForHumans() }}
+                                    <small class="text-muted">
+                                        {{ trans_choice(':count month looked at|:count months looked at', $last['checked']) }},
+                                        {{ $last['sent'] ? __(':count new or changed', ['count' => $last['sent']]) : __('nothing changed') }}
+                                    </small>
+                                @else
+                                    {{ __('Not yet') }}
+                                @endif
+                            </td>
+                        </tr>
+                    @endforeach
                     <tr>
                         <th>{{ __('Last received by the console') }}</th>
                         <td>
@@ -114,7 +143,7 @@
                                 <p class="mb-1">{{ __('Add this as a cron job that runs every minute. On your own server: run “sudo crontab -u www-data -e”, paste the whole line at the bottom and save. On shared hosting (Hostinger, cPanel): open Cron Jobs in the hosting panel, choose every minute, and paste the command, which is everything after the five stars.') }}</p>
                             @endif
                             <pre class="p-2 bg-light border mb-1" style="font-size:0.78rem; white-space:pre-wrap; user-select:all;">{{ $schedulerSetup['command'] }}</pre>
-                            <p class="text-muted mb-0">{{ __('It starts the scheduler every minute, and the scheduler decides what is due: reports at 03:00, delivery every hour, a check-in at 05:30. Come back here a minute later: this page should say “Running”.') }}</p>
+                            <p class="text-muted mb-0">{{ __('It starts the scheduler every minute, and the scheduler decides what is due: reports at 03:00, delivery every hour, a check-in at 05:30. If the computer is off at night, the reports are prepared at the first delivery once it is on. Come back here a minute later: this page should say “Running”.') }}</p>
                         </div>
                     </details>
                 @endif
@@ -126,7 +155,7 @@
                             @csrf
                             <button type="submit" class="btn btn-primary btn-sm">{{ __('Send reports now') }}</button>
                             <small class="text-muted ml-2">
-                                {{ __('Runs the nightly jobs now: builds the last 3 months’ reports, daybooks and budget sheets, sends a check-in and delivers everything waiting. Months that have not changed are not sent again.') }}
+                                {{ __('Runs the nightly jobs now: prepares the reports, daybooks and budget sheets of every month already sent, of this school year and the last, and of the month in progress, sends a check-in and delivers everything waiting. Months that have not changed are not sent again.') }}
                             </small>
                         </form>
                     @else
@@ -317,12 +346,25 @@
                 </small>
 
                 @if (in_array('budget', $notDeclared, true))
-                    <small class="text-warning d-block mt-2">
-                        {{ __('Budget is not reported yet. This institution has budgets, but the reporting contract still needs a year-to-date budget block. A twelfth of the annual figure would make every seasonal month look like a variance, so nothing is sent rather than something misleading.') }}
+                    <small class="text-muted d-block mt-2">
+                        {{ __('The budget is not part of the monthly report: it is for the year, and a twelfth of it would make every busy month look like overspending. The budget sheet is sent on its own beside the report, with money on no budget line shown as “Not on a budget line”.') }}
                     </small>
                 @endif
             </div>
         </div>
+
+        @if ($remarks)
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0" style="font-size:0.95rem;">{{ __('What to know about the figures sent') }}</h5>
+                </div>
+                <div class="card-body">
+                    @foreach ($remarks as $remark)
+                        <small class="d-block mb-2">{{ $remark }}</small>
+                    @endforeach
+                </div>
+            </div>
+        @endif
 
         <div class="card">
             <div class="card-body">

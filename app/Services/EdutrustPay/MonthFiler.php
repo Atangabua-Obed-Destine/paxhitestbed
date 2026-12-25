@@ -1,0 +1,105 @@
+<?php
+
+namespace App\Services\EdutrustPay;
+
+use App\Models\EdutrustPayOutbox;
+use Carbon\Carbon;
+use EdutrustPay\Contract\Canonical;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Builds one month's document and queues it, if it needs to go.
+ *
+ * The same rules for the report, the daybook and the budget sheet:
+ *   - a month already received by the console goes again only when it changed,
+ *     as a new version beside the old one;
+ *   - what cannot be built, or is not valid, leaves what was sent as it is;
+ *   - a month that was sent with something in it is not replaced by an empty
+ *     one when the ledger has nothing at all for it. An entry taken back leaves
+ *     both entries behind; a table lost, or a backup restored from before that
+ *     month, leaves none. Somebody has to look first.
+ */
+class MonthFiler
+{
+    public const UNCHANGED = 'unchanged';
+
+    public const NOTHING = 'nothing for this month';
+
+    public const KEPT = 'kept back';
+
+    public const INVALID = 'not valid';
+
+    public function __construct(private OutboxService $outbox)
+    {
+    }
+
+    /**
+     * @param  \Closure(int): ?array|null  $build  builds it for a given sequence; the document's own way by default
+     * @param  array{dry?: bool, send?: bool, sequence?: ?int, allow_empty?: bool}  $options
+     * @return array{outcome: string, document: ?array, detail: ?string}
+     *     outcome is a constant above, or the state of the queued item, or 'not queued' on a dry run
+     */
+    public function file(MonthlyDocument $source, string $period, array $options = [], ?\Closure $build = null): array
+    {
+        $build ??= fn (int $sequence) => $source->document($period, $sequence);
+        $kind = $source->kind();
+        $forced = $options['sequence'] ?? null;
+        $latest = $forced ? null : $this->outbox->latest($kind, $period);
+        $document = $build($forced ?? $latest?->sequence ?? 1);
+
+        if ($document === null) {
+            return ['outcome' => self::NOTHING, 'document' => null, 'detail' => null];
+        }
+
+        if ($source->isEmpty($document) && ! ($options['allow_empty'] ?? false)
+            && $this->holdsSomething($source, $latest) && $this->nothingInTheLedger($period)) {
+            return ['outcome' => self::KEPT, 'document' => null,
+                'detail' => 'The accounts have no entry at all for this month now, and they had when it was last sent. '
+                    .'What was sent before was kept. If the entries were removed on purpose, run this again with --allow-empty.'];
+        }
+
+        if ($latest?->status === EdutrustPayOutbox::DELIVERED) {
+            if (! $source->changed($latest, $document)) {
+                // Compared whole once, and right: from now on like any other.
+                if ($latest->isOfOlderEdition() && ! ($options['dry'] ?? false)) {
+                    EdutrustPayOutbox::whereKey($latest->id)->toBase()->update(['edition' => EdutrustPayOutbox::EDITION]);
+                }
+
+                return ['outcome' => self::UNCHANGED, 'document' => $document, 'detail' => null];
+            }
+
+            $document = ['sequence' => $latest->sequence + 1] + $document;
+        }
+
+        // Found out here, not at the other end after a round trip on a hotspot.
+        if ($errors = $source->errors($document)) {
+            return ['outcome' => self::INVALID, 'document' => $document, 'detail' => implode('; ', array_slice($errors, 0, 5))];
+        }
+
+        if ($options['dry'] ?? false) {
+            return ['outcome' => 'not queued', 'document' => $document, 'detail' => null];
+        }
+
+        $item = $this->outbox->enqueue($document, $kind);
+
+        if ($options['send'] ?? false) {
+            $this->outbox->deliver($item);
+            $item = $this->outbox->latest($kind, $period);
+        }
+
+        return ['outcome' => $item->status, 'document' => $document, 'detail' => null];
+    }
+
+    private function holdsSomething(MonthlyDocument $source, ?EdutrustPayOutbox $sent): bool
+    {
+        return $sent !== null && ! $source->isEmpty(Canonical::decode($sent->payload));
+    }
+
+    /** Not even an entry taken back, thrown away or not yet posted. */
+    private function nothingInTheLedger(string $period): bool
+    {
+        $month = Carbon::createFromFormat('!Y-m', $period);
+
+        return DB::table('journal_entries')->whereBetween('entry_date', [$month->toDateString(), $month->copy()->endOfMonth()->toDateString()])->doesntExist();
+    }
+}

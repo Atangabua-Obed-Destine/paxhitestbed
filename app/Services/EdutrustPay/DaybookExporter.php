@@ -22,6 +22,9 @@ use EdutrustPay\Contract\Money;
  */
 class DaybookExporter implements MonthlyDocument
 {
+    /** @var array<string, array{count: int, cents: int}> what the ledger does not have, by month */
+    private array $missing = [];
+
     public function __construct(private CashBook $book)
     {
     }
@@ -71,6 +74,8 @@ class DaybookExporter implements MonthlyDocument
             'source_id' => $line['source_id'],
         ], $this->book->lines(...self::days($period)));
 
+        $this->missing[$period] = $this->book->missingIn(...self::days($period));
+
         return Daybook::build($settings['institution_ref'], $period, $sequence, gmdate('Y-m-d\TH:i:s\Z'), 'XAF', $lines);
     }
 
@@ -82,7 +87,7 @@ class DaybookExporter implements MonthlyDocument
      */
     public function difference(string $period): array
     {
-        $missing = $this->book->missingIn(...self::days($period));
+        $missing = $this->missing[$period] ?? $this->book->missingIn(...self::days($period));
 
         return ['count' => $missing['count'], 'amount' => Cents::money($missing['cents'])];
     }
