@@ -249,6 +249,47 @@ school(function (EtpSchool $s) {
     $again = EdutrustPayOutbox::where(['kind' => 'daybook', 'period' => '2019-04'])->orderByDesc('sequence')->first();
     check('a month an older version took for delivered goes again, under the same number', [$again->last_status_code, $again->status, $again->sequence] === [202, 'delivered', 1], [$again->last_status_code, $again->status, $again->sequence]);
 
+    echo "\n== A month prepared again while it is being sent ==\n";
+    foreach (['accepted' => 202, 'no answer' => null, 'refused' => 422] as $answer => $code) {
+        $s->console();
+        $night();
+        $has = [];     // what this console holds, by version
+        $meanwhile = null; // what happens here during the request
+        $s->console(function ($request) use (&$has, &$meanwhile, $code) {
+            $body = $request->body();
+            $version = json_decode($body, true)['sequence'] ?? 0;
+            [$happens, $meanwhile] = [$meanwhile, null];
+
+            if ($happens) {
+                $happens();
+
+                if ($code !== 202) {
+                    return $code ? Http::response(['error' => 'invalid', 'message' => 'Not valid.'], $code) : throw new Illuminate\Http\Client\ConnectionException('Timed out');
+                }
+            }
+
+            if (isset($has[$version]) && $has[$version] !== $body) {
+                return Http::response(['error' => 'sequence_conflict', 'current_sequence' => max(array_keys($has))], 409);
+            }
+
+            $has[$version] = $body;
+
+            return Http::response(['status' => 'accepted'], 202);
+        });
+        $change = function (float $amount) use ($s, $run) {
+            $s->booked('incomes', $amount, '2019-06-11', PaymentMethod::CASH);
+            $run('edutrustpay:daybook', ['period' => ['2019-06']]);
+        };
+        $newest = fn () => EdutrustPayOutbox::where(['kind' => 'daybook', 'period' => '2019-06'])->orderByDesc('sequence')->first();
+        $change(1100);
+        $meanwhile = fn () => $change(1200);
+        $result = $outbox->flush();
+        check("$answer: the new figures wait, and are not taken for sent", [$newest()->status, $newest()->last_status_code, $newest()->next_attempt_at] === ['pending', null, null], [$result, $newest()->only(['status', 'last_status_code', 'next_attempt_at', 'sequence'])]);
+        $outbox->flush();
+        check("$answer: the next delivery brings them to the console", $newest()->status === 'delivered' && last($has) === $newest()->payload, [array_keys($has), $newest()->only(['status', 'sequence'])]);
+    }
+    $s->console();
+
     echo "\n== A school switched off on the console ==\n";
     $off = 'This school is switched off on the console. Ask the console\'s administrator to switch it on.';
     $two();
