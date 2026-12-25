@@ -130,7 +130,7 @@ class FeeCash
             ->where('back.is_posted', 1)->whereNull('back.deleted_at')->whereIn('entry.reference_type', ['fee', 'fee_receipt', 'payment_plan_payment'])
             ->whereRaw("DATE_FORMAT(back.entry_date, '%Y-%m') > DATE_FORMAT(entry.entry_date, '%Y-%m')")
             ->orderBy('back.entry_date')->orderBy('back.id')
-            ->get(['back.entry_date as off', 'entry.reference_type as type', 'entry.reference_id as id', 'part.fee_id', 'part.entry_date as day'])
+            ->get(['back.entry_date as off', 'entry.entry_date as from', 'entry.reference_type as type', 'entry.reference_id as id', 'part.fee_id', 'part.entry_date as day'])
             ->groupBy(fn ($entry) => $entry->type === 'payment_plan_payment' ? 'plan:'.$entry->id : 'fee:'.($entry->fee_id ?? $entry->id));
 
         if ($left->isEmpty()) {
@@ -146,10 +146,19 @@ class FeeCash
                     DB::raw("CASE WHEN pay.status = 'reversed' THEN COALESCE(pay.reversed_at, pay.updated_at) END as cancelled")]))
             ->groupBy('fee_id');
 
+        // A payment moved to another fee of the student takes its receipts along, the
+        // cancelled ones too. Their entries stay on the fee it left, which is cancelled.
+        $leftFees = DB::table('fees as was')->join('student_enrolls as e', 'e.id', '=', 'was.student_enroll_id')->join('student_enrolls as same', 'same.student_id', '=', 'e.student_id')
+            ->join('fees as fee', 'fee.student_enroll_id', '=', 'same.id')->where('was.status', '3')->whereColumn('fee.id', '!=', 'was.id')
+            ->whereIn('was.id', $left->keys()->map(fn ($key) => (int) substr($key, 4))->all())->whereIn('fee.id', $payments->keys()->all())
+            ->get(['was.id', 'fee.id as now'])->groupBy('now');
+
         foreach ($payments as $fee => $all) {
             foreach ($all->whereNotNull('cancelled') as $paid) {
                 $on = $this->booked($paid);
-                $off = ($left[$paid->kind === 'plan' ? 'plan:'.$paid->id : 'fee:'.$fee] ?? collect())
+                $elsewhere = $paid->kind === 'plan' ? collect() : collect($leftFees[$fee] ?? [])->flatMap(fn ($was) => $left['fee:'.$was->id] ?? [])
+                    ->filter(fn ($entry) => $entry->off === substr($paid->cancelled, 0, 10) && $month($entry->from) === $month($on));
+                $off = ($left[$paid->kind === 'plan' ? 'plan:'.$paid->id : 'fee:'.$fee] ?? collect())->concat($elsewhere)
                     ->filter(fn ($entry) => $month($entry->off) > $month($on) && $entry->off <= substr($paid->cancelled, 0, 10)
                         && ($entry->day === null || $entry->day === substr($paid->payment_date, 0, 10)))
                     ->max('off');

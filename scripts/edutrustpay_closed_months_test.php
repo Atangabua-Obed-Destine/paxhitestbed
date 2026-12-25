@@ -20,6 +20,7 @@ use App\Services\Accounting\StudentCreditLedger;
 use App\Services\EdutrustPay\DaybookExporter;
 use App\Services\EdutrustPay\FeePositions;
 use App\Services\EdutrustPay\OwedService;
+use App\Services\FeeDuplicateRepair;
 use App\Services\FeeLedgerPosting;
 use App\Services\FeePaymentRecorder;
 use App\Services\FeePaymentReversal;
@@ -246,4 +247,21 @@ school(function (EtpSchool $s) {
         return $book->errors($book->document($month)) !== [] || $book->difference($month)['count'] !== 0;
     });
     check('every daybook is valid and wholly in the ledger', $months === [], $months);
+
+    $case('Moved to the original fee, with a cancelled receipt among its payments');
+    $apart = $off(); // the case before this one
+    $original = $charge(150000);
+    $copy = Fee::create(['student_enroll_id' => $original->student_enroll_id] + $original->only(['category_id', 'fee_amount', 'fine_amount', 'discount_amount', 'paid_amount', 'assign_date', 'due_date', 'status']));
+    $first = $take($copy, 90000, '2019-01-15', CASH);
+    $close(['2019-01'], '2019-02-05');
+    $cancel($copy, $first, '2019-03-10');
+    $take($copy, 60000, '2019-03-11', CASH);
+    $counted = fn () => array_map(fn (string $day) => (new FeePositions())->received($day), $ends);
+    $before = $counted();
+    $on('2019-05-25');
+    app(FeeDuplicateRepair::class)->movePayment($original->fresh(), $copy->fresh(), (int) Auth::id(), 'Moved here (test).', 'Moved away (test).', 'Moved (test).');
+    check('it says when it was cancelled, not when it was moved', DB::table('payment_receipts')->where('id', $first->id)->get(['fee_id', 'updated_at'])->map(fn ($r) => (array) $r)->all() === [['fee_id' => $original->id, 'updated_at' => '2019-03-10 09:00:00']],
+        DB::table('payment_receipts')->where('id', $first->id)->first());
+    check('90,000 until March, then 60,000, as before the move', $of($original) === [[90, 60, 0], [90, 60, 0], [60, 90, 0], [60, 90, 0], [60, 90, 0]] && $counted() === $before, [$of($original), $before, $counted()]);
+    check('and no further from the ledger than before', $off() === $apart, [$apart, $off()]);
 });
