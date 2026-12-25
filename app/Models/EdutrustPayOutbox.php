@@ -65,8 +65,12 @@ class EdutrustPayOutbox extends Model
         return $keeps ??= Schema::hasColumn('edutrustpay_outbox', 'edition');
     }
 
+    /**
+     * Not when a web page answered: an older version of this code took the
+     * sign-in page of a hotspot for the console.
+     */
     public function isDelivered(): bool
     {
-        return $this->status === self::DELIVERED;
+        return $this->status === self::DELIVERED && ! str_starts_with(ltrim((string) $this->last_response), '<');
     }
 }

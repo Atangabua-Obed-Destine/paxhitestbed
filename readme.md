@@ -115,6 +115,11 @@ not sent.**
   cause is put right.
 - `edutrustpay:doctor` checks the installation, the connection and one month.
 
+Only the console's own word counts as delivered. When something else answers, such
+as the sign-in page of a hotspot, or when the school is switched off on the
+console, everything waits here and goes when that is over. What the console refused
+for another reason is prepared and sent again the next night.
+
 A month that could not be prepared is tried again by the hourly delivery, up to
 six times a day, and so is a night the computer was off. Until it works, the
 settings page and the check-in say which months are missing.

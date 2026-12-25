@@ -155,7 +155,71 @@ school(function (EtpSchool $s) {
     $result = app(OutboxService::class)->flush();
     check('two went, one waits, the last was not even tried, none failed', $result === ['attempted' => 3, 'delivered' => 2, 'deferred' => 1, 'failed' => 0], $result);
     EdutrustPayOutbox::where('period', 'like', '2016%')->delete();
+
+    echo "\n== When something else answers in the console's place ==\n";
+    $outbox = app(OutboxService::class);
+    $states = fn () => EdutrustPayOutbox::where('period', 'like', '2016%')->orderBy('id')->pluck('status')->all();
+    $said = fn () => EdutrustPayController::explain(EdutrustPayOutbox::where('period', '2016-01')->firstOrFail());
+    $two = function () use ($item) {
+        EdutrustPayOutbox::where('period', 'like', '2016%')->delete();
+        $item('daybook', '2016-01', 1, 'pending');
+        $item('report', '2016-02', 1, 'pending');
+    };
+    $others = [
+        'the sign-in page of a hotspot' => Http::response('<!DOCTYPE html><html><body>Sign in to use the internet</body></html>'),
+        'an empty answer' => Http::response(''),
+        'another service, in JSON' => Http::response(['status' => 'ok']),
+        'a word that is not of the console' => Http::response('"accepted"', 202),
+    ];
+
+    foreach ($others as $who => $answer) {
+        $two();
+        $s->console(fn () => $answer);
+        $result = $outbox->flush();
+        check("$who is no delivery: it waits, and the rest is not tried", [$result, $states()] === [['attempted' => 1, 'delivered' => 0, 'deferred' => 1, 'failed' => 0], ['pending', 'pending']], [$result, $states()]);
+    }
+
+    check('it says that the answer is not one of the console', str_contains($said(), 'The answer is not one the EdutrustPay console gives'), $said());
+    $two();
+    $s->console(fn () => $others['the sign-in page of a hotspot']);
+    $outbox->flush();
+    check('and for a web page, to sign in or to check the address', str_contains($said(), 'answered with a web page instead of the EdutrustPay console') && str_contains($said(), 'sign in'), $said());
+    $s->console(fn () => Http::response(['status' => 'duplicate']));
+    $wait('1 hour');
+    check('signed in, both go; what the console already had counts as delivered', $outbox->flush()['delivered'] === 2 && $states() === ['delivered', 'delivered'], $states());
+
+    $s->console(fn () => $others['the sign-in page of a hotspot']);
+    $run('edutrustpay:heartbeat', ['--send' => true]);
+    check('a check-in answered by such a page waits too', EdutrustPayOutbox::where('kind', 'heartbeat')->value('status') === 'pending');
     $s->console();
+    $wait('1 hour');
+    $outbox->flush();
+    check('and goes at the next delivery', EdutrustPayOutbox::where('kind', 'heartbeat')->value('status') === 'delivered');
+
+    EdutrustPayOutbox::where(['kind' => 'daybook', 'period' => '2019-04'])->update(['last_response' => '<html>Sign in</html>', 'last_status_code' => 200]);
+    $night();
+    $again = EdutrustPayOutbox::where(['kind' => 'daybook', 'period' => '2019-04'])->orderByDesc('sequence')->first();
+    check('a month an older version took for delivered goes again, under the same number', [$again->last_status_code, $again->status, $again->sequence] === [202, 'delivered', 1], [$again->last_status_code, $again->status, $again->sequence]);
+
+    echo "\n== A school switched off on the console ==\n";
+    $off = 'This school is switched off on the console. Ask the console\'s administrator to switch it on.';
+    $two();
+    $s->console(fn () => Http::response(['error' => 'institution_inactive', 'message' => $off, 'contract_version' => '1.11'], 403));
+    $result = $outbox->flush();
+    check('what it refuses for that reason waits, and is not counted as refused', [$result, $states(), $outbox->problems()->count()] === [['attempted' => 1, 'delivered' => 0, 'deferred' => 1, 'failed' => 0], ['pending', 'pending'], 0], [$result, $states()]);
+    check('it says so in the words of the console', str_contains($said(), $off) && str_contains($said(), 'goes on its own'), $said());
+
+    for ($hour = 0; $hour < 40; $hour++) {
+        $wait('1 hour');
+        $outbox->flush();
+    }
+
+    check('however long that takes', $states() === ['pending', 'pending'], $states());
+    $s->console();
+    $wait('1 hour');
+    $outbox->flush();
+    check('switched on, everything goes at the next delivery', $states() === ['delivered', 'delivered'], $states());
+    EdutrustPayOutbox::where('period', 'like', '2016%')->delete();
 
     echo "\n== A job that could not run at all, and trying again the same day ==\n";
     $broken = false;

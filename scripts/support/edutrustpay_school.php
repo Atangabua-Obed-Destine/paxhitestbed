@@ -237,11 +237,12 @@ class EtpSchool
         DB::table('accounting_periods')->where('fiscal_year_id', $this->year)->where('start_date', $month . '-01')->update(['is_closed' => 1]);
     }
 
-    /** What the console answers from now on: 202 to everything unless told otherwise. */
+    /** What the console answers from now on: it takes everything unless told otherwise. */
     public function console(?Closure $answer = null): void
     {
         Http::swap(new Illuminate\Http\Client\Factory());
-        Http::fake(fn ($request) => $answer ? $answer($request) : Http::response(['status' => 'accepted'], 202));
+        Http::fake(fn ($request) => $answer ? $answer($request)
+            : (str_ends_with($request->url(), '/heartbeat') ? Http::response(['status' => 'ok']) : Http::response(['status' => 'accepted'], 202)));
     }
 
     /** The last document of a kind delivered for a month. */

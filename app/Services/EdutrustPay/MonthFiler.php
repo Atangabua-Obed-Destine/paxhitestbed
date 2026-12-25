@@ -58,7 +58,7 @@ class MonthFiler
                     .'What was sent before was kept. If the entries were removed on purpose, run this again with --allow-empty.'];
         }
 
-        if ($latest?->status === EdutrustPayOutbox::DELIVERED) {
+        if ($latest?->isDelivered()) {
             if (! $source->changed($latest, $document)) {
                 // Compared whole once, and right: from now on like any other.
                 if ($latest->isOfOlderEdition() && ! ($options['dry'] ?? false)) {

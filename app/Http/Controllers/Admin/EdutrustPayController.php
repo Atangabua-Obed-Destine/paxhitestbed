@@ -76,6 +76,9 @@ class EdutrustPayController extends Controller
         $data['schedulerSetup'] = $this->schedulerSetup();
         $data['lastDelivered'] = EdutrustPayOutbox::where('status', EdutrustPayOutbox::DELIVERED)->max('delivered_at');
         $data['waiting'] = EdutrustPayOutbox::where('status', EdutrustPayOutbox::PENDING)->count();
+        // Something did answer, and it did not take it: say what.
+        $data['waitingFor'] = EdutrustPayOutbox::where('status', EdutrustPayOutbox::PENDING)->whereNotNull('last_status_code')
+            ->where('last_status_code', '!=', 429)->orderByDesc('updated_at')->first(OutboxService::LIST_COLUMNS);
         $data['problems'] = $outbox->problems();
         $data['recent'] = EdutrustPayOutbox::orderByDesc('updated_at')->orderByDesc('id')->limit(8)->get(OutboxService::LIST_COLUMNS);
 
@@ -154,7 +157,7 @@ class EdutrustPayController extends Controller
         if ($slowed) {
             $message = $delivered->count() . ' item(s) were delivered. The console takes so many a minute, so ' . $waiting->count() . ' more are waiting here: they go with the next hourly delivery, or press the button again in a minute.';
         } elseif ($waiting->isNotEmpty()) {
-            $message = 'The console could not be reached: ' . $waiting->count() . ' item(s) are waiting here. ' . self::explain($waiting->first());
+            $message = ((int) $waiting->first()->last_status_code === 403 ? 'The console takes nothing from here now: ' : 'The console could not be reached: ') . $waiting->count() . ' item(s) are waiting here. ' . self::explain($waiting->first());
         } elseif ($problems->isNotEmpty()) {
             $message = 'The console refused ' . $problems->count() . ' item(s): ' . self::explain($problems->first());
         } elseif ($stepFailed) {
@@ -218,6 +221,10 @@ class EdutrustPayController extends Controller
             }
         }
 
+        if (($decoded['error'] ?? null) === 'institution_inactive' && $item->status === EdutrustPayOutbox::PENDING) {
+            $said .= ' It waits here, and goes on its own once that is done.';
+        }
+
         if ($item->last_status_code === 401) {
             $said = 'The key id or secret is wrong, or the key was replaced on the console.';
         }
@@ -229,7 +236,11 @@ class EdutrustPayController extends Controller
 
             return 'HTTP ' . $item->last_status_code . ': ' . (in_array((int) $item->last_status_code, [404, 405], true)
                 ? 'Nothing at ' . $address . ' answers as the EdutrustPay console: another website replied. Check the Console address below. It must be the console\'s own address, such as https://edutrustpay.innovakickstarter.com, with nothing after it, and the key must have been issued on that same console.'
-                : $address . ' answered with a web page instead of the EdutrustPay console. Check the Console address below.');
+                : $address . ' answered with a web page instead of the EdutrustPay console. If this internet connection asks to sign in first, as a hotspot does, sign in. If not, check the Console address below.');
+        }
+
+        if ((int) $item->last_status_code < 300) {
+            return 'HTTP ' . $item->last_status_code . ': The answer is not one the EdutrustPay console gives. Check the Console address below.';
         }
 
         return 'HTTP ' . $item->last_status_code . ': ' . mb_substr((string) ($said ?: $item->last_response), 0, 300);

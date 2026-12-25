@@ -115,6 +115,9 @@
                             @if ($waiting)
                                 <span class="text-warning font-weight-bold">{{ $waiting }}</span>
                                 <small class="text-muted">{{ __('kept here and tried again on the next delivery, so nothing is lost') }}</small>
+                                @if ($waitingFor)
+                                    <small class="d-block text-danger">{{ \App\Http\Controllers\Admin\EdutrustPayController::explain($waitingFor) }}</small>
+                                @endif
                             @else
                                 {{ __('Nothing') }}
                             @endif

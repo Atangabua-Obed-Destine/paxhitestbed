@@ -6,6 +6,7 @@ use App\Models\EdutrustPayOutbox;
 use Carbon\Carbon;
 use EdutrustPay\Contract\Canonical;
 use EdutrustPay\Contract\Signer;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -180,15 +181,30 @@ class OutboxService
             $outcome = $this->deliver($item);
             $result[$outcome]++;
 
-            // One dead network, or a console that asks to slow down, means the
-            // rest will not get through either. Stop rather than burning every
-            // item's attempt count on the same outage.
-            if ($outcome === 'deferred' && in_array($item->last_status_code, [null, 429], true)) {
+            // No network, somebody else answering, a school switched off, or a
+            // console that asks to slow down: the rest will not get through
+            // either. Stop rather than burning every item's attempt count on it.
+            // Too slow (408) or an error over there (5xx) may be this item alone.
+            if ($outcome === 'deferred' && $item->last_status_code !== 408 && (int) $item->last_status_code < 500) {
                 break;
             }
         }
 
         return $result;
+    }
+
+    /**
+     * Whether this is the console saying that it holds what was sent: accepted,
+     * or duplicate, the expected outcome of a retry that succeeded the first time
+     * and lost the reply. A check-in is answered with ok.
+     *
+     * The code alone does not say it. The sign-in page of a hotspot answers 200
+     * to everything, and a month counted as delivered there was lost.
+     */
+    public static function received(Response $response, string $kind): bool
+    {
+        return in_array($response->status(), [200, 202], true)
+            && in_array($response->json('status'), $kind === 'heartbeat' ? ['ok'] : ['accepted', 'duplicate'], true);
     }
 
     /**
@@ -238,12 +254,7 @@ class OutboxService
         $status = $response->status();
         $body = (string) $response->body();
 
-        /*
-         * 202 accepted, 200 already had it. Both mean the far end is holding
-         * this month, which is all that matters — a duplicate is the expected
-         * outcome of a retry that succeeded the first time and lost the reply.
-         */
-        if (in_array($status, [200, 202], true)) {
+        if (self::received($response, $item->kind)) {
             $item->forceFill([
                 'status' => EdutrustPayOutbox::DELIVERED,
                 'delivered_at' => now(),
@@ -252,6 +263,22 @@ class OutboxService
             ])->save();
 
             return 'delivered';
+        }
+
+        /*
+         * The school is switched off on the console. Nothing is wrong with what
+         * was sent, so it waits, however long that takes, and is due at every
+         * delivery: it goes as soon as the school is switched on again.
+         */
+        if ($response->json('error') === 'institution_inactive') {
+            $item->forceFill([
+                'attempts' => 0,
+                'next_attempt_at' => null,
+                'last_status_code' => $status,
+                'last_response' => mb_substr($body, 0, 2000),
+            ])->save();
+
+            return 'deferred';
         }
 
         /*
@@ -286,7 +313,7 @@ class OutboxService
             return 'failed';
         }
 
-        // 5xx or anything else: their problem, probably temporary.
+        // 5xx, or a 200 that is not the console's: probably temporary.
         return $this->defer($item, $status, $body);
     }
 
