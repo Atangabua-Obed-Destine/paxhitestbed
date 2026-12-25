@@ -92,6 +92,7 @@ settings page and the check-in say which months are missing.
 ```
 composer reinstall edutrustpay/reporting-contract
 php artisan migrate
+php artisan config:clear
 php artisan edutrustpay:doctor
 ```
 
