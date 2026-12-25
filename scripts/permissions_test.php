@@ -175,6 +175,55 @@ try {
     app(PermissionRegistrar::class)->forgetCachedPermissions();
 }
 
+echo "\n== A right somebody took away is not given back by the next deploy ==\n";
+
+DB::beginTransaction();
+
+try {
+    $id = fn (string $name) => DB::table('permissions')->where('name', $name)->where('guard_name', 'web')->value('id');
+    $has = fn (int $role, string $name) => DB::table('role_has_permissions')->where('role_id', $role)->where('permission_id', $id($name))->exists();
+    $count = fn (int $role) => DB::table('role_has_permissions')->where('role_id', $role)->count();
+    $super = (int) DB::table('roles')->where('name', 'Super Admin')->value('id');
+
+    // Two roles made here. Both may reverse a journal entry, so the tax seeder
+    // says both may void a tax payment as well.
+    $role = fn (string $name) => tap((int) DB::table('roles')->insertGetId(['name' => $name, 'slug' => \Illuminate\Support\Str::slug($name), 'guard_name' => 'web', 'created_at' => now(), 'updated_at' => now()]),
+        fn ($r) => DB::table('role_has_permissions')->insert(['role_id' => $r, 'permission_id' => $id('journal-entry-reverse')]));
+    $a = $role('Sync Test A');
+    $b = $role('Sync Test B');
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+    Artisan::call('permissions:sync', ['--force' => true]);
+    check('a right a role has never had is still handed out', $has($a, 'tax-remittance-void') && $has($b, 'tax-remittance-void'));
+
+    // Taken away from A by hand; Super Admin loses one too, which is never meant.
+    DB::table('role_has_permissions')->where('role_id', $a)->where('permission_id', $id('tax-remittance-void'))->delete();
+    DB::table('role_has_permissions')->where('role_id', $super)->where('permission_id', $id('daybook-view'))->delete();
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
+    $bHad = $count($b);
+
+    $code = Artisan::call('permissions:sync');
+    $output = Artisan::output();
+    check('taken away from a role, it stays away after a sync', $code === 0 && !$has($a, 'tax-remittance-void'), trim($output));
+    check('and the deploy says so', str_contains($output, 'kept off, taken away earlier: Sync Test A → tax-remittance-void'), trim($output));
+    check('the other role keeps it, and loses nothing', $has($b, 'tax-remittance-void') && $count($b) === $bHad);
+    check('Super Admin gets back what it lost', $has($super, 'daybook-view'));
+
+    // Taken away stays away for good, not just once.
+    Artisan::call('permissions:sync', ['--force' => true]);
+    check('still away after another sync', !$has($a, 'tax-remittance-void'));
+
+    // Given back by a person: that is the last word.
+    DB::table('role_has_permissions')->insert(['role_id' => $a, 'permission_id' => $id('tax-remittance-void')]);
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
+    Artisan::call('permissions:sync', ['--force' => true]);
+    check('given back by hand, it is kept', $has($a, 'tax-remittance-void')
+        && !str_contains(Artisan::output(), 'Sync Test A'));
+} finally {
+    DB::rollBack();
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
+}
+
 echo "\n== It runs by itself after migrate ==\n";
 
 /** Would a migrate that finished like this have restored the permission? */

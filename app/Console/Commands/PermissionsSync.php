@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Services\PermissionSync;
+use App\Services\RightsTakenAway;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -22,6 +23,9 @@ use Spatie\Permission\PermissionRegistrar;
  * every role's grants are compared before and after, and anything that went
  * missing fails the command loudly — because a sync that quietly took a
  * permission away from a role would lock somebody out of their work.
+ *
+ * A right somebody took away from a role stays away: see RightsTakenAway. What
+ * is new in the code is still handed out as its seeder says.
  *
  * Skipped when nothing could have changed. Each seeder's grant by name makes
  * Spatie clear and rebuild its whole permission cache (806 permissions and
@@ -48,10 +52,16 @@ class PermissionsSync extends Command
         }
 
         $before = $this->snapshot();
+        $takenAway = RightsTakenAway::sinceLastSync();
+        $keptOff = [];
         $seeders = PermissionSync::seeders();
         $failed = [];
 
         if (!$this->option('force') && $this->lastFingerprint() === $this->fingerprint($before)) {
+            if (!$takenAway->known()) {
+                $takenAway->remember();
+            }
+
             $this->info('Nothing to add — the seeders, roles and permissions are unchanged since the last sync, so the seeders were skipped (--force runs them).');
 
             return self::SUCCESS;
@@ -74,6 +84,9 @@ class PermissionsSync extends Command
             if ($code !== 0) {
                 $failed[] = class_basename($class);
             }
+
+            // Straight after each seeder, so the right is never back for longer than a moment.
+            $keptOff = array_merge($keptOff, $takenAway->takeOffAgain());
         }
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();
@@ -97,6 +110,13 @@ class PermissionsSync extends Command
         foreach ($newGrants as $grant) {
             $this->line('  + ' . $grant);
         }
+
+        foreach (array_unique($keptOff) as $grant) {
+            $this->line('  kept off, taken away earlier: ' . $grant);
+        }
+
+        // Even after a failed seeder: what is remembered is what is there.
+        $takenAway->remember();
 
         if ($removed || $lostGrants) {
             $this->error('Something was REMOVED. A permission sync must only ever add — this is a bug in one of the seeders:');
