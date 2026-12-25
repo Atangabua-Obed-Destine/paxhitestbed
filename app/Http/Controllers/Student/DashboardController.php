@@ -562,6 +562,10 @@ class DashboardController extends Controller
     public function leaveImpersonation()
     {
         if (session()->has('impersonate_admin_id')) {
+            $admin = \App\User::find(session('impersonate_admin_id'));
+            if ($admin && Auth::guard('student')->check()) {
+                app(\App\Services\Audit\Recorder::class)->say('impersonation_ended', Auth::guard('student')->user(), __('A member of staff stopped being signed in as this student'), null, null, $admin);
+            }
             session()->forget('impersonate_admin_id');
             Auth::guard('student')->logout();
 

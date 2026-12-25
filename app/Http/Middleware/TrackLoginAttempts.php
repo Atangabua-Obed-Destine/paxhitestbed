@@ -37,6 +37,7 @@ class TrackLoginAttempts
                 $user = $this->findUser($email, $userType);
 
                 if ($user && $user->blocked_at) {
+                    $this->turnedAway($request, $userType, $user->id, __('Sign-in refused: the account is blocked'));
                     return response()->json([
                         'error' => 'Your account has been blocked. Reason: ' . $user->block_reason
                     ], 403);
@@ -49,6 +50,7 @@ class TrackLoginAttempts
 
                 if ($attempt && $attempt->isBlocked()) {
                     $remainingTime = $attempt->getRemainingBlockTime();
+                    $this->turnedAway($request, $userType, optional($user)->id, __('Sign-in refused: too many wrong passwords'));
                     return response()->json([
                         'error' => "Too many failed login attempts. Please try again in {$remainingTime} minutes."
                     ], 429);
@@ -71,6 +73,16 @@ class TrackLoginAttempts
         }
 
         return $response;
+    }
+
+    /** In the audit trail, once in ten minutes for the same person and place. */
+    private function turnedAway(Request $request, string $userType, $id, string $why): void
+    {
+        $email = (string) $request->input('email');
+        if ($request->isMethod('post') && \Illuminate\Support\Facades\Cache::add('audit.turned.' . md5($email . $request->ip()), 1, 600)) {
+            $table = ['student' => 'students', 'applicant' => 'applicants'][$userType] ?? 'users';
+            app(\App\Services\Audit\Recorder::class)->alone('login_blocked', $table, $id, ['email' => $email], $why);
+        }
     }
 
     /**

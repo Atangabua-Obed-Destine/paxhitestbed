@@ -1,396 +1,200 @@
 @extends('admin.layouts.master')
 @section('title', $title)
 @section('content')
-
-<!-- Start Content-->
-<div class="main-body">
+@include('admin.audit-log._style')
+@php
+    use App\Services\Audit\Catalogue;
+    use App\Services\Audit\Search;
+    $to = fn (array $change = []) => route('admin.audit-log.index', $search->link($change));
+    $filtered = $search->who || $search->area || $search->kind || $search->flag || $search->text || $search->night || $search->everything;
+    $day = null;
+@endphp
+<div class="main-body eq">
     <div class="page-wrapper">
-        <!-- [ breadcrumb ] start -->
-        <div class="page-header">
-            <div class="page-block">
-                <div class="row align-items-center">
-                    <div class="col-md-12">
-                        <div class="page-header-title">
-                            <h5>{{ $title }}</h5>
-                        </div>
-                        <ul class="breadcrumb">
-                            <li class="breadcrumb-item"><a href="{{ route('admin.dashboard.index') }}"><i class="feather icon-home"></i></a></li>
-                            <li class="breadcrumb-item"><a href="#">{{ trans_choice('module_audit_trail', 2) }}</a></li>
-                        </ul>
-                    </div>
-                </div>
+        <div class="eq-head">
+            <div>
+                <h4 class="eq-title">{{ __('Audit trail') }}</h4>
+                <p class="eq-sub">{{ __('What everybody did in the system, and what it changed.') }}
+                    @if($seal['until'] && $seal['wrong']->isEmpty())
+                        {{ __('Lines up to :day are sealed and unchanged.', ['day' => \Carbon\Carbon::parse($seal['until'])->format('d M Y')]) }}
+                    @endif
+                </p>
+            </div>
+            <div class="eq-head-side">
+                @if($seal['until'])
+                <form method="post" action="{{ route('admin.audit-log.check') }}" style="margin:0">@csrf<button class="eq-btn eq-btn-ghost eq-btn-sm" title="{{ __('Reads every sealed line again and compares it with its seal') }}"><i class="fas fa-shield-alt" aria-hidden="true"></i> {{ __('Check it was not altered') }}</button></form>
+                @endif
+                @can('audit-log-export')
+                <a class="eq-btn eq-btn-ghost eq-btn-sm" href="{{ route('admin.audit-log.print', $search->link()) }}" target="_blank" rel="noopener"><i class="fas fa-print" aria-hidden="true"></i> {{ __('Print') }}</a>
+                <a class="eq-btn eq-btn-ghost eq-btn-sm" href="{{ route('admin.audit-log.export', $search->link()) }}"><i class="fas fa-file-csv" aria-hidden="true"></i> {{ __('Excel') }}</a>
+                @endcan
             </div>
         </div>
-        <!-- [ breadcrumb ] end -->
 
-        <!-- [ Main Content ] start -->
-        <div class="row">
-            <div class="col-sm-12">
-                <div class="card">
-                    <div class="card-header">
-                        <h5>{{ trans_choice('module_audit_trail', 2) }}</h5>
-                        <div class="card-header-right">
-                            @php
-                                $activeFilters = collect(request()->only(['user_id', 'event', 'auditable_type', 'search', 'date_from', 'date_to']))->filter()->count();
-                            @endphp
-                            <button type="button" class="btn btn-sm btn-outline-primary" id="filterToggleBtn">
-                                <i class="fas fa-filter"></i> {{ __('filter') }}
-                                @if($activeFilters > 0)
-                                    <span class="badge badge-danger">{{ $activeFilters }}</span>
-                                @endif
-                            </button>
-                            @can('audit-log-export')
-                            <a href="{{ route('admin.audit-log.export', request()->query()) }}" class="btn btn-sm btn-success">
-                                <i class="fas fa-download"></i> {{ __('export') }}
-                            </a>
-                            @endcan
-                        </div>
-                    </div>
+        @if($seal['wrong']->isNotEmpty())
+        <div class="eq-stop" role="alert" style="margin:0 0 16px">
+            <b>{{ __('Somebody touched the audit trail itself.') }}</b>
+            {{ __('On these days it no longer says what it said when it was sealed:') }}
+            @foreach($seal['wrong'] as $w)
+                <a href="{{ route('admin.audit-log.index', ['from' => $w->day, 'to' => $w->day, 'all' => 1]) }}">{{ \Carbon\Carbon::parse($w->day)->format('d M Y') }}</a>@if($w->found_count != $w->line_count) ({{ __(':a lines then, :b now', ['a' => number_format($w->line_count), 'b' => number_format($w->found_count)]) }})@endif{{ $loop->last ? '.' : ',' }}
+            @endforeach
+            {{ __('This can only be done from outside the pages. Compare with a backup.') }}
+        </div>
+        @endif
 
-                    <!-- Filter Section -->
-                    <div id="filterCollapse" style="display: {{ $activeFilters > 0 ? 'block' : 'none' }};">
-                        <div class="card-body">
-                            <form method="GET" action="{{ route('admin.audit-log.index') }}">
-                                <div class="row">
-                                    <div class="col-md-3">
-                                        <div class="form-group">
-                                            <label for="user_id">{{ __('field_user') }}</label>
-                                            <select name="user_id" id="user_id" class="form-control select2">
-                                                <option value="">{{ __('all') }}</option>
-                                                @foreach($users as $user)
-                                                <option value="{{ $user->id }}" {{ request('user_id') == $user->id ? 'selected' : '' }}>
-                                                    {{ $user->first_name }} {{ $user->last_name }} ({{ $user->email }})
-                                                </option>
-                                                @endforeach
-                                            </select>
-                                        </div>
-                                    </div>
-                                    <div class="col-md-3">
-                                        <div class="form-group">
-                                            <label for="event">{{ __('field_event') }}</label>
-                                            <select name="event" id="event" class="form-control">
-                                                <option value="">{{ __('all') }}</option>
-                                                @foreach($events as $event)
-                                                <option value="{{ $event }}" {{ request('event') == $event ? 'selected' : '' }}>
-                                                    {{ ucfirst(str_replace('_', ' ', $event)) }}
-                                                </option>
-                                                @endforeach
-                                            </select>
-                                        </div>
-                                    </div>
-                                    <div class="col-md-3">
-                                        <div class="form-group">
-                                            <label for="auditable_type">{{ __('field_model') }}</label>
-                                            <select name="auditable_type" id="auditable_type" class="form-control">
-                                                <option value="">{{ __('all') }}</option>
-                                                @foreach($models as $model)
-                                                <option value="{{ $model['short'] }}" {{ request('auditable_type') == $model['short'] ? 'selected' : '' }}>
-                                                    {{ $model['short'] }}
-                                                </option>
-                                                @endforeach
-                                            </select>
-                                        </div>
-                                    </div>
-                                    <div class="col-md-3">
-                                        <div class="form-group">
-                                            <label for="search">{{ __('search') }}</label>
-                                            <input type="text" name="search" id="search" class="form-control" value="{{ request('search') }}" placeholder="{{ __('search') }}...">
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="row">
-                                    <div class="col-md-3">
-                                        <div class="form-group">
-                                            <label for="date_from">{{ __('field_from_date') }}</label>
-                                            <input type="date" name="date_from" id="date_from" class="form-control" value="{{ request('date_from') }}">
-                                        </div>
-                                    </div>
-                                    <div class="col-md-3">
-                                        <div class="form-group">
-                                            <label for="date_to">{{ __('field_to_date') }}</label>
-                                            <input type="date" name="date_to" id="date_to" class="form-control" value="{{ request('date_to') }}">
-                                        </div>
-                                    </div>
-                                    <div class="col-md-6">
-                                        <div class="form-group">
-                                            <label>&nbsp;</label><br>
-                                            <button type="submit" class="btn btn-primary">
-                                                <i class="fas fa-search"></i> {{ __('filter') }}
-                                            </button>
-                                            <a href="{{ route('admin.audit-log.index') }}" class="btn btn-secondary">
-                                                <i class="fas fa-times"></i> {{ __('reset') }}
-                                            </a>
-                                        </div>
-                                    </div>
-                                </div>
-                            </form>
-                        </div>
-                    </div>
-
-                    <div class="card-body">
-                        <!-- Active Filters Summary -->
-                        @if($activeFilters > 0)
-                        <div class="alert alert-info alert-dismissible fade show" role="alert">
-                            <strong><i class="fas fa-filter"></i> Active Filters:</strong>
-                            <div class="mt-2">
-                                @if(request('user_id'))
-                                    @php $selectedUser = $users->firstWhere('id', request('user_id')); @endphp
-                                    <span class="badge badge-primary mr-1">User: {{ $selectedUser ? $selectedUser->first_name . ' ' . $selectedUser->last_name : 'Unknown' }}</span>
-                                @endif
-                                @if(request('event'))
-                                    <span class="badge badge-primary mr-1">Event: {{ ucfirst(str_replace('_', ' ', request('event'))) }}</span>
-                                @endif
-                                @if(request('auditable_type'))
-                                    <span class="badge badge-primary mr-1">Model: {{ request('auditable_type') }}</span>
-                                @endif
-                                @if(request('search'))
-                                    <span class="badge badge-primary mr-1">Search: "{{ request('search') }}"</span>
-                                @endif
-                                @if(request('date_from'))
-                                    <span class="badge badge-primary mr-1">From: {{ request('date_from') }}</span>
-                                @endif
-                                @if(request('date_to'))
-                                    <span class="badge badge-primary mr-1">To: {{ request('date_to') }}</span>
-                                @endif
-                            </div>
-                            <button type="button" class="close" data-dismiss="alert" aria-label="Close">
-                                <span aria-hidden="true">&times;</span>
-                            </button>
-                        </div>
-                        @endif
-
-                        <div class="table-responsive">
-                            <table class="table table-striped table-hover">
-                                <thead class="thead-light">
-                                    <tr>
-                                        <th style="width: 5%;">{{ __('field_id') }}</th>
-                                        <th style="width: 12%;">{{ __('field_date_time') }}</th>
-                                        <th style="width: 15%;">{{ __('field_user') }}</th>
-                                        <th style="width: 10%;">{{ __('field_event') }}</th>
-                                        <th style="width: 13%;">{{ __('field_model') }}</th>
-                                        <th style="width: 30%;">{{ __('field_description') }}</th>
-                                        <th style="width: 10%;">{{ __('field_ip_address') }}</th>
-                                        <th style="width: 5%;">{{ __('action') }}</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @forelse($rows as $row)
-                                    <tr>
-                                        <td><strong>#{{ $row->id }}</strong></td>
-                                        <td>
-                                            <i class="far fa-calendar text-primary"></i> {{ $row->created_at->format('d/m/Y') }}<br>
-                                            <i class="far fa-clock text-muted"></i> <small class="text-muted">{{ $row->created_at->format('h:i A') }}</small><br>
-                                            <small class="text-info">{{ $row->created_at->diffForHumans() }}</small>
-                                        </td>
-                                        <td>
-                                            @if($row->user)
-                                                @if($row->user_type === 'App\Models\Student')
-                                                    {{-- Student --}}
-                                                    <i class="fas fa-user-graduate text-info"></i> <strong>{{ $row->user->first_name }} {{ $row->user->last_name }}</strong><br>
-                                                    <small class="badge badge-info">Student #{{ $row->user->student_id ?? $row->user->id }}</small>
-                                                @else
-                                                    {{-- Admin/User --}}
-                                                    <i class="fas fa-user-shield text-success"></i> <strong>{{ $row->user->name }}</strong><br>
-                                                    <small class="text-muted">{{ Str::limit($row->user->email ?? 'N/A', 20) }}</small>
-                                                @endif
-                                            @else
-                                                <i class="fas fa-cog text-secondary"></i> <span class="text-muted">{{ __('system') }}</span>
-                                            @endif
-                                        </td>
-                                        <td>
-                                            @php
-                                                $badgeClass = 'badge-secondary';
-                                                $icon = 'fa-circle';
-                                                
-                                                // Determine badge color and icon based on event
-                                                if($row->event == 'created') {
-                                                    $badgeClass = 'badge-success';
-                                                    $icon = 'fa-plus-circle';
-                                                }
-                                                elseif($row->event == 'updated') {
-                                                    $badgeClass = 'badge-info';
-                                                    $icon = 'fa-edit';
-                                                }
-                                                elseif($row->event == 'deleted') {
-                                                    $badgeClass = 'badge-danger';
-                                                    $icon = 'fa-trash';
-                                                }
-                                                elseif(in_array($row->event, ['logged_in', 'login'])) {
-                                                    $badgeClass = 'badge-primary';
-                                                    $icon = 'fa-sign-in-alt';
-                                                }
-                                                elseif(in_array($row->event, ['logged_out', 'logout'])) {
-                                                    $badgeClass = 'badge-warning';
-                                                    $icon = 'fa-sign-out-alt';
-                                                }
-                                                elseif($row->event == 'failed_login') {
-                                                    $badgeClass = 'badge-danger';
-                                                    $icon = 'fa-exclamation-triangle';
-                                                }
-                                                elseif(in_array($row->event, ['mark_submitted', 'mark_updated'])) {
-                                                    $badgeClass = 'badge-warning';
-                                                    $icon = 'fa-check-square';
-                                                }
-                                                elseif($row->event == 'fee_payment') {
-                                                    $badgeClass = 'badge-success';
-                                                    $icon = 'fa-money-bill-wave';
-                                                }
-                                            @endphp
-                                            <span class="badge {{ $badgeClass }}">
-                                                <i class="fas {{ $icon }}"></i> {{ $row->event_name }}
-                                            </span>
-                                        </td>
-                                        <td>
-                                            @php
-                                                // Categorize models for better display
-                                                $modelCategory = 'default';
-                                                $categoryIcon = 'fa-database';
-                                                $categoryColor = 'secondary';
-                                                
-                                                $financialModels = ['Transaction', 'Payroll', 'JournalEntry', 'Fee', 'Income', 'Expense', 'ChartOfAccount', 'FiscalYear'];
-                                                $academicModels = ['Faculty', 'Program', 'Session', 'Semester', 'Subject', 'Batch', 'ClassRoutine'];
-                                                $studentModels = ['Student', 'StudentEnroll', 'EnrollSubject'];
-                                                
-                                                if(in_array($row->model_name, $financialModels)) {
-                                                    $categoryIcon = 'fa-dollar-sign';
-                                                    $categoryColor = 'success';
-                                                }
-                                                elseif(in_array($row->model_name, $academicModels)) {
-                                                    $categoryIcon = 'fa-graduation-cap';
-                                                    $categoryColor = 'primary';
-                                                }
-                                                elseif(in_array($row->model_name, $studentModels)) {
-                                                    $categoryIcon = 'fa-user-graduate';
-                                                    $categoryColor = 'info';
-                                                }
-                                            @endphp
-                                            <span class="badge badge-{{ $categoryColor }}">
-                                                <i class="fas {{ $categoryIcon }}"></i> {{ $row->model_name }}
-                                            </span>
-                                            @if($row->auditable_id)
-                                            <br><small class="text-muted">ID: #{{ $row->auditable_id }}</small>
-                                            @endif
-                                        </td>
-                                        <td>
-                                            <div class="audit-description">
-                                                {{ Str::limit($row->description, 80) }}
-                                                @if(strlen($row->description) > 80)
-                                                    <a href="{{ route('admin.audit-log.show', $row->id) }}" class="text-primary">
-                                                        <small>...read more</small>
-                                                    </a>
-                                                @endif
-                                            </div>
-                                        </td>
-                                        <td>
-                                            <i class="fas fa-network-wired text-muted"></i> <small>{{ $row->ip_address }}</small>
-                                        </td>
-                                        <td class="text-center">
-                                            @can('audit-log-view')
-                                            <a href="{{ route('admin.audit-log.show', $row->id) }}" 
-                                               class="btn btn-sm btn-outline-info" 
-                                               title="{{ __('view') }}"
-                                               data-toggle="tooltip">
-                                                <i class="fas fa-eye"></i>
-                                            </a>
-                                            @endcan
-                                        </td>
-                                    </tr>
-                                    @empty
-                                    <tr>
-                                        <td colspan="8" class="text-center py-4">
-                                            <i class="fas fa-inbox fa-3x text-muted mb-3"></i>
-                                            <p class="text-muted">{{ __('no_data_found') }}</p>
-                                        </td>
-                                    </tr>
-                                    @endforelse
-                                </tbody>
-                            </table>
-                        </div>
-
-                        <!-- Pagination -->
-                        <div class="mt-3">
-                            {{ $rows->links() }}
-                        </div>
-
-                        <!-- Statistics -->
-                        <div class="row mt-4">
-                            <div class="col-md-12">
-                                <div class="alert alert-info">
-                                    <strong>{{ __('statistics') }}:</strong> 
-                                    {{ __('showing') }} {{ $rows->firstItem() ?? 0 }} {{ __('to') }} {{ $rows->lastItem() ?? 0 }} 
-                                    {{ __('of') }} {{ $rows->total() }} {{ __('entries') }}
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+        <button type="button" class="eq-btn eq-btn-ghost au-fold" aria-expanded="false" aria-controls="auForm"><i class="fas fa-sliders-h" aria-hidden="true"></i> {{ __('Search and filter') }}</button>
+        <form class="eq-card au-form" method="get" action="{{ route('admin.audit-log.index') }}" id="auForm">
+            @if($search->record)<input type="hidden" name="record" value="{{ implode(':', $search->record) }}">@endif
+            @if($search->about)<input type="hidden" name="about" value="{{ implode(':', $search->about) }}">@endif
+            @if($search->flag)<input type="hidden" name="flag" value="{{ $search->flag }}">@endif
+            <div>
+                <label class="t" for="auPeriod">{{ __('When') }}</label>
+                <select class="eq-select" id="auPeriod" name="period">
+                    @foreach(Search::PERIODS as $k => $v)<option value="{{ $k }}" @selected($search->period === (string) $k)>{{ __($v) }}</option>@endforeach
+                </select>
+            </div>
+            <div id="auDates" @if($search->period !== 'dates') hidden @endif>
+                <span class="t" style="display:block;margin:0 0 4px;font-size:12.5px;font-weight:600;color:var(--eq-muted)">{{ __('From and to') }}</span>
+                <div class="au-two">
+                    <input class="eq-input" type="date" name="from" aria-label="{{ __('From') }}" max="{{ now()->toDateString() }}" value="{{ $search->period === 'dates' ? $search->from?->toDateString() : '' }}">
+                    <input class="eq-input" type="date" name="to" aria-label="{{ __('To') }}" max="{{ now()->toDateString() }}" value="{{ $search->period === 'dates' ? $search->to?->copy()->subDay()->toDateString() : '' }}">
                 </div>
             </div>
+            <div>
+                <label class="t" for="auWho">{{ __('Done by') }}</label>
+                <select class="eq-select select2" id="auWho" name="who">
+                    <option value="">{{ __('Anybody') }}</option>
+                    @if($whoName)<option value="{{ $search->who }}" selected>{{ $whoName }}</option>@endif
+                    @foreach(Search::WHO as $k => $v)<option value="{{ $k }}" @selected($search->who === $k)>{{ __($v) }}</option>@endforeach
+                    <optgroup label="{{ __('Staff') }}">
+                        @foreach($staff as $u)<option value="staff:{{ $u->id }}" @selected($search->who === 'staff:' . $u->id)>{{ trim($u->first_name . ' ' . $u->last_name) }}{{ $u->staff_id ? ' (' . $u->staff_id . ')' : '' }}{{ (string) $u->status === '1' ? '' : ', ' . __('not active') }}</option>@endforeach
+                    </optgroup>
+                </select>
+            </div>
+            <div>
+                <label class="t" for="auPerson">{{ __('About a student or member of staff') }}</label>
+                <input class="eq-input" id="auPerson" name="person" value="{{ $asked }}" placeholder="{{ __('Name or matricule') }}" autocomplete="off">
+            </div>
+            <div>
+                <label class="t" for="auArea">{{ __('Part of the school') }}</label>
+                <select class="eq-select" id="auArea" name="area">
+                    <option value="">{{ __('Everywhere') }}</option>
+                    @foreach(Catalogue::AREAS as $k => $v)<option value="{{ $k }}" @selected($search->area === $k)>{{ __($v) }}</option>@endforeach
+                </select>
+            </div>
+            <div>
+                <label class="t" for="auKind">{{ __('What was done') }}</label>
+                <select class="eq-select" id="auKind" name="kind">
+                    <option value="">{{ __('Anything') }}</option>
+                    @foreach(Catalogue::KINDS as $k => $v)<option value="{{ $k }}" @selected($search->kind === $k)>{{ __($v) }}</option>@endforeach
+                </select>
+            </div>
+            <div>
+                <label class="t" for="auText">{{ __('Containing') }}</label>
+                <input class="eq-input" type="search" id="auText" name="q" value="{{ $search->text }}" placeholder="{{ __('Name, amount, receipt number…') }}">
+            </div>
+            <div class="au-foot">
+                <label class="eq-check"><input type="checkbox" name="night" value="1" @checked($search->night)> {{ __('Only between 22:00 and 05:00') }}</label>
+                <label class="eq-check"><input type="checkbox" name="all" value="1" @checked($search->everything)> {{ __('Also what changes nothing or happens all the time') }}</label>
+                <div class="push">
+                    @if($filtered || $search->about || $search->record || $search->period !== '30')<a class="eq-btn eq-btn-ghost" href="{{ route('admin.audit-log.index') }}">{{ __('Start again') }}</a>@endif
+                    <button class="eq-btn eq-btn-primary">{{ __('Show') }}</button>
+                </div>
+            </div>
+        </form>
+
+        @if($asked !== '')
+        <div class="au-about" role="status" style="display:block">
+            @if($people->isEmpty())
+                {{ __('Nobody is called “:name”. Try the family name alone, or the matricule.', ['name' => $asked]) }}
+            @else
+                {{ __('Several people answer to “:name”. Whose history do you want?', ['name' => $asked]) }}
+                <ul class="au-choose">
+                    @foreach($people as $p)
+                    <li><a href="{{ $to(['about' => $p['key'], 'period' => 'all']) }}">{{ $p['name'] }}<br><small>{{ ['student' => __('Student'), 'staff' => __('Staff'), 'application' => __('Applicant')][$p['kind']] }}{{ $p['number'] ? ', ' . $p['number'] : '' }}</small></a></li>
+                    @endforeach
+                </ul>
+            @endif
         </div>
-        <!-- [ Main Content ] end -->
+        @endif
+
+        @if($search->about || $search->record)
+        @php
+            $open = $search->record ? Catalogue::link(...$search->record) : Catalogue::link(['student' => 'students', 'staff' => 'users', 'application' => 'applications'][$search->about[0]], $search->about[1]);
+        @endphp
+        <div class="au-about">
+            <span>{!! $search->record ? __('The history of :what', ['what' => '<b>' . e($recordName) . '</b>']) : __('Everything about :who', ['who' => '<b>' . e($aboutName) . '</b>']) !!}</span>
+            @if($open)<a href="{{ $open }}">{{ __('Open the record') }}</a>@endif
+            <a href="{{ $to(['about' => null, 'record' => null, 'period' => '30']) }}">{{ __('Back to everybody') }}</a>
+        </div>
+        @endif
+
+        @if($warnings['any'] || $search->flag)
+        <section class="au-look" aria-labelledby="auLook">
+            <h5 id="auLook">{{ __('Worth a look') }}</h5>
+            <div class="au-chips">
+                <a class="plain" href="{{ $to(['flag' => null]) }}" @if(!$search->flag) aria-current="true" @endif>{{ __('Show all') }}</a>
+                <a href="{{ $to(['flag' => 'any']) }}" @if($search->flag === 'any') aria-current="true" @endif><b>{{ number_format($warnings['any']) }}</b> {{ __('worth a look') }}</a>
+                @foreach(Catalogue::FLAGS as $k => $v)
+                    @if($warnings[$k] || $search->flag === $k)<a href="{{ $to(['flag' => $k]) }}" @if($search->flag === $k) aria-current="true" @endif><b>{{ number_format($warnings[$k]) }}</b> {{ __($v) }}</a>@endif
+                @endforeach
+            </div>
+        </section>
+        @endif
+
+        @forelse($rows as $row)
+            @php $who = $say->who($row); @endphp
+            @if($day !== $row->created_at->toDateString())
+                @if($day !== null)</ol>@endif
+                @php $day = $row->created_at->toDateString(); @endphp
+                <h5 class="au-day">{{ $row->created_at->isToday() ? __('Today') : ($row->created_at->isYesterday() ? __('Yesterday') : $row->created_at->translatedFormat('l d F Y')) }}</h5>
+                <ol class="au-list">
+            @endif
+            <li class="au-item">
+                <time class="au-time" datetime="{{ $row->created_at->toIso8601String() }}">{{ $row->created_at->format('H:i') }}</time>
+                <div class="au-who">{{ $who['name'] }}@if($who['as'])<small>{{ $who['as'] }}</small>@elseif($who['kind'])<small>{{ $who['kind'] }}</small>@endif</div>
+                <div class="au-what">
+                    <a href="{{ route('admin.audit-log.show', $row->id) }}">{{ $say->headline($row) }}</a>
+                    @include('admin.audit-log._said')
+                </div>
+                <div class="au-side">@include('admin.audit-log._pills')</div>
+            </li>
+            @if($loop->last)</ol>@endif
+        @empty
+            <div class="eq-card eq-empty" style="margin-top:18px">
+                {{ __('Nothing fits.') }}
+                @if($search->period !== 'all')<a href="{{ $to(['period' => 'all', 'from' => null, 'to' => null]) }}">{{ __('Look in all the years') }}</a>@endif
+            </div>
+        @endforelse
+
+        @if($rows->total())
+        <div style="display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;justify-content:space-between;margin-top:16px">
+            <span class="eq-meta" style="margin:0">{{ __(':a to :b of :n actions', ['a' => number_format($rows->firstItem() ?? 0), 'b' => number_format($rows->lastItem() ?? 0), 'n' => number_format($rows->total())]) }}</span>
+            {{ $rows->onEachSide(1)->links() }}
+        </div>
+        @endif
     </div>
 </div>
-<!-- End Content-->
-
 @endsection
-
-@section('page_css')
-<style>
-    .audit-description {
-        line-height: 1.6;
-        color: #333;
-    }
-    
-    .table-hover tbody tr:hover {
-        background-color: #f8f9fa;
-        transform: scale(1.01);
-        transition: all 0.2s ease;
-        box-shadow: 0 2px 5px rgba(0,0,0,0.1);
-    }
-    
-    .badge {
-        font-weight: 500;
-        letter-spacing: 0.5px;
-    }
-    
-    .card {
-        transition: all 0.3s ease;
-    }
-    
-    .card:hover {
-        box-shadow: 0 4px 8px rgba(0,0,0,0.1);
-    }
-    
-    .table thead th {
-        font-weight: 600;
-        text-transform: uppercase;
-        font-size: 0.85rem;
-        letter-spacing: 0.5px;
-        border-bottom: 2px solid #dee2e6;
-    }
-</style>
-@endsection
-
 @section('page_js')
 <script>
-    $(document).ready(function() {
-        // Simple toggle for filter section
-        $('#filterToggleBtn').on('click', function() {
-            $('#filterCollapse').slideToggle(300);
-        });
-        
-        // Initialize tooltips
-        $('[data-toggle="tooltip"]').tooltip();
-        
-        // Add smooth scrolling
-        $('a[href^="#"]').on('click', function(event) {
-            var target = $(this.getAttribute('href'));
-            if( target.length ) {
-                event.preventDefault();
-                $('html, body').stop().animate({
-                    scrollTop: target.offset().top - 100
-                }, 1000);
-            }
-        });
+(function () {
+    var period = document.getElementById('auPeriod'), dates = document.getElementById('auDates');
+    period.addEventListener('change', function () {
+        dates.hidden = period.value !== 'dates';
+        if (!dates.hidden) { dates.querySelector('input').focus(); }
     });
+    var fold = document.querySelector('.au-fold'), form = document.getElementById('auForm');
+    fold.addEventListener('click', function () {
+        fold.setAttribute('aria-expanded', form.classList.toggle('open') ? 'true' : 'false');
+    });
+    // empty boxes stay out of the address, so that it can be kept or sent to somebody
+    document.getElementById('auForm').addEventListener('submit', function () {
+        this.querySelectorAll('input,select').forEach(function (f) { if (f.value === '' || (dates.hidden && dates.contains(f))) { f.disabled = true; } });
+    });
+    window.addEventListener('pageshow', function () {
+        document.querySelectorAll('#auForm [disabled]').forEach(function (f) { f.disabled = false; });
+    });
+})();
 </script>
 @endsection

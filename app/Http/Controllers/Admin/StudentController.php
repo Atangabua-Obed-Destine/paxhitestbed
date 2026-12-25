@@ -1540,6 +1540,8 @@ class StudentController extends Controller
         // Log the admin into the student guard
         Auth::guard('student')->loginUsingId($student->id);
 
+        app(\App\Services\Audit\Recorder::class)->say('impersonated', $student, __('A member of staff signed in as this student'), null, null, Auth::guard('web')->user());
+
         // Redirect to the student dashboard
         return redirect()->route('student.dashboard.index');
     }

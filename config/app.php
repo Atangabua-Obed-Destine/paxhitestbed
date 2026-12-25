@@ -177,6 +177,8 @@ return [
         /*
          * Application Service Providers...
          */
+        // First, so that nothing is written before it is watching.
+        App\Providers\AuditServiceProvider::class,
         App\Providers\AppServiceProvider::class,
         App\Providers\AuthServiceProvider::class,
         // App\Providers\BroadcastServiceProvider::class,

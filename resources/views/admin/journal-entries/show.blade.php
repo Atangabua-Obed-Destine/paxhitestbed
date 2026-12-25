@@ -18,6 +18,11 @@
                             </a>
                             @endif
                             @endcan
+                            @can('audit-log-view')
+                            <a href="{{ route('admin.audit-log.index', ['record' => 'journal_entries:' . $entry->id]) }}" class="btn btn-secondary btn-sm">
+                                <i class="fas fa-history"></i> {{ __('Who changed it') }}
+                            </a>
+                            @endcan
                             <a href="{{ route('admin.journal-entries.index') }}" class="btn btn-secondary btn-sm">
                                 <i class="fas fa-arrow-left"></i> {{ __('back') }}
                             </a>

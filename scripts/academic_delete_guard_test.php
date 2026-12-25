@@ -104,13 +104,14 @@ try {
         !StudentEnroll::whereKey($enroll->id)->exists(),
         'if this passes, the cascade is real and a single click can hide a student');
 
-    check('and nothing in the audit log records that deletion',
+    // Until 2026-12-25 nothing did: MySQL removes the enrolment by itself.
+    check('and the audit log now records that deletion',
         DB::table('audit_logs')
             ->where('auditable_type', 'App\\Models\\StudentEnroll')
             ->where('auditable_id', $enroll->id)
             ->where('event', 'deleted')
-            ->count() === 0,
-        'MySQL cascades without Eloquent seeing it, so the Auditable trait writes nothing');
+            ->count() === 1,
+        'App\\Services\\Audit\\BelongingRows reads what goes with a record before it is deleted');
 } finally {
     DB::rollBack();
 }

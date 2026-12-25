@@ -597,6 +597,9 @@
                                 @else
                                 <p class="mb-0 text-muted">#{{ $row->student_id }}</p>
                                 @endif
+                                @can('audit-log-view')
+                                <p class="mb-0"><a href="{{ route('admin.audit-log.index', ['about' => 'student:' . $row->id]) }}"><i class="fas fa-history" aria-hidden="true"></i> {{ __('Who changed what for this student') }}</a></p>
+                                @endcan
                             </div>
                         </div>
                     </div>

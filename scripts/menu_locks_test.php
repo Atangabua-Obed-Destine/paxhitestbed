@@ -99,7 +99,7 @@ $asksFor = [
     'exam-marking.attendance-migration' => 'exam-marking', 'subject-marking.history' => 'subject-marking', 'results-summary.course-marksheet' => 'results-summary-view', 'results-summary.export-course-marksheet' => 'results-summary-view',
     'budget.submit' => 'budget-edit', 'budget.allocations-data' => 'budget-view', 'recurring-entries.duplicate' => 'recurring-entry-create', 'recurring-entries.upcoming' => 'recurring-entry-list', 'year-end-closing.preview' => 'year-end-closing-list',
     'translation.update.json' => 'translations-create', 'translation.update.json.key' => 'translations-create', 'marketing.dynamic-popup.toggle-pinned' => 'dynamic-popup-edit', 'marksheet.bulk' => 'marksheet-view',
-    'audit-log.stats' => 'audit-log-view', 'resource.download' => 'resource-view', 'payment-plan.get-student-fees' => 'payment-plan.create',
+    'audit-log.print' => 'audit-log-export', 'audit-log.export' => 'audit-log-export', 'audit-log.check' => 'audit-log-view', 'audit-log.show' => 'audit-log-view', 'resource.download' => 'resource-view', 'payment-plan.get-student-fees' => 'payment-plan.create',
 ];
 foreach ($asksFor as $name => $right) {
     $route = app('router')->getRoutes()->getByName("admin.$name");

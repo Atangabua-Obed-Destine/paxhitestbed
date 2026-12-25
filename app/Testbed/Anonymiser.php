@@ -22,7 +22,7 @@ class Anonymiser
 {
     /** Emptied: logs, messages, secrets, pay, and outside people. */
     private const EMPTY = [
-        'audit_logs', 'notifications', 'failed_login_attempts', 'two_factor_codes', 'password_resets', 'personal_access_tokens',
+        'audit_logs', 'audit_seals', 'notifications', 'failed_login_attempts', 'two_factor_codes', 'password_resets', 'personal_access_tokens',
         'failed_jobs', 'jobs', 'ip_whitelists', 'edutrustpay_outbox', 'edutrustpay_settings', 'fapshi_transactions', 'momo_transactions',
         'mailbox_attachments', 'mailbox_broadcasts', 'mailbox_messages', 'mailbox_participants', 'mailbox_threads', 'whatsapp_messages', 'whatsapp_accounts', 'whatsapp_consents', 'whatsapp_batches',
         'email_notifies', 's_m_s_notifies', 'phone_logs', 'visitors', 'enquiries', 'complains', 'postal_exchanges', 'meeting_schedules',

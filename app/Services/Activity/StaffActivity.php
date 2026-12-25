@@ -45,7 +45,7 @@ class StaffActivity
 
         foreach ([
             'mail', 'marksDue', 'marksDeadlines', 'markDistribution', 'applications', 'results', 'migration', 'resits', 'receipts', 'platformFees',
-            'whatsapp', 'paymentPlans', 'leave', 'payroll', 'journal', 'supplierBills', 'equipment', 'library',
+            'auditSeals', 'whatsapp', 'paymentPlans', 'leave', 'payroll', 'journal', 'supplierBills', 'equipment', 'library',
             'teaching', 'clockIn',
         ] as $source) {
             try {
@@ -419,6 +419,19 @@ class StaffActivity
         return $n ? [Activity::item('equipment', 'now', 'fa-laptop', '#d92d20',
             trans_choice('{1} 1 item lent is overdue|[2,*] :count items lent are overdue', $n, ['count' => $n]),
             __('Not back by the time agreed'), __('See'), route('admin.equipment.board'), $n)] : [];
+    }
+
+    /** Somebody changed or removed lines of the audit trail from outside the pages. */
+    protected function auditSeals(User $user): array
+    {
+        if (!$user->can('audit-log-view') || !\Illuminate\Support\Facades\Schema::hasTable('audit_seals')) {
+            return [];
+        }
+        $n = \Illuminate\Support\Facades\DB::table('audit_seals')->where('intact', false)->count();
+
+        return $n ? [Activity::item('audit_seals', 'now', 'fa-shield-alt', '#b42318',
+            __('The audit trail was touched'),
+            trans_choice('{1} One day no longer agrees with its seal|[2,*] :count days no longer agree with their seal', $n, ['count' => $n]), __('See'), route('admin.audit-log.index'), $n)] : [];
     }
 
     /** Lists of messages nobody has let go yet, and what people wrote back. */

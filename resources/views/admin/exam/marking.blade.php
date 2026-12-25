@@ -814,7 +814,7 @@
                                                 <tbody>
                                                     @foreach($logs as $index => $log)
                                                     @php
-                                                        $changes = $log->changes;
+                                                        $changes = $log->differences();
                                                         $oldMark = $changes['achieve_marks']['old'] ?? '-';
                                                         $newMark = $changes['achieve_marks']['new'] ?? '-';
                                                         $student = $log->auditable->studentEnroll->student ?? null;

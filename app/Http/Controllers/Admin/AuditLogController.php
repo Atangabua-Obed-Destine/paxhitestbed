@@ -4,210 +4,195 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
-use Illuminate\Http\Request;
+use App\Services\Audit\ActionNames;
+use App\Services\Audit\Catalogue;
+use App\Services\Audit\Narrator;
+use App\Services\Audit\Search;
+use App\Services\Audit\Seal;
+use App\Services\LetterheadService;
 use App\User;
+use Flasher\Laravel\Facade\Flasher;
+use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 
+/**
+ * The audit trail: what everybody did, with what it changed.
+ *
+ * One entry is one action of one person (App\Services\Audit\Recorder writes
+ * them); the changes it made are under it.
+ */
 class AuditLogController extends Controller
 {
-    protected $access;
+    private const ON_PAPER = 1000;
 
-    /**
-     * Create a new controller instance.
-     *
-     * @return void
-     */
     public function __construct()
     {
-        $this->access = 'audit-log';
-
-        $this->middleware('permission:'.$this->access.'-view', ['only' => ['index', 'show', 'stats']]);
-        $this->middleware('permission:'.$this->access.'-export', ['only' => ['export']]);
+        $this->middleware('permission:audit-log-view', ['only' => ['index', 'show', 'check']]);
+        $this->middleware('permission:audit-log-export', ['only' => ['export', 'print']]);
     }
 
-    /**
-     * Display a listing of audit logs.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function index(Request $request)
+    public function index(Request $request, Seal $seal)
     {
-        $data['title'] = trans_choice('module_audit_trail', 2);
-
-        // Build the query
-        $query = AuditLog::with('user')->orderBy('created_at', 'desc');
-
-        // Filter by user
-        if ($request->filled('user_id')) {
-            $query->where('user_id', $request->user_id);
+        // "Who is this about?" typed as a name or a number.
+        $asked = is_string($request->input('person')) ? trim($request->input('person')) : '';
+        $people = $asked !== '' ? Search::people($asked) : collect();
+        if ($people->count() === 1) {
+            return redirect()->route('admin.audit-log.index', ['about' => $people[0]['key'], 'period' => 'all'] + $request->except(['person', 'page', 'about', 'period']));
         }
 
-        // Filter by event type
-        if ($request->filled('event')) {
-            $query->where('event', $request->event);
-        }
+        $search = new Search($request);
+        $rows = $search->actions()->paginate(25)->appends($search->link());
+        [$changes, $rest] = $search->changesOf($rows->getCollection());
+        $narrator = new Narrator();
+        $narrator->prepare($rows->getCollection()->concat($changes->flatten(1)));
 
-        // Filter by model type
-        if ($request->filled('auditable_type')) {
-            $query->where('auditable_type', 'like', '%' . $request->auditable_type . '%');
-        }
-
-        // Filter by date range
-        if ($request->filled('date_from')) {
-            $query->whereDate('created_at', '>=', $request->date_from);
-        }
-
-        if ($request->filled('date_to')) {
-            $query->whereDate('created_at', '<=', $request->date_to);
-        }
-
-        // Search in description
-        if ($request->filled('search')) {
-            $query->where(function($q) use ($request) {
-                $q->where('description', 'like', '%' . $request->search . '%')
-                  ->orWhere('url', 'like', '%' . $request->search . '%')
-                  ->orWhere('ip_address', 'like', '%' . $request->search . '%');
-            });
-        }
-
-        // Paginate results
-        $data['rows'] = $query->paginate(25)->appends($request->except('page'));
-
-        // Get filter data
-        $data['users'] = User::orderBy('first_name')->get(['id', 'first_name', 'last_name', 'email']);
-        $data['events'] = AuditLog::select('event')->distinct()->pluck('event');
-        $data['models'] = AuditLog::select('auditable_type')->distinct()->get()->map(function($item) {
-            $parts = explode('\\', $item->auditable_type);
-            return [
-                'full' => $item->auditable_type,
-                'short' => end($parts)
-            ];
-        })->unique('short');
-
-        return view('admin.audit-log.index', $data);
+        return view('admin.audit-log.index', [
+            'title' => __('Audit trail'), 'search' => $search, 'rows' => $rows, 'changes' => $changes, 'rest' => $rest, 'say' => $narrator,
+            'warnings' => $search->warnings(), 'asked' => $asked, 'people' => $people, 'seal' => $seal->state(),
+            'staff' => User::orderBy('first_name')->orderBy('last_name')->get(['id', 'first_name', 'last_name', 'staff_id', 'status']),
+            'aboutName' => $search->about ? $this->nameOf($narrator, $search->about) : null,
+            'whoName' => $search->who && str_contains($search->who, ':') && !str_starts_with($search->who, 'staff:') ? $this->nameOf($narrator, explode(':', $search->who)) : null,
+            'recordName' => $search->record ? trim(ucfirst(__(Catalogue::label($search->record[0]))) . ': ' . ($narrator->names()->of(...$search->record) ?? __('number :n', ['n' => $search->record[1]])), ': ') : null,
+        ]);
     }
 
-    /**
-     * Display the specified audit log.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
+    /** One action, with everything it changed. */
     public function show($id)
     {
-        $data['title'] = trans_choice('module_audit_trail', 1);
-        $data['row'] = AuditLog::with('user', 'auditable')->findOrFail($id);
+        $line = AuditLog::findOrFail($id);
+        if (!$line->lead && $line->action_id && AuditLog::whereKey($line->action_id)->exists()) {
+            return redirect()->to(route('admin.audit-log.show', $line->action_id) . '#line-' . $line->id);
+        }
 
-        return view('admin.audit-log.show', $data);
+        $most = 300;
+        $changes = AuditLog::where('action_id', $line->id)->orderBy('routine')->orderBy('id')->limit($most + 1)->get();
+        $more = $changes->count() > $most;
+        $changes = $changes->take($most);
+        if (!in_array($line->event, ['action', 'downloaded', 'refused'], true)) {
+            $changes->prepend($line); // an older line is the action and its first change in one
+        }
+        $narrator = new Narrator();
+        $narrator->prepare($changes->concat([$line]));
+
+        // back to the list as it was filtered, not to an empty one
+        $list = route('admin.audit-log.index');
+        $back = str_starts_with(url()->previous(), $list . '?') ? url()->previous() : $list;
+
+        return view('admin.audit-log.show', ['title' => __('Audit trail'), 'back' => $back, 'row' => $line, 'changes' => $changes, 'more' => $more, 'say' => $narrator]);
     }
 
-    /**
-     * Export audit logs to CSV.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @return \Illuminate\Http\Response
-     */
+    /** The same list on paper, with the school's letterhead. */
+    public function print(Request $request)
+    {
+        $search = new Search($request);
+        $rows = $search->actions()->limit(self::ON_PAPER + 1)->get();
+        $cut = $rows->count() > self::ON_PAPER;
+        $rows = $rows->take(self::ON_PAPER);
+
+        $narrator = new Narrator();
+        $changes = collect();
+        $rest = collect();
+        foreach ($rows->chunk(200) as $some) {
+            [$c, $r] = $search->changesOf($some);
+            $narrator->prepare($some->concat($c->flatten(1)));
+            $changes = $changes->union($c);
+            $rest = $rest->union($r);
+        }
+
+        return view('admin.audit-log.print', [
+            'search' => $search, 'rows' => $rows, 'changes' => $changes, 'rest' => $rest, 'say' => $narrator, 'cut' => $cut, 'most' => self::ON_PAPER,
+            'letterhead' => app(LetterheadService::class)->render(), 'filters' => $this->inWords($search, $narrator),
+        ]);
+    }
+
+    /** Every change on a line of its own, for a spreadsheet. */
     public function export(Request $request)
     {
-        // Build the query with same filters as index
-        $query = AuditLog::with('user')->orderBy('created_at', 'desc');
+        $search = new Search($request);
+        $name = 'audit_trail_' . now()->format('Y-m-d_Hi') . '.csv';
 
-        if ($request->filled('user_id')) {
-            $query->where('user_id', $request->user_id);
-        }
+        return response()->streamDownload(function () use ($search) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF"); // so that Excel reads the accents
+            fputcsv($out, ['Line', 'Date', 'Time', 'Who', 'Kind of person', 'Signed in as', 'What was done', 'Change', 'Which record', 'Before and after', 'Result', 'What the system answered', 'Worth a look', 'Internet address', 'Device', 'Page']);
 
-        if ($request->filled('event')) {
-            $query->where('event', $request->event);
-        }
+            $below = null;
+            do {
+                $q = $search->actions()->limit(300);
+                $rows = ($below ? $q->where('id', '<', $below) : $q)->get();
+                if ($rows->isEmpty()) {
+                    break;
+                }
+                $below = $rows->last()->id;
+                $changes = AuditLog::whereIn('action_id', $rows->pluck('id'))->when(!$search->everything, fn ($w) => $w->where('routine', false))->orderBy('id')->limit(30000)->get()->groupBy('action_id');
+                $say = new Narrator();
+                $say->prepare($rows->concat($changes->flatten(1)));
 
-        if ($request->filled('auditable_type')) {
-            $query->where('auditable_type', 'like', '%' . $request->auditable_type . '%');
-        }
-
-        if ($request->filled('date_from')) {
-            $query->whereDate('created_at', '>=', $request->date_from);
-        }
-
-        if ($request->filled('date_to')) {
-            $query->whereDate('created_at', '<=', $request->date_to);
-        }
-
-        if ($request->filled('search')) {
-            $query->where(function($q) use ($request) {
-                $q->where('description', 'like', '%' . $request->search . '%')
-                  ->orWhere('url', 'like', '%' . $request->search . '%')
-                  ->orWhere('ip_address', 'like', '%' . $request->search . '%');
-            });
-        }
-
-        $logs = $query->get();
-
-        $filename = 'audit_logs_' . date('Y-m-d_His') . '.csv';
-
-        $headers = [
-            'Content-Type' => 'text/csv',
-            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
-        ];
-
-        $callback = function() use ($logs) {
-            $file = fopen('php://output', 'w');
-
-            // Header row
-            fputcsv($file, [
-                'ID',
-                'Date & Time',
-                'User',
-                'Event',
-                'Model',
-                'Model ID',
-                'Description',
-                'IP Address',
-                'URL'
-            ]);
-
-            // Data rows
-            foreach ($logs as $log) {
-                fputcsv($file, [
-                    $log->id,
-                    $log->created_at->format('Y-m-d H:i:s'),
-                    $log->user ? $log->user->name : 'System',
-                    $log->event_name,
-                    $log->model_name,
-                    $log->auditable_id,
-                    $log->description,
-                    $log->ip_address,
-                    $log->url
-                ]);
-            }
-
-            fclose($file);
-        };
-
-        return response()->stream($callback, 200, $headers);
+                foreach ($rows as $row) {
+                    $under = collect($changes->get($row->id) ?? []);
+                    if (!in_array($row->event, ['action', 'downloaded', 'refused'], true) || $under->isEmpty()) {
+                        $under->prepend($row);
+                    }
+                    $who = $say->who($row);
+                    foreach ($under as $c) {
+                        $itself = $c->id === $row->id && in_array($row->event, ['action', 'downloaded', 'refused'], true);
+                        fputcsv($out, array_map([$this, 'cell'], [
+                            $c->id, $c->created_at->format('Y-m-d'), $c->created_at->format('H:i:s'), $who['name'], $who['kind'], $who['as'], $say->headline($row),
+                            $itself ? '' : $say->what($c), $c->subject, $itself ? '' : $say->brief($c, 60), $this->outcome($row->outcome), $row->note,
+                            implode('; ', array_map(fn ($f) => __(Catalogue::FLAGS[$f] ?? $f), array_filter(explode(',', (string) $c->flags)))),
+                            $row->ip_address, Narrator::device($row->user_agent), $row->url,
+                        ]));
+                    }
+                }
+                flush();
+            } while (true);
+            fclose($out);
+        }, $name, ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
-    /**
-     * Get statistics for dashboard widget.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function stats()
+    /** Reads every sealed day again, now. */
+    public function check(Seal $seal)
     {
-        $stats = [
-            'today' => AuditLog::whereDate('created_at', today())->count(),
-            'this_week' => AuditLog::whereBetween('created_at', [now()->startOfWeek(), now()->endOfWeek()])->count(),
-            'this_month' => AuditLog::whereMonth('created_at', now()->month)->count(),
-            'total' => AuditLog::count(),
-            'by_event' => AuditLog::selectRaw('event, count(*) as count')
-                ->groupBy('event')
-                ->orderBy('count', 'desc')
-                ->limit(10)
-                ->get(),
-            'recent' => AuditLog::with('user')
-                ->orderBy('created_at', 'desc')
-                ->limit(10)
-                ->get(),
-        ];
+        set_time_limit(300);
+        $wrong = $seal->check();
+        $wrong
+            ? Flasher::addError(trans_choice('{1} One day no longer agrees with its seal.|[2,*] :count days no longer agree with their seal.', $wrong, ['count' => $wrong]), __('msg_error'))
+            : Flasher::addSuccess(__('Every sealed day was read again: no line has been changed, removed or added.'), __('msg_success'));
 
-        return response()->json($stats);
+        return redirect()->route('admin.audit-log.index');
+    }
+
+    private function outcome(?string $outcome): string
+    {
+        return ['stopped' => __('Not done'), 'refused' => __('Refused'), 'failed' => __('Stopped by an error'), 'unfinished' => __('Not finished')][$outcome] ?? __('Done');
+    }
+
+    /** A cell that begins like a formula would be worked out by the spreadsheet. */
+    private function cell($value): string
+    {
+        $value = (string) $value;
+
+        return $value !== '' && in_array($value[0], ['=', '+', '-', '@', "\t", "\r"], true) && !is_numeric($value) ? "'" . $value : $value;
+    }
+
+    private function nameOf(Narrator $narrator, array $person): string
+    {
+        return $narrator->names()->of(['student' => 'students', 'staff' => 'users', 'application' => 'applications', 'applicant' => 'applicants'][$person[0]], $person[1]) ?? __('number :n', ['n' => $person[1]]);
+    }
+
+    private function inWords(Search $s, Narrator $narrator): Collection
+    {
+        return collect([
+            $s->from || $s->to ? __('from :a to :b', ['a' => $s->from?->format('d M Y') ?? __('the beginning'), 'b' => $s->to ? $s->to->copy()->subDay()->format('d M Y') : now()->format('d M Y')]) : __('from the beginning to :b', ['b' => now()->format('d M Y')]),
+            $s->who ? __('done by :who', ['who' => isset(Search::WHO[$s->who]) ? __(Search::WHO[$s->who]) : $this->nameOf($narrator, explode(':', $s->who))]) : null,
+            $s->about ? __('about :who', ['who' => $this->nameOf($narrator, $s->about)]) : null,
+            $s->record ? __('about :what', ['what' => __(Catalogue::label($s->record[0])) . ' ' . ($narrator->names()->of(...$s->record) ?? $s->record[1])]) : null,
+            $s->area ? __(Catalogue::AREAS[$s->area]) : null,
+            $s->kind ? __(Catalogue::KINDS[$s->kind]) : null,
+            $s->flag ? ($s->flag === 'any' ? __('Worth a look') : __(Catalogue::FLAGS[$s->flag])) : null,
+            $s->night ? __('between 22:00 and 05:00') : null,
+            $s->text ? __('containing “:text”', ['text' => $s->text]) : null,
+            $s->everything ? __('everything, also what the system does all the time') : null,
+        ])->filter()->values();
     }
 }

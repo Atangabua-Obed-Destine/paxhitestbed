@@ -29,6 +29,9 @@
                                 @if(isset($row->staff_id))
                                 <p class="mb-0 text-muted">#{{ $row->staff_id }}</p>
                                 @endif
+                                @can('audit-log-view')
+                                <p class="mb-0"><a href="{{ route('admin.audit-log.index', ['about' => 'staff:' . $row->id]) }}">{{ __('Who changed this record') }}</a><br><a href="{{ route('admin.audit-log.index', ['who' => 'staff:' . $row->id]) }}">{{ __('What they did in the system') }}</a></p>
+                                @endcan
                             </div>
                         </div>
                     </div>

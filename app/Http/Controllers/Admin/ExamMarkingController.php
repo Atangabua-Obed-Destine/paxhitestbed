@@ -343,6 +343,7 @@ class ExamMarkingController extends Controller
                         ->where('auditable_type', 'App\Models\Exam')
                         ->whereIn('auditable_id', $examIdsForLog)
                         ->where('event', 'updated')
+                        ->where('new_values', 'like', '%achieve_marks%')
                         ->orderBy('created_at', 'desc')
                         ->get();
 

@@ -1505,7 +1505,8 @@ Route::middleware(['auth:web', 'XSS', 'license'])->name('admin.')->namespace('Ad
         Route::get('/', 'AuditLogController@index')->name('audit-log.index');
         Route::get('/show/{id}', 'AuditLogController@show')->name('audit-log.show');
         Route::get('/export', 'AuditLogController@export')->name('audit-log.export');
-        Route::get('/stats', 'AuditLogController@stats')->name('audit-log.stats');
+        Route::get('/print', 'AuditLogController@print')->name('audit-log.print');
+        Route::post('/check', 'AuditLogController@check')->middleware('throttle:4,1,auditcheck')->name('audit-log.check');
     });
 
     // Payment Verification Routes
