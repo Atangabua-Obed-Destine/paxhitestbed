@@ -60,6 +60,11 @@ class PeriodReportBuilder implements MonthlyDocument
      * students and what a fee asks are read as they stand today, and today's are
      * in the latest month.
      *
+     * A month sent while it was still running goes once more after it has ended,
+     * whatever changed. What was owed, and for how long, was as at the day it was
+     * written, and the console takes no later change of that month for a change
+     * of an old month until it holds one written after the month was over.
+     *
      * What is owed is not in either comparison. So a report built before it was
      * counted once and by bill (EdutrustPayOutbox::EDITION) holds a wrong figure
      * nothing would correct: it is compared whole, this one time.
@@ -68,6 +73,10 @@ class PeriodReportBuilder implements MonthlyDocument
     {
         $before = Canonical::decode($sent->payload);
         $now = Canonical::decode(Canonical::encode($document));
+
+        if (self::ranOut($before)) {
+            return true;
+        }
 
         if ($sent->isOfOlderEdition() && self::figures($before) !== self::figures($now)) {
             return true;
@@ -88,6 +97,27 @@ class PeriodReportBuilder implements MonthlyDocument
         unset($payload['generated_at'], $payload['sequence'], $payload['contract_version'], $payload['status'], $payload['integrity']['audit_events']);
 
         return Canonical::encode($payload);
+    }
+
+    /** Was this written before its month had ended, and has it ended since? */
+    private static function ranOut(array $sent): bool
+    {
+        if (empty($sent['generated_at']) || empty($sent['period'])) {
+            return false;
+        }
+
+        $last = Carbon::createFromFormat('!Y-m', $sent['period'])->endOfMonth()->toDateString();
+
+        return self::day(Carbon::parse($sent['generated_at'])) <= $last && self::day(Carbon::now()) > $last;
+    }
+
+    /**
+     * The day of a moment, here or on the console's clock (UTC), whichever is
+     * the earlier: a month is over only when it is over for both.
+     */
+    private static function day(Carbon $moment): string
+    {
+        return min($moment->copy()->setTimezone((string) config('app.timezone'))->toDateString(), $moment->copy()->utc()->toDateString());
     }
 
     private static function isLongOver(string $period): bool
@@ -129,7 +159,7 @@ class PeriodReportBuilder implements MonthlyDocument
         $builder = PayloadBuilder::for($settings['institution_ref'], $period)
             ->status($status ?? $this->statusFor($period))
             ->sequence($sequence)
-            ->generatedAt(gmdate('Y-m-d\TH:i:s\Z'))
+            ->generatedAt(Carbon::now('UTC')->format('Y-m-d\TH:i:s\Z'))
             ->currency('XAF');
 
         // The ledger is the one capability nothing else can stand in for.

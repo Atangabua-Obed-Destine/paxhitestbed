@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\DB;
  * time: a school that was not here yet did not have an empty month.
  *
  * With $toDate the month in progress as well. It goes out as provisional, goes
- * again whenever it changes, and is filed as finished once it has ended.
+ * again whenever it changes, and its report goes once more after it has ended.
  */
 final class ReportingMonths
 {

@@ -15,6 +15,7 @@ use App\Services\EdutrustPay\FeePositions;
 use App\Services\EdutrustPay\OutboxService;
 use App\Services\EdutrustPay\OwedService;
 use App\Services\EdutrustPay\PeriodReportBuilder;
+use Carbon\Carbon;
 use EdutrustPay\Contract\Canonical;
 use EdutrustPay\Contract\Validator;
 use Illuminate\Support\Facades\DB;
@@ -130,4 +131,25 @@ school(function (EtpSchool $s) {
     check('a wrong figure of what is owed is not noticed on its own', ! $goes($item->refresh()));
     DB::table('edutrustpay_outbox')->where('id', $item->id)->update(['edition' => null]);
     check('but a report from before what is owed was counted once is compared whole', $goes($item->refresh()));
+
+    echo "\n== A month sent while it was still running ==\n";
+    // Sent on 20 June with 5,000 owed since 1 June; the money put in since is none.
+    $s->fee($s->student(), 5000, '2019-06-01', '2019-05-25');
+    $running = $file('2019-06');
+    check('it went as open, and does not go again the same day', Canonical::decode($running->payload)['status'] === 'provisional' && ! $goes($running));
+    Carbon::setTestNow(Carbon::parse('2019-06-30 23:30:00', 'UTC')->setTimezone('Africa/Douala'));
+    config(['app.timezone' => 'Africa/Douala']);
+    check('half past midnight here is still June for the console: it waits', ! $goes($running));
+    Carbon::setTestNow('2019-07-02 03:00:00');
+    check('once June is over it goes once more, though nothing in it changed', $goes($running));
+    $builtNow = $builder()->build('2019-06', 2);
+    $whole = $outbox->enqueue($builtNow);
+    $outbox->deliver($whole);
+    $ages = fn (EdutrustPayOutbox $item) => array_map('floatval', Canonical::decode($item->payload)['financial']['receivables']['ageing']);
+    check('with the ages of the debts at the end of June: the 5,000 is 36 days late now, not 26', $ages($whole)['31_60'] - $ages($running)['31_60'] >= 5000.0, [$ages($running), $ages($whole)]);
+    check('and only once', ! $goes($whole->refresh()));
+    Carbon::setTestNow('2019-08-20 03:00:00');
+    check('not in August either', ! $goes($whole));
+    $s->close('2019-06');
+    check('until something in it does change', $goes($whole));
 });
