@@ -80,6 +80,11 @@
                             @elseif ($scheduler === 'stopped')
                                 <span class="badge badge-danger">{{ __('Stopped') }}</span>
                                 <small class="text-muted ml-1">{{ __('last ran :when. Nothing goes out on its own until it runs again.', ['when' => $schedulerSeen->diffForHumans()]) }}</small>
+                            @elseif ($scheduler === 'once')
+                                <span class="badge badge-warning">{{ __('Not known yet') }}</span>
+                                <small class="text-muted ml-1">{{ $schedulerBy === 'jobs'
+                                    ? __('A delivery was started :when, perhaps by hand. If this computer starts it by itself every hour, this page says “Running” after the next one.', ['when' => $schedulerSeen->diffForHumans()])
+                                    : __('The scheduler was started :when, perhaps by hand. If this computer starts it by itself every minute, this page says “Running” a minute later.', ['when' => $schedulerSeen->diffForHumans()]) }}</small>
                             @else
                                 <span class="badge badge-warning">{{ __('Not set up on this computer') }}</span>
                                 <small class="text-muted ml-1">{{ __('Reports only go out when someone presses “Send reports now”.') }}</small>
@@ -156,7 +161,7 @@
                 </table>
 
                 @if ($scheduler !== 'running')
-                    <details class="mb-3" @if ($scheduler === 'never') open @endif>
+                    <details class="mb-3" @if ($scheduler !== 'stopped') open @endif>
                         <summary style="cursor:pointer; font-size:0.88rem;" class="font-weight-bold">{{ __('How to start the scheduler on this computer (once)') }}</summary>
                         <div class="mt-2" style="font-size:0.85rem;">
                             @if ($schedulerSetup['windows'])
@@ -165,7 +170,7 @@
                                 <p class="mb-1">{{ __('Add this as a cron job that runs every minute. On your own server: run “sudo crontab -u www-data -e”, paste the whole line at the bottom and save. On shared hosting (Hostinger, cPanel): open Cron Jobs in the hosting panel, choose every minute, and paste the command, which is everything after the five stars.') }}</p>
                             @endif
                             <pre class="p-2 bg-light border mb-1" style="font-size:0.78rem; white-space:pre-wrap; user-select:all;">{{ $schedulerSetup['command'] }}</pre>
-                            <p class="text-muted mb-0">{{ __('It starts the scheduler every minute, and the scheduler decides what is due: reports at 03:00, delivery every hour, a check-in at 05:30. If the computer is off at night, the reports are prepared at the first delivery once it is on. Come back here a minute later: this page should say “Running”.') }}</p>
+                            <p class="text-muted mb-0">{{ __('It starts the scheduler every minute, and the scheduler decides what is due: reports at 03:00, delivery every hour, a check-in at 05:30. If the computer is off at night, the reports are prepared at the first delivery once it is on. Come back here a few minutes later: this page should say “Running”.') }}</p>
                         </div>
                     </details>
                 @endif

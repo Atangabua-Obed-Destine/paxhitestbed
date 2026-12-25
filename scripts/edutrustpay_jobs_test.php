@@ -367,19 +367,46 @@ school(function (EtpSchool $s) {
     check('a run of one month by hand changes nothing about it', str_contains((string) LastRuns::leftOutThisMonth(), 'monthly report, daybook'), LastRuns::leftOutThisMonth());
 
     echo "\n== Is the scheduler running? ==\n";
-    Carbon::setTestNow();
-    @unlink(SchedulerPulse::path());
-    @unlink(SchedulerPulse::path() . '-jobs');
+    Carbon::setTestNow('2019-06-26 10:00:00');
+    $forget = fn () => array_map(fn ($path) => @unlink($path), [SchedulerPulse::path(), SchedulerPulse::path() . '-jobs']);
+    $forget();
     check('never seen: not set up', SchedulerPulse::state() === 'never');
+    foreach (LastRuns::JOBS as $command) {
+        $run($command, LastRuns::NIGHTLY);
+    }
     $run('edutrustpay:heartbeat');
-    check('Windows tasks that run each job directly: running', SchedulerPulse::state() === 'running');
-    file_put_contents(SchedulerPulse::path() . '-jobs', (string) (time() - 4 * 3600));
-    check('no job for four hours: stopped', SchedulerPulse::state() === 'stopped');
+    check('the jobs run once by hand: nothing starts them here', SchedulerPulse::state() === 'never', SchedulerPulse::reporting());
+    $run('edutrustpay:flush');
+    check('a delivery too, by hand or not: not known yet', SchedulerPulse::state() === 'once', SchedulerPulse::reporting());
+    $wait('20 minutes');
+    $run('edutrustpay:flush');
+    check('tried again: still not known', SchedulerPulse::state() === 'once');
+    $wait('5 hours');
+    check('and hours later: not set up', SchedulerPulse::state() === 'never');
+    $run('edutrustpay:flush');
+    $wait('1 hour');
+    $run('edutrustpay:flush');
+    check('Windows tasks that run each job directly, an hour later again: running', SchedulerPulse::reporting()['state'] === 'running' && SchedulerPulse::reporting()['by'] === 'jobs', SchedulerPulse::reporting());
+    $wait('4 hours');
+    check('no delivery for four hours: stopped', SchedulerPulse::state() === 'stopped');
+    $wait('12 hours');
+    $run('edutrustpay:flush');
+    check('the first one after a night: running, it need not prove it again', SchedulerPulse::state() === 'running');
+    $forget();
     SchedulerPulse::beat();
-    check('schedule:run: running', SchedulerPulse::state() === 'running');
-    file_put_contents(SchedulerPulse::path(), (string) (time() - 1800));
-    file_put_contents(SchedulerPulse::path() . '-jobs', (string) (time() - 1790));
+    check('schedule:run once: not known yet', SchedulerPulse::reporting()['state'] === 'once' && SchedulerPulse::reporting()['by'] === 'scheduler');
+    $wait('1 minute');
+    SchedulerPulse::beat();
+    check('and a minute later again: running', SchedulerPulse::state() === 'running');
+    $run('edutrustpay:flush');
+    $wait('30 minutes');
     check('it stopped half an hour ago: a job it started then does not hide that', SchedulerPulse::state() === 'stopped');
+    file_put_contents(SchedulerPulse::path(), (string) Carbon::now()->subMinute()->getTimestamp());
+    check('the mark of the version before this one still counts for the scheduler', SchedulerPulse::state() === 'running');
+    $forget();
+    file_put_contents(SchedulerPulse::path() . '-jobs', (string) Carbon::now()->subMinute()->getTimestamp());
+    check('but for a job started on its own it could be a command run by hand', SchedulerPulse::state() === 'once');
+    $forget();
 
     echo "\n== Test connection ==\n";
     $setting = EdutrustPaySetting::current();
@@ -489,12 +516,15 @@ school(function (EtpSchool $s) {
     LastRuns::record('budget_sheet', [], 0, [['month' => null, 'detail' => 'Connection refused']], ['--months' => 3]);
     Illuminate\Support\Facades\View::share('errors', new Illuminate\Support\ViewErrorBag());
 
+    SchedulerPulse::jobBeat();
+
     if ($admin = App\User::where('is_admin', 1)->first()) {
         Illuminate\Support\Facades\Auth::guard('web')->login($admin);
         $page = preg_replace('/\s+/', ' ', strip_tags((new EdutrustPayController())->index(app(SettingsResolver::class), app(OutboxService::class))->render()));
         check('says what could not be prepared, and why', str_contains($page, 'Daybook prepared Not for March 2019, tried 1 second ago') && str_contains($page, 'March 2019: The accounts have no entry at all'), mb_substr($page, max(0, (int) strpos($page, 'Is it sending?')), 900));
         check('says it in words that can be read when no month is named', str_contains($page, 'Budget sheet prepared Could not be prepared, tried 1 second ago, and tried again during the day') && str_contains($page, 'Connection refused'), mb_substr($page, max(0, (int) strpos($page, 'Budget sheet prepared')), 200));
         check('says what went well', str_contains($page, '2 months looked at, 1 new or changed'));
+        check('does not say "Running" after one delivery', str_contains($page, 'Not known yet A delivery was started 1 second ago, perhaps by hand') && ! str_contains($page, 'Running last ran'), mb_substr($page, (int) strpos($page, 'Automatic sending'), 300));
         check('says what to know about the figures', str_contains($page, '15 000 FCFA have no way of paying recorded.'));
         check('says that the month in progress is not sent, and by which job', str_contains($page, 'The month in progress is not sent') && str_contains($page, 'budget sheet. Add --to-date'), mb_substr($page, (int) strpos($page, 'Is it sending?'), 900));
         check('says what the last update still needs', str_contains($page, 'The last update of this system was not finished') && str_contains($page, $contract) && str_contains($page, 'Run: php artisan migrate'));

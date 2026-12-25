@@ -116,6 +116,10 @@ that starts these commands one by one from the Windows Task Scheduler works too:
 give its tasks the same options. **Without `--to-date` the month in progress is
 not sent**, and the settings page and `edutrustpay:doctor` say so.
 
+The settings page says **Running** a minute or two after the scheduler was set up, and
+where the commands are started one by one after the second hourly delivery. A command
+run once by hand does not count: the page then says **Not known yet**.
+
 - `edutrustpay:report 2026-03 2026-04` does only those months; so do the other two.
 - `--dry-run` shows the figures and sends nothing.
 - A month whose accounting period is closed is sent as final, and one still open as

@@ -81,7 +81,7 @@ class AppServiceProvider extends ServiceProvider
         \Illuminate\Support\Facades\Event::listen(\Illuminate\Console\Events\CommandStarting::class, function ($event) {
             if ($event->command === 'schedule:run') {
                 \App\Services\EdutrustPay\SchedulerPulse::beat();
-            } elseif (app()->runningInConsole() && in_array($event->command, \App\Services\EdutrustPay\SchedulerPulse::JOBS, true)) {
+            } elseif (app()->runningInConsole() && $event->command === \App\Services\EdutrustPay\SchedulerPulse::HOURLY) {
                 \App\Services\EdutrustPay\SchedulerPulse::jobBeat();
             }
         });

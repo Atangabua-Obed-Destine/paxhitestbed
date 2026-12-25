@@ -73,8 +73,7 @@ class EdutrustPayController extends Controller
 
         // Is it sending? The scheduler, the queue and what the console answered.
         $data['reporting'] = $resolver->isReporting();
-        $data['scheduler'] = SchedulerPulse::state();
-        $data['schedulerSeen'] = SchedulerPulse::lastSeen();
+        ['state' => $data['scheduler'], 'by' => $data['schedulerBy'], 'seen' => $data['schedulerSeen']] = SchedulerPulse::reporting();
         $data['schedulerSetup'] = $this->schedulerSetup();
         $data['lastDelivered'] = EdutrustPayOutbox::where('status', EdutrustPayOutbox::DELIVERED)->max('delivered_at');
         $data['waiting'] = EdutrustPayOutbox::where('status', EdutrustPayOutbox::PENDING)->count();
