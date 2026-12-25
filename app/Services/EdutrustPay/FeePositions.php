@@ -12,13 +12,14 @@ use Illuminate\Support\Facades\DB;
  * ONE PLACE, so the year's fees, what students owe in all, the collection rate
  * and the share taken in cash can never disagree with each other.
  *
- * WHICH FEES. Those on an enrolment that names a student, assigned by that day
- * and not cancelled. A fee counts as cancelled only when it is status 2 or 3
- * and nothing was paid on it: the application also uses 2 for part paid. An
- * applicant who never enrolled owes nothing, as in the school's own accounts.
+ * WHICH FEES. Those on an enrolment that names a student, assigned by that day.
+ * An applicant who never enrolled owes nothing, as in the school's own accounts.
  *
  * WHAT A FEE ASKS is the fee, plus any fine, less any discount, as they stand
- * now: the system keeps no date for a discount or a fine.
+ * now: the system keeps no date for a discount or a fine. A cancelled fee
+ * (status 3) asks for nothing, so money left on it is paid too much. This is
+ * Fee::getTotalAmountAttribute(): what is owed here is what is owed on the
+ * school's own fees report.
  *
  * WHAT IT HAD RECEIVED is built from what is dated:
  *   - its receipts and payment plan instalments on their own day, and the rest
@@ -28,7 +29,9 @@ use Illuminate\Support\Facades\DB;
  *   - money given back, off the fee it was paid too much on, or off what is
  *     held for the student, on the day it was given back.
  * Added up over all time this is exactly Fee::netPaidSql(), less what was given
- * back, which the fee itself does not show. A part payment made without a
+ * back, which the fee itself does not show. It can be below zero: credit used
+ * on another fee whose payment was cancelled since is owed again on this one,
+ * as on the fees report. A part payment made without a
  * receipt and topped up in a later month is the one thing it cannot see: until
  * then it reads as unpaid.
  *
@@ -36,6 +39,9 @@ use Illuminate\Support\Facades\DB;
  */
 class FeePositions
 {
+    /** The status of a cancelled fee. Not 2, "Cancel" in the column's comment: that is part paid. */
+    public const CANCELLED = 3;
+
     /** @var array<int, object>|null */
     private ?array $fees = null;
 
@@ -67,7 +73,9 @@ class FeePositions
                 $collected += $event['day'] <= $day ? $event['cents'] : 0;
             }
 
-            $collected = max(0, $collected);
+            if ($fee->cancelled && $collected === 0) {
+                continue;
+            }
 
             $positions[] = (object) [
                 'id' => $fee->id,
@@ -146,8 +154,7 @@ class FeePositions
             ->leftJoin('fees_categories as c', 'c.id', '=', 'f.category_id')
             ->whereNotNull('e.student_id')
             ->whereNotNull('f.assign_date')
-            ->whereRaw('NOT (f.status IN (2, 3) AND f.paid_amount = 0)')
-            ->selectRaw('f.id, e.student_id, e.session_id, p.title as level, c.title as category, f.assign_date, f.due_date,
+            ->selectRaw('f.id, f.status, e.student_id, e.session_id, p.title as level, c.title as category, f.assign_date, f.due_date,
                          (f.fee_amount + COALESCE(f.fine_amount, 0) - COALESCE(f.discount_amount, 0)) as expected')
             ->orderBy('f.id')
             ->get();
@@ -164,7 +171,8 @@ class FeePositions
                 'category' => $row->category,
                 'assigned' => $day($row->assign_date),
                 'due' => $day($row->due_date) ?: $day($row->assign_date),
-                'expected' => Cents::of($row->expected),
+                'cancelled' => (int) $row->status === self::CANCELLED,
+                'expected' => (int) $row->status === self::CANCELLED ? 0 : Cents::of($row->expected),
             ];
 
             foreach ($cash[$row->id] ?? [] as $paid) {

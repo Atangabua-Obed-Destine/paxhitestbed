@@ -261,10 +261,8 @@ class PeriodReportBuilder implements MonthlyDocument
      * because the bill is what a family pays. The amount is before any discount,
      * so one student's scholarship does not read as a cheaper fee.
      *
-     * Cancelled fees are left out, judged the way Fee::getPaymentStateAttribute()
-     * judges them: the status column is not reliable on its own. Its comment says
-     * 2 is "Cancel" but the application also uses 2 for part paid, so a fee counts
-     * as cancelled only when it is status 2 or 3 and nothing was paid on it.
+     * Cancelled fees are left out, as from everything else about fees
+     * (FeePositions).
      *
      * With no session under way, or nothing billed yet, the block is omitted and
      * the console says it cannot check. A zero would look like a fee of nothing.
@@ -287,7 +285,7 @@ class PeriodReportBuilder implements MonthlyDocument
             ->where('e.session_id', $session->id)
             ->whereNotNull('e.student_id')
             ->whereDate('f.assign_date', '<=', $asOf)
-            ->whereRaw('NOT (f.status IN (2, 3) AND f.paid_amount = 0)')
+            ->whereRaw('COALESCE(f.status, 0) <> ?', [FeePositions::CANCELLED])
             ->selectRaw('p.title as level, c.title as category, f.fee_amount as amount, COUNT(DISTINCT e.student_id) as students')
             ->groupBy('p.title', 'c.title', 'f.fee_amount')
             ->get();
@@ -376,6 +374,12 @@ class PeriodReportBuilder implements MonthlyDocument
                 self::tooManyUnknown($paid)
                     ? 'That is too much to say how much of the fees came in cash, so fees collected and the share in cash are not sent. Record how each fee was paid and they go.'
                     : 'They are left out of the share taken in cash.');
+        }
+
+        $unbacked = -array_sum(array_map(fn ($fee) => min(0, $fee->collected), $this->fees->at($asAt)));
+
+        if ($unbacked > 0) {
+            $remarks[] = sprintf('%s of credit was used on other fees, and the payment it came from was cancelled since. It counts as owed again, as on the fees report here.', $amount($unbacked));
         }
 
         if (! (new LedgerSummaryService($period))->hasStarted()) {

@@ -25,6 +25,7 @@ use App\Services\EdutrustPay\PeriodReportBuilder;
 use App\Services\FeeLedgerPosting;
 use App\Services\FeePaymentRecorder;
 use App\Services\FeePaymentReversal;
+use App\Services\FeeReport;
 use App\Services\StudentCreditService;
 use Carbon\Carbon;
 use EdutrustPay\Contract\Canonical;
@@ -159,4 +160,50 @@ school(function (EtpSchool $s) {
     check('February has its 10,000 in cash', $lines('2019-02', $exam) === [['11', 10000.0, 'cash']], $lines('2019-02', $exam));
     check('and March its 20,000 by bank', $lines('2019-03', $exam) === [['11', 20000.0, 'bank']], $lines('2019-03', $exam));
     check('both said to be missing in the ledger', [app()->make(DaybookExporter::class)->difference('2019-02')['count'], app()->make(DaybookExporter::class)->difference('2019-03')['count']] === [1, 1]);
+
+    echo "\n== Owed as on the school's own fees report ==\n";
+    // Today's position, of every fee of this school, as the fees report has it.
+    $school = function () use ($s): float {
+        $fees = Fee::with('studentEnroll')->withCreditMovedOut()->whereHas('studentEnroll', fn ($q) => $q->where('session_id', $s->session)->whereNotNull('student_id'))->get();
+
+        return (float) app(FeeReport::class)->stats($fees)['total_remaining'];
+    };
+    $sent = fn () => [(float) $report('2019-06')['financial']['receivables']['total'], (float) $report('2019-06')['operational']['fees']['owed']];
+    $on('2019-06-03');
+    check('after all of the above', $sent() === [$school(), $school()], [$sent(), $school()]);
+
+    // Paid 90,000 on 40,000; the 50,000 too much settled another fee; then the 90,000 never arrived.
+    $enrolment = $s->student();
+    $empty = $charge($enrolment, 40000, '2019-05-02');
+    $take($empty, 90000, '2019-05-06', MOMO);
+    $moved = $credits->createFromOverpayment($empty->fresh(), 50000);
+    $settled = $charge($enrolment, 50000, '2019-05-07');
+    $credits->applyToFee($moved, $settled->fresh(), 50000);
+    DB::table('payment_receipts')->where('fee_id', $empty->id)->update(['verification_status' => 'reversed']);
+    DB::table('fees')->where('id', $empty->id)->update(['paid_amount' => 0, 'status' => 0, 'pay_date' => null]);
+    app(FeeLedgerPosting::class)->resync($empty->fresh());
+    $on('2019-06-04');
+    check('the credit is still used, so 90,000 is owed on a fee of 40,000', $of('2019-06-04', $empty)->owed === 9000000, $of('2019-06-04', $empty));
+    check('and that is what goes, as on the fees report', $sent() === [$school(), $school()], [$sent(), $school()]);
+    check('and it is said', str_contains(implode(' ', $builder()->remarks('2019-06')), '50 000 FCFA of credit was used on other fees'), $builder()->remarks('2019-06'));
+    check('what was collected has no money that never came', $collected('2019-06') === $collected('2019-04'), [$collected('2019-04'), $collected('2019-06')]);
+
+    // The same on the only fee of its kind: the contract takes no amount below zero.
+    DB::table('fees')->where('id', $empty->id)->update(['category_id' => $s->row('fees_categories', ['title' => 'Uniform (test)', 'slug' => 'etp-test-uniform'])]);
+    $row = collect($report('2019-06')['operational']['fees']['rows'])->firstWhere('category', 'Uniform (test)');
+    check('nothing collected and 90,000 owed on it, and the report still goes', [$row['collected'], $row['owed']] === ['0.00', '90000.00'] && $sent() === [$school(), $school()], $row);
+
+    echo "\n== A cancelled fee ==\n";
+    $cancelled = $charge($s->student(), 70000, '2019-05-10');
+    DB::table('fees')->where('id', $cancelled->id)->update(['status' => 3]);
+    check('asks for nothing', $of('2019-06-04', $cancelled) === null && $sent() === [$school(), $school()]);
+    $half = $charge($s->student(), 70000, '2019-05-10');
+    $take($half, 20000, '2019-05-11', CASH);
+    DB::table('fees')->where('id', $half->id)->update(['status' => 3]);
+    $on('2019-06-04');
+    check('and one with money left on it owes nothing either: the 20,000 is paid too much', [$of('2019-06-04', $half)->owed, $of('2019-06-04', $half)->overpaid] === [0, 2000000] && $sent() === [$school(), $school()], [$of('2019-06-04', $half), $sent(), $school()]);
+    // How fees were cancelled before: still owed on every page of the school.
+    $old = $charge($s->student(), 10000, '2019-05-10');
+    DB::table('fees')->where('id', $old->id)->update(['status' => 2]);
+    check('one marked part paid with nothing on it is owed, as the school has it', $sent() === [$school(), $school()], [$sent(), $school()]);
 });

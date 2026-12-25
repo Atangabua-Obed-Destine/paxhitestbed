@@ -66,7 +66,7 @@ school(function (EtpSchool $s) {
     check('credit applied in March: still 60,000 owed in February, 45,000 in March', [$at('2019-02-28', $second)->owed, $at('2019-03-31', $second)->owed] === [6000000, 4500000]);
     check('and the fee it came from is no longer overpaid', [$at('2019-02-28', $first)->overpaid, $at('2019-03-31', $first)->overpaid] === [1500000, 0]);
     check('no band is below zero in any month', collect(['2018-11', '2018-12', '2019-01', '2019-02', '2019-03', '2019-04', '2019-05'])->every(fn ($m) => min($owed($m)) >= 0));
-    DB::table('fees')->where('id', $second)->update(['status' => 2, 'paid_amount' => 0]);
+    DB::table('fees')->where('id', $second)->update(['status' => 3, 'paid_amount' => 0]);
     DB::table('credit_applications')->where('student_credit_id', $credit)->delete();
     check('a cancelled fee is owed by nobody', $at('2019-03-31', $second) === null);
 

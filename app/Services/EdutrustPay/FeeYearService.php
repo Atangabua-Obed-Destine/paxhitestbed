@@ -19,6 +19,10 @@ use EdutrustPay\Contract\Money;
  * less any discount. Owed and overpaid are worked out fee by fee, so one
  * student's overpayment never hides another's debt, as in the fees report's
  * "remaining" and "overpaid".
+ *
+ * A fee can have less than nothing on it (FeePositions). Where that leaves a
+ * whole row below zero, which the contract does not take, nothing is collected
+ * on it and what is missing stands under overpaid: what is owed stays right.
  */
 class FeeYearService
 {
@@ -72,6 +76,13 @@ class FeeYearService
             $students[$fee->student_id]['collected'] += $fee->collected;
             $students[$fee->student_id]['owed'] += $fee->owed;
         }
+
+        foreach ($rows as &$row) {
+            $row['overpaid'] -= min(0, $row['collected']);
+            $row['collected'] = max(0, $row['collected']);
+        }
+
+        unset($row);
 
         $counts = ['paid' => 0, 'part_paid' => 0, 'not_paid' => 0, 'not_charged' => 0];
 
