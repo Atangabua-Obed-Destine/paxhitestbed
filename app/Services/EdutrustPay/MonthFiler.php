@@ -65,7 +65,7 @@ class MonthFiler
         if ($latest !== null && ! ($options['allow_empty'] ?? false) && $source->changed($latest, $document)
             && $lost = $this->monthsLost($period, $document)) {
             return ['outcome' => self::KEPT, 'document' => null,
-                'detail' => 'The entries of '.implode(', ', array_map(fn (string $month) => Carbon::createFromFormat('!Y-m', $month)->format('F Y'), $lost))
+                'detail' => 'The entries of '.LastRuns::namesOf($lost)
                     .' are no longer in the accounts, and they were when the report was sent. What was sent before was kept. '
                     .'If the entries were removed on purpose, run: php artisan edutrustpay:report '.implode(' ', $lost).' --allow-empty. The rest then follows the next night.'];
         }

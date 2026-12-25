@@ -82,7 +82,8 @@ In this system:
   same when no fee has been received yet.
 
 What this system cannot work out is left out, and the console says it is not
-sent. It is never sent as zero.
+sent. It is never sent as zero. The settings page says for which months a part is
+left out, and why.
 
 ### Which months go
 

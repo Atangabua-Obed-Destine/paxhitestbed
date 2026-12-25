@@ -67,6 +67,10 @@ school(function (EtpSchool $s) {
     check('with what its students owe', $april['financial']['receivables']['total'] === '50000.00' && $s->sent('report', '2019-05')['financial']['receivables']['total'] === '30000.00', $april['financial'] ?? null);
     check('and what nobody billed yet is not nought either', ! isset($s->sent('report', '2019-03')['financial']), $s->sent('report', '2019-03')['financial'] ?? null);
     check('the page says why', str_contains(implode(' ', LastRuns::of('report')['remarks']), 'no entry in the accounts'), LastRuns::of('report')['remarks']);
+    check('for every month looked at, those with one reason together', array_diff(['March 2019: No fee had been billed by then, so fees billed and collected, and the fees of the school year, are not sent. What was received by then is in the daybook.',
+        'April 2019: No fee had been received by then, so fees billed and collected are not sent. What was billed is in the fees of the school year.',
+        'March 2019 to May 2019: There was no entry in the accounts by then, so income, spending and cash are not sent. They go from the month of the first entry.'], $why = LastRuns::of('report')['remarks']) === [], $why);
+    check('and why nothing is said of staff cost', str_contains(implode(' ', $why), 'No salary had been paid through the payroll here by 20 June 2019') && in_array('March 2019 to May 2019: No salary had been paid through the payroll here by then, so staff cost and the taxes to pay over are not sent.', $why, true), $why);
     check('a daybook goes for the month that has money in it, not an empty one for the others', EdutrustPayOutbox::where('kind', 'daybook')->pluck('period')->all() === ['2019-05'], EdutrustPayOutbox::where('kind', 'daybook')->pluck('period')->all());
     $s->entry('2019-06-03', ['cash' => 1000, 'sales' => -1000]);
     $night();

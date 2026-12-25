@@ -357,10 +357,51 @@ class PeriodReportBuilder implements MonthlyDocument
     }
 
     /**
+     * Why parts of a month's report are not sent, in plain words: the month was
+     * before the first fee, the first salary or the first entry, or too little
+     * is known. The same words for every month, with %s for the day, so months
+     * with the same reason can be told together.
+     *
+     * @return list<string>
+     */
+    public function leftOut(string $period): array
+    {
+        $asAt = Carbon::createFromFormat('!Y-m', $period)->endOfMonth()->min(Carbon::today())->toDateString();
+        $paid = $this->fees->waysOfPaying($asAt);
+        $fees = $this->fees->at($asAt);
+        $session = (new PeopleSummaryService($period))->session();
+        $billed = array_sum(array_column($fees, 'expected')) > 0;
+        $why = [];
+
+        if (! $session) {
+            $why[] = 'No school year had begun by %s, so the students and the fees of the school year are not sent.';
+        } elseif ($billed && ! in_array((int) $session->id, array_column($fees, 'session_id'), true)) {
+            $why[] = 'No fee of the school year '.str_replace('%', '%%', $session->title).' had been billed by %s, so the fees of that year are not sent.';
+        }
+
+        if (! $billed) {
+            $why[] = 'No fee had been billed by %s, so fees billed and collected, and the fees of the school year, are not sent. What was received by then is in the daybook.';
+        } elseif ($paid['total'] <= 0) {
+            $why[] = 'No fee had been received by %s, so fees billed and collected are not sent. What was billed is in the fees of the school year.';
+        } elseif (self::tooManyUnknown($paid)) {
+            $why[] = 'Too much of the money received in fees by %s has no way of paying recorded to say how much of it came in cash, so fees collected and the share in cash are not sent. Record how each fee was paid and they go.';
+        }
+
+        if (! $this->payroll->inUseBy($period)) {
+            $why[] = 'No salary had been paid through the payroll here by %s, so staff cost and the taxes to pay over are not sent.';
+        }
+
+        if (! (new LedgerSummaryService($period))->hasStarted()) {
+            $why[] = 'There was no entry in the accounts by %s, so income, spending and cash are not sent. They go from the month of the first entry.';
+        }
+
+        return $why;
+    }
+
+    /**
      * What somebody reading a month's figures should know about them, in plain
-     * words: why fees billed and collected are not sent, money whose way of
-     * paying nobody recorded, and what students owe when the ledger and the fees
-     * do not say the same.
+     * words: what is not sent and why, money whose way of paying nobody recorded,
+     * and what students owe when the ledger and the fees do not say the same.
      *
      * @return list<string>
      */
@@ -370,25 +411,14 @@ class PeriodReportBuilder implements MonthlyDocument
         $asAt = $end->min(Carbon::today())->toDateString();
         $day = Carbon::parse($asAt)->format('j F Y');
         $amount = fn (int $cents) => number_format($cents / 100, 0, '.', ' ').' FCFA';
-        $remarks = [];
+        $remarks = array_map(fn (string $why) => sprintf($why, $day), $this->leftOut($period));
 
         $paid = $this->fees->waysOfPaying($asAt);
         $fees = $this->fees->at($asAt);
-        $session = (new PeopleSummaryService($period))->session();
 
-        if (array_sum(array_column($fees, 'expected')) > 0 && $session && ! in_array((int) $session->id, array_column($fees, 'session_id'), true)) {
-            $remarks[] = sprintf('No fee of the school year %s had been billed by %s, so the fees of that year are not sent.', $session->title, $day);
-        }
-
-        if (array_sum(array_column($fees, 'expected')) <= 0) {
-            $remarks[] = sprintf('No fee had been billed by %s, so fees billed and collected, and the fees of the school year, are not sent. What was received by then is in the daybook.', $day);
-        } elseif ($paid['total'] <= 0) {
-            $remarks[] = sprintf('No fee had been received by %s, so fees billed and collected are not sent. What was billed is in the fees of the school year.', $day);
-        } elseif ($paid['unknown'] > 0) {
-            $remarks[] = sprintf('%s of the %s received in fees by %s have no way of paying recorded. %s', $amount($paid['unknown']), $amount($paid['total']), $day,
-                self::tooManyUnknown($paid)
-                    ? 'That is too much to say how much of the fees came in cash, so fees collected and the share in cash are not sent. Record how each fee was paid and they go.'
-                    : 'They are left out of the share taken in cash.');
+        if ($paid['total'] > 0 && $paid['unknown'] > 0 && array_sum(array_column($fees, 'expected')) > 0) {
+            $remarks[] = sprintf('%s of the %s received in fees by %s have no way of paying recorded.%s', $amount($paid['unknown']), $amount($paid['total']), $day,
+                self::tooManyUnknown($paid) ? '' : ' They are left out of the share taken in cash.');
         }
 
         $unbacked = -array_sum(array_map(fn ($fee) => min(0, $fee->collected), $fees));
@@ -398,8 +428,6 @@ class PeriodReportBuilder implements MonthlyDocument
         }
 
         if (! (new LedgerSummaryService($period))->hasStarted()) {
-            $remarks[] = sprintf('There is no entry in the accounts by %s, so income, spending and cash are not sent. They go from the month of the first entry.', $day);
-
             return $remarks;
         }
 

@@ -162,6 +162,29 @@ class LastRuns
         };
     }
 
+    /**
+     * Months by name, those that follow each other as "October 2025 to March 2026".
+     *
+     * @param  list<string>  $months  YYYY-MM, oldest first
+     */
+    public static function namesOf(array $months): string
+    {
+        $runs = [];
+
+        foreach ($months as $month) {
+            $at = Carbon::createFromFormat('!Y-m', $month);
+            $last = array_key_last($runs);
+
+            if ($last !== null && $runs[$last][1]->copy()->addMonth()->eq($at)) {
+                $runs[$last][1] = $at;
+            } else {
+                $runs[] = [$at, $at];
+            }
+        }
+
+        return implode(', ', array_map(fn (array $run) => $run[0]->format('F Y').($run[0]->eq($run[1]) ? '' : ' to '.$run[1]->format('F Y')), $runs));
+    }
+
     public static function name(string $job): string
     {
         return ['report' => 'monthly report', 'daybook' => 'daybook', 'budget_sheet' => 'budget sheet'][$job] ?? $job;

@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Services\EdutrustPay\LastRuns;
 use App\Services\EdutrustPay\MonthlyDocument;
 use App\Services\EdutrustPay\PeriodReportBuilder;
 use EdutrustPay\Contract\Capability;
@@ -72,9 +73,20 @@ class EdutrustPayReport extends EdutrustPayMonths
         return number_format((float) Money::sum(array_values($groups))->value(), 0, '.', ' ');
     }
 
+    /** All there is to know about the newest month, and of the others why a part is not sent. */
     protected function remarks(MonthlyDocument $source, array $months): array
     {
-        return $months === [] ? [] : $source->remarks(end($months));
+        $newest = array_pop($months);
+        $why = [];
+
+        foreach ($months as $month) {
+            foreach ($source->leftOut($month) as $reason) {
+                $why[$reason][] = $month;
+            }
+        }
+
+        return $newest === null ? [] : array_merge($source->remarks($newest),
+            array_map(fn (string $reason, array $months) => LastRuns::namesOf($months).': '.sprintf($reason, 'then'), array_keys($why), $why));
     }
 
     /**
