@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Services\EdutrustPay\LedgerSummaryService;
 use App\Services\EdutrustPay\PeriodReportBuilder;
 use App\Services\EdutrustPay\SettingsResolver;
+use App\Services\EdutrustPay\UpdateCheck;
 use Carbon\Carbon;
 use EdutrustPay\Contract\Canonical;
 use EdutrustPay\Contract\Capability;
@@ -12,7 +13,6 @@ use EdutrustPay\Contract\ContractVersion;
 use EdutrustPay\Contract\Signer;
 use EdutrustPay\Contract\Validator;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 
@@ -112,37 +112,16 @@ class EdutrustPayDoctor extends Command
             : $this->fail('Contract vectors', 'Serialisation has drifted: '.implode(', ', $drifted));
     }
 
-    /**
-     * The contract runs from vendor, as a copy of packages/reporting-contract.
-     * Composer does not renew that copy with an ordinary install, because the
-     * package keeps its version. And the outbox needs its migrations.
-     */
+    /** The copy of the contract in vendor, and the outbox table (UpdateCheck). */
     private function checkUpdateFinished(): void
     {
-        $installed = $this->contractFiles(base_path('vendor/edutrustpay/reporting-contract'));
-        $shipped = $this->contractFiles(base_path('packages/reporting-contract'));
-
-        array_diff_assoc($shipped, $installed) === []
+        ($old = app(UpdateCheck::class)->contract()) === null
             ? $this->pass('Contract copy', 'the one in vendor is the one this system came with')
-            : $this->fail('Contract copy', 'vendor holds an older copy. Run: composer reinstall edutrustpay/reporting-contract');
+            : $this->fail('Contract copy', $old);
 
         Schema::hasColumn('edutrustpay_outbox', 'edition')
             ? $this->pass('Outbox', 'its table is up to date')
             : $this->fail('Outbox', 'its table is not up to date. Run: php artisan migrate');
-    }
-
-    /** @return array<string, string> file => what it holds, whatever its line endings */
-    private function contractFiles(string $package): array
-    {
-        $files = [];
-
-        foreach (array_filter([$package.'/src', $package.'/schema'], 'is_dir') as $folder) {
-            foreach (File::allFiles($folder) as $file) {
-                $files[basename($folder).'/'.$file->getRelativePathname()] = md5(str_replace("\r\n", "\n", $file->getContents()));
-            }
-        }
-
-        return $files;
     }
 
     private function checkConfiguration(): void

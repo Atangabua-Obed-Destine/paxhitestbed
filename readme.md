@@ -127,15 +127,20 @@ settings page and the check-in say which months are missing.
 ### After an update of this system
 
 ```
-composer reinstall edutrustpay/reporting-contract
+composer install
 php artisan migrate
 php artisan config:clear
 php artisan edutrustpay:doctor
 ```
 
-The first line is needed even after `composer install`: the contract is a package
-inside this repository and keeps its version, so Composer does not see that it
-changed. `edutrustpay:doctor` says when it was forgotten.
+The contract with the console is a package inside this repository, and what runs is
+the copy of it in `vendor`. The first line renews that copy. When it was forgotten,
+reports still go, by the older rules, and the settings page, the jobs and
+`edutrustpay:doctor` say so; `composer reinstall edutrustpay/reporting-contract`
+renews it whatever Composer thinks is there.
+
+Whoever changes the package raises the version in its `composer.json` and in
+`composer.lock`. Otherwise `composer install` does not see that it changed.
 
 When an update changes how figures are counted, every month sent before goes once
 more the first night, and the console may ask about old months that changed.

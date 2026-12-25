@@ -1,5 +1,6 @@
 {
     "name": "edutrustpay/reporting-contract",
+    "version": "1.11.0",
     "description": "The EdutrustPay Reporting Contract - the shared, versioned agreement by which institutions push signed monthly figures to a body.",
     "type": "library",
     "license": "proprietary",

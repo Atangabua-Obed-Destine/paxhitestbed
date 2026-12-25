@@ -408,15 +408,19 @@ class PeriodReportBuilder implements MonthlyDocument
     }
 
     /**
-     * The parts a school could send and this one does not. The parts only a
-     * hospital sends are left out: nobody here misses them.
+     * What only a hospital sends, or a body asks for: nobody here misses it. By
+     * name, because an older copy of the contract in vendor knows none of them.
+     */
+    private const NOT_FOR_A_SCHOOL = ['health_activity', 'pharmacy', 'insurance', 'health_controls', 'indicators', 'daily'];
+
+    /**
+     * The parts a school could send and this one does not.
      *
      * @return list<string>
      */
     public static function notSent(): array
     {
-        return array_values(array_diff(Capability::all(), Capability::HEALTH_PARTS, [Capability::INDICATORS, Capability::DAILY],
-            (array) config('edutrustpay.capabilities', [])));
+        return array_values(array_diff(Capability::all(), self::NOT_FOR_A_SCHOOL, (array) config('edutrustpay.capabilities', [])));
     }
 
     /**

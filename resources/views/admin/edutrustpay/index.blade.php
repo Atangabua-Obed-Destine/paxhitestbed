@@ -53,6 +53,16 @@
                     </div>
                 @endif
 
+                @if ($forgotten)
+                    <div class="alert alert-warning" style="font-size:0.85rem;">
+                        <strong>{{ __('The last update of this system was not finished') }}</strong>
+                        <div>{{ __('Reports still go, but by the older rules. Ask whoever looks after this computer to do this in the folder of the system:') }}</div>
+                        @foreach ($forgotten as $line)
+                            <div>{{ $line }}</div>
+                        @endforeach
+                    </div>
+                @endif
+
                 <table class="table table-sm mb-3" style="font-size:0.88rem;">
                     <tr>
                         <th style="width:42%; border-top:0;">{{ __('Automatic sending (scheduler)') }}</th>

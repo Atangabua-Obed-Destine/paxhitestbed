@@ -8,6 +8,7 @@ use App\Services\EdutrustPay\MonthlyDocument;
 use App\Services\EdutrustPay\OutboxService;
 use App\Services\EdutrustPay\ReportingMonths;
 use App\Services\EdutrustPay\SettingsResolver;
+use App\Services\EdutrustPay\UpdateCheck;
 use Illuminate\Console\Command;
 
 /**
@@ -82,6 +83,10 @@ abstract class EdutrustPayMonths extends Command
                 $this->error('A month is written YYYY-MM, for example 2026-11. Not understood: '.implode(', ', $wrong));
 
                 return self::FAILURE;
+            }
+
+            foreach (app(UpdateCheck::class)->forgotten() as $line) {
+                $this->warn('The last update of this system was not finished. '.$line);
             }
 
             /** @var MonthlyDocument $source */

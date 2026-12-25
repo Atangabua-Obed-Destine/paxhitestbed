@@ -10,6 +10,7 @@ use App\Services\EdutrustPay\OutboxService;
 use App\Services\EdutrustPay\PeriodReportBuilder;
 use App\Services\EdutrustPay\SchedulerPulse;
 use App\Services\EdutrustPay\SettingsResolver;
+use App\Services\EdutrustPay\UpdateCheck;
 use EdutrustPay\Contract\ContractVersion;
 use EdutrustPay\Contract\Signer;
 use Illuminate\Http\Request;
@@ -68,6 +69,8 @@ class EdutrustPayController extends Controller
         $data['capabilities'] = (array) config('edutrustpay.capabilities', []);
         $data['notDeclared'] = PeriodReportBuilder::notSent();
         $data['contractVersion'] = ContractVersion::CURRENT;
+
+        $data['forgotten'] = app(UpdateCheck::class)->forgotten();
 
         // Is it sending? The scheduler, the queue and what the console answered.
         $data['reporting'] = $resolver->isReporting();

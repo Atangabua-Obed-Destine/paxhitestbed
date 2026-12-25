@@ -19,6 +19,7 @@ use App\Services\EdutrustPay\OutboxService;
 use App\Services\EdutrustPay\ReportingMonths;
 use App\Services\EdutrustPay\SchedulerPulse;
 use App\Services\EdutrustPay\SettingsResolver;
+use App\Services\EdutrustPay\UpdateCheck;
 use App\Support\PaymentMethod;
 use Carbon\Carbon;
 use EdutrustPay\Contract\Canonical;
@@ -274,6 +275,41 @@ school(function (EtpSchool $s) {
     file_put_contents(SchedulerPulse::path() . '-jobs', (string) (time() - 1790));
     check('it stopped half an hour ago: a job it started then does not hide that', SchedulerPulse::state() === 'stopped');
 
+    echo "\n== An update that was not finished ==\n";
+    Carbon::setTestNow('2019-06-26 08:30:00');
+    $contract = 'Run: composer reinstall edutrustpay/reporting-contract';
+    $output = function (string $command, array $arguments = []) use ($run): array {
+        return [$run($command, $arguments), Artisan::output()];
+    };
+    check('nothing to say when it was', app(UpdateCheck::class)->forgotten() === [], app(UpdateCheck::class)->forgotten());
+
+    $old = sys_get_temp_dir() . '/etp-old-contract-' . getmypid();
+    $php = $old . '/ask.php';
+    @mkdir($old . '/src', 0777, true);
+    copy(base_path('packages/reporting-contract/src/Money.php'), $old . '/src/Money.php');
+    app()->bind(UpdateCheck::class, fn () => new UpdateCheck($old));
+
+    foreach (LastRuns::JOBS as $command) {
+        [$code, $text] = $output($command, ['period' => ['2019-05']]);
+        check("an old copy of the contract: $command does its work and says what to run", $code === 0 && str_contains($text, $contract), $text);
+    }
+
+    [$code, $text] = $output('edutrustpay:doctor');
+    check('the doctor says it too, and goes on to the end', $code === 1 && str_contains($text, $contract) && str_contains($text, 'problem(s) found'), $text);
+
+    // The parts not sent, asked with a contract that knows no hospitals yet.
+    file_put_contents($php, '<?php namespace EdutrustPay\Contract;
+        final class Capability { public static function all(): array { return ["ledger", "budget", "bank_recon"]; } }
+        chdir(' . var_export(base_path(), true) . '); require "vendor/autoload.php"; $app = require "bootstrap/app.php";
+        $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+        echo implode(",", \App\Services\EdutrustPay\PeriodReportBuilder::notSent());');
+    $answer = shell_exec('"' . PHP_BINARY . '" "' . $php . '" 2>&1');
+    check('the page can list what is not sent with an old copy', $answer === 'budget,bank_recon', $answer);
+
+    $locked = collect(json_decode(file_get_contents(base_path('composer.lock')), true)['packages'])->firstWhere('name', 'edutrustpay/reporting-contract');
+    $shipped = json_decode(file_get_contents(base_path('packages/reporting-contract/composer.json')), true);
+    check('the contract has a version, the same in composer.lock, so composer install renews it', isset($shipped['version']) && $locked['version'] === $shipped['version'], [$shipped['version'] ?? null, $locked['version']]);
+
     echo "\n== The settings page ==\n";
     Carbon::setTestNow('2019-06-26 09:00:00');
     LastRuns::record('daybook', ['2019-03'], 0, [['month' => '2019-03', 'detail' => 'The accounts have no entry at all']], null);
@@ -286,6 +322,11 @@ school(function (EtpSchool $s) {
         check('says what could not be prepared, and why', str_contains($page, 'Daybook prepared Not for March 2019') && str_contains($page, 'March 2019: The accounts have no entry at all'), mb_substr($page, max(0, (int) strpos($page, 'Is it sending?')), 900));
         check('says what went well', str_contains($page, '2 months looked at, 1 new or changed'));
         check('says what to know about the figures', str_contains($page, '15 000 FCFA have no way of paying recorded.'));
+        check('says what the last update still needs', str_contains($page, 'The last update of this system was not finished') && str_contains($page, $contract));
         check('lists no hospital parts', ! str_contains($page, 'pharmacy') && str_contains($page, 'bank recon'));
     }
+
+    array_map('unlink', [$old . '/src/Money.php', $php]);
+    rmdir($old . '/src');
+    rmdir($old);
 });
