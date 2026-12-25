@@ -45,7 +45,7 @@ class StaffActivity
 
         foreach ([
             'mail', 'marksDue', 'marksDeadlines', 'markDistribution', 'applications', 'results', 'migration', 'resits', 'receipts', 'platformFees',
-            'paymentPlans', 'leave', 'payroll', 'journal', 'supplierBills', 'equipment', 'library',
+            'whatsapp', 'paymentPlans', 'leave', 'payroll', 'journal', 'supplierBills', 'equipment', 'library',
             'teaching', 'clockIn',
         ] as $source) {
             try {
@@ -419,6 +419,36 @@ class StaffActivity
         return $n ? [Activity::item('equipment', 'now', 'fa-laptop', '#d92d20',
             trans_choice('{1} 1 item lent is overdue|[2,*] :count items lent are overdue', $n, ['count' => $n]),
             __('Not back by the time agreed'), __('See'), route('admin.equipment.board'), $n)] : [];
+    }
+
+    /** Lists of messages nobody has let go yet, and what people wrote back. */
+    protected function whatsapp(User $user): array
+    {
+        $items = [];
+        // A lecturer who has not said yet whether the school may write to them.
+        if (\App\Models\WhatsAppAccount::asks() && \App\Models\WhatsAppAccount::current()->mode('deadline') !== \App\Models\WhatsAppAccount::OFF
+            && \App\Support\WhatsAppNumber::all($user->phone) && !\App\Models\WhatsAppConsent::of($user)
+            && ClassRoutine::where('teacher_id', $user->id)->where('status', '1')->exists()) {
+            $items[] = Activity::item('whatsapp_ask', 'remind', 'fa-comment-dots', '#0f7a3d', __('May the school write to you on WhatsApp?'),
+                __('Short reminders when a marks deadline is near'), __('Answer'), route('admin.profile.whatsapp.mine'), null, null, true);
+        }
+        if (!$user->can('whatsapp-send') || !$user->can('whatsapp-view') || !\Illuminate\Support\Facades\Schema::hasTable('whatsapp_batches')) {
+            return $items;
+        }
+        $lists = \App\Models\WhatsAppBatch::toCheck()->count();
+        if ($lists) {
+            $items[] = Activity::item('whatsapp_lists', 'now', 'fa-list-ul', '#0f7a3d',
+                trans_choice('{1} 1 WhatsApp list to check|[2,*] :count WhatsApp lists to check', $lists, ['count' => $lists]),
+                __('Nothing goes before you let it go'), __('Check'), route('admin.whatsapp-office.index'), $lists);
+        }
+        $replies = \App\Models\WhatsAppMessage::where('direction', 'in')->where('kind', 'reply')->whereNull('seen_at')->count();
+        if ($replies) {
+            $items[] = Activity::item('whatsapp_replies', 'now', 'fa-comment-dots', '#0f7a3d',
+                trans_choice('{1} 1 WhatsApp reply|[2,*] :count WhatsApp replies', $replies, ['count' => $replies]),
+                __('Somebody wrote back to the school\'s number'), __('Read'), route('admin.whatsapp-office.index') . '#replies', $replies);
+        }
+
+        return $items;
     }
 
     protected function library(User $user): array

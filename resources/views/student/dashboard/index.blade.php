@@ -83,6 +83,8 @@
     <div class="page-wrapper">
     <div class="et-dash">
 
+        @include('partials.whatsapp-consent', ['person' => $student, 'action' => route('student.profile.whatsapp')])
+
         {{-- Both notices below carry the deadline themselves; tell the layout not to add its strip. --}}
         @if(($needsRegistration && $registrationDeadline) || $missedDeadline)
             @section('registration_deadline_shown', '1')

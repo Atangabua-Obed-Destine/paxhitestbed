@@ -1191,6 +1191,23 @@
             </ul>
         </li>
 
+        @canany(['whatsapp-view', 'whatsapp-setting'])
+        <li class="nav-item pcoded-hasmenu {{ Request::is('admin/whatsapp-office*') ? 'pcoded-trigger active' : '' }}">
+            <a href="#!" class="nav-link">
+                <span class="pcoded-micon"><i class="fab fa-whatsapp"></i></span>
+                <span class="pcoded-mtext">{{ __('WhatsApp') }}</span>
+            </a>
+            <ul class="pcoded-submenu">
+                @can('whatsapp-view')
+                <li class="{{ Request::is('admin/whatsapp-office*') && !Request::is('admin/whatsapp-office/settings*') ? 'active' : '' }}"><a href="{{ route('admin.whatsapp-office.index') }}" class="">{{ __('WhatsApp messages') }}</a></li>
+                @endcan
+                @can('whatsapp-setting')
+                <li class="{{ Request::is('admin/whatsapp-office/settings*') ? 'active' : '' }}"><a href="{{ route('admin.whatsapp-office.settings') }}" class="">{{ __('WhatsApp settings') }}</a></li>
+                @endcan
+            </ul>
+        </li>
+        @endcanany
+
         @canany(['email-notify-create', 'email-notify-view', 'sms-notify-create', 'sms-notify-view', 'event-create', 'event-view', 'event-calendar', 'notice-create', 'notice-view', 'notice-category-create', 'notice-category-view'])
         <li class="nav-item pcoded-hasmenu {{ Request::is('admin/communicate*') ? 'pcoded-trigger active' : '' }}">
             <a href="#!" class="nav-link">

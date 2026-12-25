@@ -609,6 +609,20 @@
                             <span class="f-w-500"><i class="fas fa-phone-alt m-r-10"></i>{{ __('field_phone') }} : </span>
                             <span class="float-end">{{ $row->phone }}</span>
                         </li>
+                        @if(\App\Models\WhatsAppAccount::asks())
+                        @php $waSaid = \App\Models\WhatsAppConsent::of($row); @endphp
+                        <li class="list-group-item" id="whatsapp-answer">
+                            <span class="f-w-500"><i class="fab fa-whatsapp m-r-10"></i>{{ __('WhatsApp messages') }} : </span>
+                            <span class="float-end">{{ $waSaid ? ($waSaid->agreed ? __('Said yes') : __('Said no')) : __('Not asked yet') }}</span>
+                            @can('whatsapp-send')
+                            <form method="post" action="{{ route('admin.whatsapp-office.answer', $row->id) }}" class="d-flex flex-wrap gap-2 mt-2" style="clear:both">
+                                @csrf
+                                @if(!$waSaid || !$waSaid->agreed)<button class="btn btn-sm btn-outline-success" name="answer" value="yes" title="{{ __('They told the office, by word or on paper, that the school may write to them') }}">{{ __('They said yes') }}</button>@endif
+                                @if(!$waSaid || $waSaid->agreed)<button class="btn btn-sm btn-outline-secondary" name="answer" value="no">{{ __('They said no') }}</button>@endif
+                            </form>
+                            @endcan
+                        </li>
+                        @endif
                         <li class="list-group-item">
                             <span class="f-w-500"><i class="fas fa-users m-r-10"></i>{{ __('field_batch') }} : </span>
                             <span class="float-end">{{ $row->batch->title ?? '' }}</span>

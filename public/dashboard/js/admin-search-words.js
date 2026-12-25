@@ -156,6 +156,8 @@ window.PAX_SCREEN_WORDS = {
     'mailbox': 'messages mail chat inbox courrier',
     'mailbox/compose': 'write send message staff student parents',
     'communicate/email-notify': 'mail message students bulk',
+    'whatsapp-office': 'whatsapp messages sent list to check replies answer reminders automatic',
+    'whatsapp-office/settings': 'whatsapp connect number automatic messages reminders parents meta token',
     'communicate/sms-notify': 'text message phone bulk students parents',
     'communicate/notice': 'announcement notice board information avis annonce',
     'communicate/event': 'calendar programme activity',

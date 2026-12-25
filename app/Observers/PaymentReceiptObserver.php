@@ -25,6 +25,10 @@ class PaymentReceiptObserver
                 $this->resync((int) $receipt->getOriginal('fee_id'));
             }
         }
+
+        if ($receipt->verification_status === 'approved' && ($receipt->wasRecentlyCreated || $receipt->wasChanged('verification_status'))) {
+            app(\App\Services\WhatsApp\News::class)->payment($receipt);
+        }
     }
 
     public function deleted(PaymentReceipt $receipt): void

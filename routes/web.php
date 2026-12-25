@@ -105,7 +105,10 @@ Route::middleware(['XSS'])->namespace('Web')->group(function () {
 
         // The activity bubble (App\Services\Activity); before application/{application}
         Route::get('application/activity', [\App\Http\Controllers\ActivityController::class, 'applicant'])->name('application.activity');
-        Route::post('application/activity/ask', [\App\Http\Controllers\ActivityController::class, 'applicantAsk'])->middleware('throttle:20,1')->name('application.activity.ask');
+        Route::post('application/activity/ask', [\App\Http\Controllers\ActivityController::class, 'applicantAsk'])->middleware('throttle:20,1,ask')->name('application.activity.ask');
+
+        // "May we write to you on WhatsApp?"; before application/{application}
+        Route::post('application/whatsapp', [\App\Http\Controllers\WhatsAppConsentController::class, 'applicant'])->name('application.whatsapp');
 
         // Per-application (owned)
         Route::get('application/{application}/edit', 'ApplicationController@edit')->name('application.edit');
@@ -280,6 +283,12 @@ Route::middleware(['XSS'])->name('payment.')->namespace('Payment')->prefix('paym
 });
 
 
+// Meta's news about WhatsApp messages. It carries no session and no form token:
+// it is believed on its signature alone (WhatsAppWebhookController).
+Route::get('whatsapp/webhook', [\App\Http\Controllers\WhatsAppWebhookController::class, 'verify'])->withoutMiddleware('web')->name('whatsapp.webhook');
+Route::post('whatsapp/webhook', [\App\Http\Controllers\WhatsAppWebhookController::class, 'receive'])->withoutMiddleware('web');
+
+
 // Admin Routes
 Route::middleware(['auth:web', 'XSS', 'license'])->name('admin.')->namespace('Admin')->prefix('admin')->group(function () {
 
@@ -288,7 +297,7 @@ Route::middleware(['auth:web', 'XSS', 'license'])->name('admin.')->namespace('Ad
     Route::get('dashboard', 'DashboardController@index');
 
     // The search box: students, staff, courses and applications this person may open
-    Route::get('search', 'SearchController@index')->middleware('throttle:90,1')->name('search');
+    Route::get('search', 'SearchController@index')->middleware('throttle:90,1,search')->name('search');
 
     // Editor Image Upload (for TinyMCE paste/drag-drop)
     Route::post('editor/upload-image', 'EditorImageUploadController@upload')->name('editor.upload-image');
@@ -1435,17 +1444,38 @@ Route::middleware(['auth:web', 'XSS', 'license'])->name('admin.')->namespace('Ad
     Route::resource('setting/application-setting', 'ApplicationSettingController');
 
     // "Send on WhatsApp": the message to read, and the note that it was opened (App\Services\WhatsApp\MessageWriter checks the right for each kind)
+    // The automatic messages: lists to check, what became of each, settings
+    Route::controller(\App\Http\Controllers\Admin\WhatsAppOfficeController::class)->prefix('whatsapp-office')->name('whatsapp-office.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('list/{batch}', 'batch')->whereNumber('batch')->name('batch');
+        Route::post('list/{batch}/send', 'letGo')->whereNumber('batch')->name('send');
+        Route::post('list/{batch}/drop', 'drop')->whereNumber('batch')->name('drop');
+        Route::post('reply/{message}/answer', 'reply')->whereNumber('message')->middleware('throttle:30,1,wa-reply')->name('reply');
+        Route::post('reply/{message}/seen', 'seen')->whereNumber('message')->name('seen');
+        Route::post('answer/{student}', 'recordAnswer')->whereNumber('student')->name('answer');
+        Route::get('settings', 'settings')->name('settings');
+        Route::post('settings', 'save')->name('save');
+        Route::post('settings/connect', 'connect')->middleware('throttle:20,1,wa-connect')->name('connect');
+        Route::post('settings/check', 'check')->middleware('throttle:20,1,wa-check')->name('check');
+        Route::post('settings/register', 'register')->middleware('throttle:5,1,wa-register')->name('register');
+        Route::post('settings/texts', 'askApproval')->middleware('throttle:10,1,wa-texts')->name('texts');
+        Route::post('settings/test', 'test')->middleware('throttle:5,1,wa-test')->name('test');
+        Route::post('settings/disconnect', 'disconnect')->name('disconnect');
+    });
+    Route::get('profile/whatsapp', [\App\Http\Controllers\WhatsAppConsentController::class, 'mine'])->name('profile.whatsapp.mine');
+    Route::post('profile/whatsapp', [\App\Http\Controllers\WhatsAppConsentController::class, 'staff'])->name('profile.whatsapp');
+
     Route::get('whatsapp/{kind}/{id}', [\App\Http\Controllers\Admin\WhatsAppController::class, 'show'])->whereNumber('id')->name('whatsapp.show');
-    Route::post('whatsapp/{kind}/{id}', [\App\Http\Controllers\Admin\WhatsAppController::class, 'opened'])->whereNumber('id')->middleware('throttle:60,1')->name('whatsapp.opened');
+    Route::post('whatsapp/{kind}/{id}', [\App\Http\Controllers\Admin\WhatsAppController::class, 'opened'])->whereNumber('id')->middleware('throttle:60,1,wa-opened')->name('whatsapp.opened');
 
     // The activity bubble (App\Services\Activity): its list, "Ask", and its settings
     Route::get('activity', [\App\Http\Controllers\ActivityController::class, 'staff'])->name('activity');
-    Route::post('activity/ask', [\App\Http\Controllers\ActivityController::class, 'staffAsk'])->middleware('throttle:20,1')->name('activity.ask');
+    Route::post('activity/ask', [\App\Http\Controllers\ActivityController::class, 'staffAsk'])->middleware('throttle:20,1,ask')->name('activity.ask');
     // Its quick tasks (App\Services\Activity\Tasks): each checks its own permission
     Route::get('activity/task/payment/students', [\App\Http\Controllers\ActivityTaskController::class, 'paymentStudents'])->name('activity.task.payment.students');
     Route::get('activity/task/payment/student/{student}', [\App\Http\Controllers\ActivityTaskController::class, 'paymentStudent'])->whereNumber('student')->name('activity.task.payment.student');
     Route::get('activity/task/payment/spread', [\App\Http\Controllers\ActivityTaskController::class, 'paymentSpread'])->name('activity.task.payment.spread');
-    Route::post('activity/task/payment', [\App\Http\Controllers\ActivityTaskController::class, 'paymentSave'])->middleware('throttle:30,1')->name('activity.task.payment.save');
+    Route::post('activity/task/payment', [\App\Http\Controllers\ActivityTaskController::class, 'paymentSave'])->middleware('throttle:30,1,pay')->name('activity.task.payment.save');
     Route::get('activity/task/receipts', [\App\Http\Controllers\ActivityTaskController::class, 'receipts'])->name('activity.task.receipts');
     Route::get('activity/task/receipts/{type}/{id}', [\App\Http\Controllers\ActivityTaskController::class, 'receipt'])->whereNumber('id')->name('activity.task.receipt');
     Route::post('activity/task/receipts/{type}/{id}/approve', [\App\Http\Controllers\ActivityTaskController::class, 'receiptApprove'])->whereNumber('id')->name('activity.task.receipt.approve');
@@ -1655,7 +1685,7 @@ Route::middleware(['auth:student', 'XSS', 'own.password'])->prefix('student')->n
     // The activity bubble (App\Services\Activity): outside the fee middlewares, so a student
     // the portal holds back is still told what to do about it
     Route::get('activity', [\App\Http\Controllers\ActivityController::class, 'student'])->name('activity');
-    Route::post('activity/ask', [\App\Http\Controllers\ActivityController::class, 'studentAsk'])->middleware('throttle:20,1')->name('activity.ask');
+    Route::post('activity/ask', [\App\Http\Controllers\ActivityController::class, 'studentAsk'])->middleware('throttle:20,1,ask')->name('activity.ask');
 
     // Leave Impersonation Route (EXCLUDED from middlewares so admins can always exit)
     Route::get('leave-impersonation', 'DashboardController@leaveImpersonation')->name('leave-impersonation');
@@ -1710,7 +1740,7 @@ Route::middleware(['auth:student', 'XSS', 'own.password'])->prefix('student')->n
     Route::get('exam-results/download-pdf', 'ExamResultController@downloadPdf')->name('exam-results.download-pdf');
 
     // The portal's search: courses, notices and books
-    Route::get('search', 'SearchController@index')->middleware('throttle:60,1')->name('search');
+    Route::get('search', 'SearchController@index')->middleware('throttle:60,1,search')->name('search');
 
     // Course Registration Routes
     Route::get('course-registration', 'CourseRegistrationController@index')->name('course-registration.index');
@@ -1737,7 +1767,7 @@ Route::middleware(['auth:student', 'XSS', 'own.password'])->prefix('student')->n
     Route::post('manual-payment/store', 'ManualPaymentController@store')->name('manual-payment.store');
     // The activity bubble's "Send a payment receipt": under manual-payment so the fee middlewares treat it as the upload screen
     Route::get('manual-payment/assist', [\App\Http\Controllers\ActivityTaskController::class, 'studentReceipt'])->name('manual-payment.assist');
-    Route::post('manual-payment/assist', [\App\Http\Controllers\ActivityTaskController::class, 'studentReceiptSend'])->middleware('throttle:10,1')->name('manual-payment.assist.send');
+    Route::post('manual-payment/assist', [\App\Http\Controllers\ActivityTaskController::class, 'studentReceiptSend'])->middleware('throttle:10,1,receipt')->name('manual-payment.assist.send');
     Route::get('manual-payment/{id}', 'ManualPaymentController@show')->name('manual-payment.show');
 
     // Multi-Payment Routes
@@ -1837,6 +1867,7 @@ Route::middleware(['auth:student', 'XSS', 'own.password'])->prefix('student')->n
     Route::get('profile/account', 'ProfileController@account')->name('profile.account');
     Route::post('profile/changemail', 'ProfileController@changeMail')->name('profile.changemail');
     Route::post('profile/changepass', 'ProfileController@changePass')->name('profile.changepass');
+    Route::post('profile/whatsapp', [\App\Http\Controllers\WhatsAppConsentController::class, 'student'])->name('profile.whatsapp');
 
 }); // End of student authenticated route group
 

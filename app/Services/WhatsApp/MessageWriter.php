@@ -83,7 +83,7 @@ class MessageWriter
         try {
             $made = $this->write($kind, $id);
             $name = self::name($made['person']);
-            if ($made['text'] === null || $name === '') {
+            if ($made['text'] === null || $name === '' || $this->goesByItself($kind, $made)) {
                 return null;
             }
 
@@ -108,6 +108,26 @@ class MessageWriter
     public static function numbers(Student|Application|null $person): array
     {
         return WhatsAppNumber::all(optional($person)->phone);
+    }
+
+    /** The school's own number is about to say the same: nobody has to press anything. */
+    protected function goesByItself(string $kind, array $made): bool
+    {
+        $same = $kind === 'receipt' || ($made['accepted'] ?? false) || ($made['office'] ?? false) ? 'paid' : 'refused';
+        $outbox = app(Outbox::class);
+
+        return \App\Models\WhatsAppAccount::current()->uses($same)
+            && !$outbox->unwilling($made['person']) && $outbox->number($made['person']);
+    }
+
+    /** What the school's own number already told them about this, in the last weeks. */
+    public function sentByItself(string $kind, Student|Application|null $person): ?WhatsAppMessage
+    {
+        return $person ? WhatsAppMessage::where($person instanceof Student ? 'student_id' : 'application_id', $person->id)
+            ->where('direction', 'out')->where('to_parent', false)
+            ->whereIn('kind', $kind === 'reminder' ? ['fee_due', 'fee_late'] : ['paid', 'refused'])
+            ->whereIn('status', [WhatsAppMessage::SENT, WhatsAppMessage::DELIVERED, WhatsAppMessage::READ])
+            ->where('sent_at', '>', now()->subDays($kind === 'reminder' ? 14 : 2))->latest('id')->first() : null;
     }
 
     /** The last times this same message was opened for this same thing. */
@@ -179,7 +199,7 @@ class MessageWriter
     }
 
     /** A receipt's line, with the year of its fee: two years' instalments have one name. */
-    protected function legName(array $leg): string
+    public function legName(array $leg): string
     {
         $fee = Fee::with(['category', 'studentEnroll.session'])->find($leg['fee_id']);
         $title = (string) optional(optional($fee)->category)->title;
@@ -198,17 +218,7 @@ class MessageWriter
     protected function reminder(Student $student): array
     {
         $owed = $this->owed($student);
-        $warnings = [];
-
-        $waiting = $this->waitingReceipts($student);
-        if ($waiting['count']) {
-            $warnings[] = trans_choice('{1} This student sent a payment receipt of :amount that nobody has checked yet. Check it before you remind them.|[2,*] This student sent :count payment receipts (:amount) that nobody has checked yet. Check them before you remind them.',
-                $waiting['count'], ['count' => $waiting['count'], 'amount' => $this->money($waiting['amount'])]);
-        }
-        $credit = round((float) $this->credits->getAvailableBalance($student->id), 2);
-        if ($credit > 0.005 && $owed->isNotEmpty()) {
-            $warnings[] = __('This student has :amount of credit that is not used yet. It may pay part of this.', ['amount' => $this->money($credit)]);
-        }
+        $warnings = $this->reasonsToWait($student, $owed);
         if ($held = $owed->where('held', true)->count()) {
             $warnings[] = trans_choice('{1} One fee is on a payment plan waiting for approval. It is left out of the message.|[2,*] :count fees are on a payment plan waiting for approval. They are left out of the message.', $held, ['count' => $held]);
         }
@@ -248,6 +258,28 @@ class MessageWriter
         $lines[] = __('If you have already paid, please send your receipt from your student page or bring it to the bursary') . ': ' . $this->studentPage();
 
         return ['person' => $student, 'warnings' => $warnings, 'text' => $this->letter($lines)];
+    }
+
+    /**
+     * Money of theirs that may already answer what they owe: a receipt nobody
+     * has checked, a credit nobody has used.
+     *
+     * @return array<int, string>
+     */
+    public function reasonsToWait(Student $student, ?Collection $owed = null): array
+    {
+        $warnings = [];
+        $waiting = $this->waitingReceipts($student);
+        if ($waiting['count']) {
+            $warnings[] = trans_choice('{1} This student sent a payment receipt of :amount that nobody has checked yet. Check it before you remind them.|[2,*] This student sent :count payment receipts (:amount) that nobody has checked yet. Check them before you remind them.',
+                $waiting['count'], ['count' => $waiting['count'], 'amount' => $this->money($waiting['amount'])]);
+        }
+        $credit = round((float) $this->credits->getAvailableBalance($student->id), 2);
+        if ($credit > 0.005 && ($owed === null || $owed->isNotEmpty())) {
+            $warnings[] = __('This student has :amount of credit that is not used yet. It may pay part of this.', ['amount' => $this->money($credit)]);
+        }
+
+        return $warnings;
     }
 
     /**

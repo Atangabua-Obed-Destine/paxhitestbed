@@ -28,5 +28,7 @@ class VerifyCsrfToken extends Middleware
         // token to carry. It authenticates on the x-wh-secret header instead,
         // and the state it reports is then re-fetched rather than believed.
         'payment/fapshi/webhook',
+        // Meta's news about WhatsApp messages: signed with the school's app secret.
+        'whatsapp/webhook',
     ];
 }

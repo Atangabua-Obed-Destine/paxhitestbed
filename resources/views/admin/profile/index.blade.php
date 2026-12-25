@@ -9,6 +9,7 @@
         <div class="row">
             <!-- [ Card ] start -->
             <div class="col-sm-12">
+                @include('partials.whatsapp-consent', ['person' => $row, 'action' => route('admin.profile.whatsapp'), 'always' => true])
                 <div class="card">
                     <div class="card-header">
                         <h5>{{ $title }}</h5>
@@ -30,8 +31,11 @@
                             @endcan
                         </ul>
                         @php
-                            function field($slug){
-                                return \App\Models\Field::field($slug);
+                            // Guarded: declared twice in one process, it stops the page.
+                            if (!function_exists('field')) {
+                                function field($slug){
+                                    return \App\Models\Field::field($slug);
+                                }
                             }
                         @endphp
                         <div class="tab-content" id="pills-tabContent">

@@ -9,6 +9,7 @@
         <div class="row">
             <!-- [ Card ] start -->
             <div class="col-sm-12">
+                @include('partials.whatsapp-consent', ['person' => $row, 'action' => route('student.profile.whatsapp'), 'always' => true])
                 <div class="card">
                     <div class="card-header">
                         <h5>{{ $title }}</h5>

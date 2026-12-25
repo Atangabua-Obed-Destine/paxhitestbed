@@ -54,6 +54,8 @@ $known = [
     // signing in, the app, and what belongs to the person
     '2fa.verify', '2fa.verify.submit', '2fa.resend', 'pwa.manifest', 'pwa.offline', 'pwa.sw', '', 'dashboard.index', 'search',
     'my-payslips.index', 'my-payslips.show', 'my-payslips.pdf', 'staff-daily-attendance.my-attendance',
+    // the person's own yes or no to messages from the school
+    'profile.whatsapp.mine', 'profile.whatsapp',
     // mail to oneself; who may write to whom is checked in the mailbox service
     'mailbox.index', 'mailbox.search', 'mailbox.audience', 'mailbox.broadcast',
     // the activity bubble: each task checks the right of the screen it stands for
