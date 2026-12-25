@@ -2,6 +2,7 @@
 
 namespace App\Services\EdutrustPay;
 
+use App\Models\EdutrustPayOutbox;
 use Carbon\Carbon;
 
 /**
@@ -27,6 +28,9 @@ class LastRuns
 
     /** How the nightly jobs are run (App\Console\Kernel). */
     public const NIGHTLY = ['--months' => 3, '--to-date' => true];
+
+    /** The daily check-in, kept beside them: only when it was last made. */
+    private const CHECK_IN = 'check_in';
 
     /** Runs in one day before the rest is left for the night. */
     private const RUNS_A_DAY = 6;
@@ -116,6 +120,26 @@ class LastRuns
         }
 
         return $due;
+    }
+
+    /** The daily check-in was made. */
+    public static function checkedIn(): void
+    {
+        self::write(self::CHECK_IN, ['at' => Carbon::now()->toIso8601String()]);
+    }
+
+    /**
+     * Whether no check-in was made since the morning before last: the computer
+     * is off at half past five. Seen here for the first time it counts from the
+     * last one the console took, or from now in a school just set up.
+     */
+    public static function checkInDue(): bool
+    {
+        if (self::of(self::CHECK_IN) === null) {
+            self::write(self::CHECK_IN, ['at' => Carbon::parse(EdutrustPayOutbox::where('kind', 'heartbeat')->max('delivered_at') ?? Carbon::now())->toIso8601String()]);
+        }
+
+        return Carbon::parse(self::of(self::CHECK_IN)['at'] ?? null)->lte(Carbon::now()->subHours(self::MISSED_AFTER_HOURS));
     }
 
     /**

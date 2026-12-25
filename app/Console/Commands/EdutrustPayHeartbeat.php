@@ -50,6 +50,7 @@ class EdutrustPayHeartbeat extends Command
             'period' => null,
             'sequence' => 1,
         ], 'heartbeat');
+        LastRuns::checkedIn();
 
         if ($this->option('send')) {
             $outcome = $outbox->deliver($item);

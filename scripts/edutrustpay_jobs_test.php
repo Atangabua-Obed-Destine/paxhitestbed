@@ -351,6 +351,45 @@ school(function (EtpSchool $s) {
     $run('edutrustpay:flush');
     check('and the first delivery prepares them', LastRuns::due() === [] && LastRuns::of('report')['at'] === Carbon::now()->toIso8601String());
 
+    echo "\n== A computer that is off at half past five ==\n";
+    $checkIns = [];
+    $s->console(function ($request) use (&$checkIns) {
+        if (! str_ends_with($request->url(), '/heartbeat')) {
+            return Http::response(['status' => 'accepted'], 202);
+        }
+
+        $checkIns[] = [Carbon::now()->format('j H:i'), json_decode($request->body(), true)];
+
+        return Http::response(['status' => 'ok']);
+    });
+    $at = function (string $time) use ($run) {
+        Carbon::setTestNow('2019-06-' . $time);
+        $run('edutrustpay:flush');
+    };
+    $run('edutrustpay:heartbeat', ['--send' => true]);
+    $at('26 14:00:00');
+    $at('27 08:30:00');
+    check('one check-in the day before: none is due yet in the morning', array_column($checkIns, 0) === ['26 08:00'], array_column($checkIns, 0));
+    $broken = true;
+    $at('27 09:30:00');
+    $at('27 10:30:00');
+    check('a day and an hour later the delivery makes it, once', array_column($checkIns, 0) === ['26 08:00', '27 09:30'], array_column($checkIns, 0));
+    check('after what was late, so it says how that went', [last($checkIns)[1]['pending_reports'], last($checkIns)[1]['note']] === [0, 'Alive, but this could not be prepared here: daybook. It is tried again during the day.'], last($checkIns)[1]);
+    $broken = false;
+    Carbon::setTestNow('2019-06-28 05:30:00');
+    $run('edutrustpay:heartbeat', ['--send' => true]);
+    $at('28 11:30:00');
+    check('on a day it was on at half past five, no second one', count($checkIns) === 3, array_column($checkIns, 0));
+    array_map('unlink', glob(storage_path('app/edutrustpay-runs/check_in.json')));
+    EdutrustPayOutbox::where('kind', 'heartbeat')->update(['delivered_at' => '2019-06-20 05:30:00']);
+    $at('28 12:30:00');
+    check('just updated, and the last check-in long ago: at the first delivery', count($checkIns) === 4, array_column($checkIns, 0));
+    array_map('unlink', glob(storage_path('app/edutrustpay-runs/check_in.json')));
+    EdutrustPayOutbox::where('kind', 'heartbeat')->delete();
+    $at('28 13:30:00');
+    check('a school just set up: not before a day has gone by', count($checkIns) === 4, array_column($checkIns, 0));
+    $s->console();
+
     echo "\n== Jobs started without the month in progress ==\n";
     $doctorSays = function () use ($run): string {
         $run('edutrustpay:doctor');

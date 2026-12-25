@@ -14,6 +14,9 @@ use Illuminate\Console\Command;
  * Runs often, does nothing when there is nothing to send, and is safe to run
  * while the network is down. This is the command that turns "a hotspot for
  * thirty seconds a day" into reliable monthly reporting.
+ *
+ * It also prepares again, later the same day, what the night could not, and
+ * makes the daily check-in where the computer is off when that is due.
  */
 class EdutrustPayFlush extends Command
 {
@@ -41,6 +44,11 @@ class EdutrustPayFlush extends Command
         }
 
         $result = $outbox->flush($this->option('limit') ? (int) $this->option('limit') : null);
+
+        // After what was late, so that it tells how that went and what still waits.
+        if (! $this->option('only-deliver') && ! $this->option('limit') && LastRuns::checkInDue()) {
+            $this->call('edutrustpay:heartbeat', ['--send' => true]);
+        }
 
         if ($result['attempted'] === 0) {
             $this->line('Nothing due.');

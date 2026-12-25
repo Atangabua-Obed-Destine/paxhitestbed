@@ -139,7 +139,9 @@ for another reason is prepared and sent again the next night.
 
 A month that could not be prepared is tried again by the hourly delivery, up to
 six times a day, and so is a night the computer was off. Until it works, the
-settings page and the check-in say which months are missing.
+settings page and the check-in say which months are missing. Where the computer is off
+at 05:30, the hourly delivery makes the check-in once a day and an hour have gone by
+without one.
 
 ### After an update of this system
 
