@@ -57,8 +57,7 @@
     }
     /* Started in CSS, so it comes even while the browser is busy; a page that is there within a blink never shows it. */
     .app-loading.is-visible { display: grid; animation: app-loading-in .12s .04s ease-out both; }
-    /* Over one tab: under the menus, but over a pop-up that is open. */
-    body:not(.modal-open) > .app-loading.is-tab { z-index: 1015; }
+    .app-loading.is-tab { z-index: 1015; }      /* over one tab, under the menus */
     .app-loading__panel {
         display: grid; justify-items: center; gap: 12px; box-sizing: border-box; width: 284px; max-width: 100%; padding: 22px 20px 20px;
         border: 1px solid #d6dbe1; border-radius: 14px; background: #fff; color: #0f172a; box-shadow: 0 24px 70px rgba(15, 23, 42, .25);
@@ -226,7 +225,8 @@
     }
 
     function place() {
-        var r = area && area.getBoundingClientRect();
+        // With a pop-up open the whole window is waiting on it, and is covered.
+        var r = area && !document.body.classList.contains('modal-open') && area.getBoundingClientRect();
         screenEl.style.cssText = r && r.width ? 'inset:auto;left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px' : '';
         screenEl.classList.toggle('is-tab', !!(r && r.width));
     }
