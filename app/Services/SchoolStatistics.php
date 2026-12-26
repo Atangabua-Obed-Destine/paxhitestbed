@@ -208,7 +208,7 @@ class SchoolStatistics
                 'level' => $this->named($level, $year, $level),
                 'both' => $this->named(($programme->id ?? 0) . '-' . ($level ?? 0), $programme ? $programme->title . ', ' . ($year ?? __('year not known')) : null, $programme?->title . sprintf(' %03d', $level)),
                 'age' => $band,
-                'religion' => $this->named($religion ? Str::slug($religion) : null, $religion),
+                'religion' => $this->named($religion ? TypedNames::religionKey($religion) : null, $religion),
                 'region' => $this->place($region, $typed($s->present_province)),
                 'home' => $this->place($home, $typed($s->permanent_province)),
                 'nationality' => $this->named($nationality ? Str::slug($nationality) : null, $nationality),

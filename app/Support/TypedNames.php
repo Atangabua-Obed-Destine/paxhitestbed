@@ -62,9 +62,8 @@ class TypedNames
             return null; // taken off the list since
         }
 
-        // "Apostolic Church" and "Apostolic" are one; "Church of Christ" keeps its name.
-        $words = trim(preg_replace('/\s+(church|mission|eglise)(\s+(church|mission))*$/i', '', preg_replace('/\s+/', ' ', $typed)));
-        $key = self::key($words);
+        $words = preg_replace('/\s+/', ' ', $typed);
+        $key = self::religionKey($words);
         $known = [];
         foreach ($titles as $title) {
             $known[self::key($title)] = $title;
@@ -76,6 +75,12 @@ class TypedNames
         }
 
         return $known[$key] ?? self::nearest($key, $known) ?? ($words === mb_strtoupper($words) || $words === mb_strtolower($words) ? Str::title(mb_strtolower($words)) : $words);
+    }
+
+    /** "Apostolic Church" and "Apostolic" are one; "Church of Christ" is its own. */
+    public static function religionKey(string $name): string
+    {
+        return self::key(preg_replace('/(\s+(church|mission|eglise))+\s*$/i', '', $name));
     }
 
     public static function nationality(?string $typed): ?string

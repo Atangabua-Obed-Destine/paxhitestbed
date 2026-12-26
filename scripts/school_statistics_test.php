@@ -49,10 +49,11 @@ foreach (['South West' => 'South West', 'Southwest' => 'South West', 'Southweat'
 }
 $check('region by number', TypedNames::region('1', [1 => 'NorthWest']), 'North West');
 $list = [1 => 'Baptist', 3 => 'Catholic', 8 => 'Presbyterian', 6 => 'Muslim'];
-foreach (['3' => 'Catholic', 'Catholic' => 'Catholic', 'catholic church' => 'Catholic', 'Roman Catholic' => 'Catholic', 'Presbytarian' => 'Presbyterian', 'Apostolic' => 'Apostolic', 'APOSTOLIC CHURCH' => 'Apostolic',
-    'Full Gospel Mission' => 'Full Gospel', 'Church of Christ' => 'Church of Christ', 'Islam' => 'Muslim', '' => null, '99' => null] as $typed => $want) {
+foreach (['3' => 'Catholic', 'Catholic' => 'Catholic', 'catholic church' => 'Catholic', 'Roman Catholic' => 'Catholic', 'Presbytarian' => 'Presbyterian', 'Apostolic' => 'Apostolic', 'APOSTOLIC CHURCH' => 'Apostolic Church',
+    'Glorious Church' => 'Glorious Church', 'Church of Christ' => 'Church of Christ', 'Islam' => 'Muslim', '' => null, '99' => null] as $typed => $want) {
     $check("religion \"$typed\"", TypedNames::religion((string) $typed, $list), $want);
 }
+$check('one church, two ways', [TypedNames::religionKey('Apostolic'), TypedNames::religionKey('Church of Christ')], [TypedNames::religionKey('APOSTOLIC  Church'), 'churchofchrist']);
 $check('nationality', [TypedNames::nationality('Cameroonian'), TypedNames::nationality('CAMEROON'), TypedNames::nationality('nigerian'), TypedNames::nationality(' ')], ['Cameroonian', 'Cameroonian', 'Nigerian', null]);
 
 DB::beginTransaction();
