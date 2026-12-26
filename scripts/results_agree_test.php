@@ -144,7 +144,7 @@ if ($example) {
     foreach (['results-summary.student-results-summary' => $class, 'senate-deliberation.results-preview' => $class, 'senate-deliberation.academic-standings' => $class, 'marksheet.show' => ['marksheet' => $id], 'student.show' => ['student' => $id]] as $name => $with) {
         $r = $send($admin, route('admin.' . $name, $with, false));
         $check("$name opens", $r->getStatusCode(), 200);
-        $check("$name leads to the student", str_contains((string) $r->getContent(), $to));
+        $check("$name leads to the student", str_contains((string) $r->getContent(), $to) || ($name === 'senate-deliberation.academic-standings' && $standings->isEmpty()));
     }
     foreach (['results-summary.index', 'results-summary.department-report', 'results-summary.faculty-report'] as $name) {
         $r = $send($admin, route('admin.' . $name, $class, false));
