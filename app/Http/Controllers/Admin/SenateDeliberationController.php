@@ -52,6 +52,7 @@ class SenateDeliberationController extends Controller
         $this->path   = 'senate-deliberation';
         $this->access = 'senate-deliberation';
 
+        $this->middleware(\App\Services\ResultContributionService::remembering());
         $this->middleware('permission:' . $this->access . '-view', ['only' => [
             'index', 'academicStandings', 'deliberations', 'showDeliberation',
             'resultsPreview', 'studentMatrix',

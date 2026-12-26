@@ -69,6 +69,7 @@ class ExamPublishingController extends Controller
         $this->path = 'exam-publishing';
         $this->access = 'exam-publishing';
 
+        $this->middleware(\App\Services\ResultContributionService::remembering());
         $this->middleware('permission:' . $this->access . '-view', ['only' => ['index', 'downloadPdf', 'downloadMarksPdf', 'exportDraftResultsSummary', 'history']]);
         // which of the four a step needs is checked in authorizeTransition: somebody who only publishes has no "submit"
         $this->middleware('permission:' . implode('|', array_map(fn ($step) => $this->access . '-' . $step, ['submit', 'check', 'approve', 'publish'])), ['only' => ['transition', 'bulkTransition', 'bulkTransitionMulti']]);

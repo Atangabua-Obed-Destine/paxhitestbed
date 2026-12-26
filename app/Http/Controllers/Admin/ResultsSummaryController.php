@@ -39,6 +39,7 @@ class ResultsSummaryController extends Controller
         $this->path = 'results-summary';
         $this->access = 'results-summary';
 
+        $this->middleware(\App\Services\ResultContributionService::remembering());
         $this->middleware('permission:' . $this->access . '-view', ['only' => ['index', 'departmentReport', 'facultyReport', 'studentResultsSummary']]);
         $this->middleware('permission:' . $this->access . '-export', ['only' => ['exportDepartment', 'exportFaculty', 'exportStudentResultsSummary']]);
         $this->middleware('permission:' . $this->access . '-view|' . $this->access . '-export', ['only' => ['courseMarkSheet', 'exportCourseMarkSheet']]);
