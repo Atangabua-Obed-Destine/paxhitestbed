@@ -112,7 +112,9 @@ class FeeCash
     /**
      * Payments taken back in a later month, once their own was closed: they
      * counted until the day they left the ledger, as money given back does. One
-     * taken back while its month was open was never there; nor is it here.
+     * taken back while its month was open was never there; nor is it here. An
+     * entry of an earlier month than the payment's, or one that was gone before the
+     * payment was typed, held other money: moving that says nothing about this one.
      *
      * Where the ledger has a payment twice, because it was typed again with a day
      * in a month still open, the first one counts only until that day.
@@ -159,7 +161,8 @@ class FeeCash
                 $elsewhere = $paid->kind === 'plan' ? collect() : collect($leftFees[$fee] ?? [])->flatMap(fn ($was) => $left['fee:'.$was->id] ?? [])
                     ->filter(fn ($entry) => $entry->off === substr($paid->cancelled, 0, 10) && $month($entry->from) === $month($on));
                 $off = ($left[$paid->kind === 'plan' ? 'plan:'.$paid->id : 'fee:'.$fee] ?? collect())->concat($elsewhere)
-                    ->filter(fn ($entry) => $month($entry->off) > $month($on) && $entry->off <= substr($paid->cancelled, 0, 10)
+                    ->filter(fn ($entry) => $month($entry->from) >= $month($on) && $month($entry->off) > $month($on)
+                        && $entry->off >= substr((string) $paid->typed, 0, 10) && $entry->off <= substr($paid->cancelled, 0, 10)
                         && ($entry->day === null || $entry->day === substr($paid->payment_date, 0, 10)))
                     ->max('off');
 

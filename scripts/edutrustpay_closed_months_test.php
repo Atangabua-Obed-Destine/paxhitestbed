@@ -231,6 +231,44 @@ school(function (EtpSchool $s) {
     check('the first was never there', $of($fee) === array_fill(0, 5, [57, 43, 0]), $of($fee));
     $agrees();
 
+    $case('A payment of an open month, cancelled, beside one of a closed month');
+    [$wrong, $right] = [$charge(300000), $charge(300000)];
+    $take($wrong, 100000, '2019-01-10', CASH);
+    $close(['2019-01'], '2019-02-05');
+    $first = $take($wrong, 75000, '2019-02-27', MOMO, '2019-03-01'); // moves the entry of January to March
+    $cancel($wrong, $first, '2019-03-02');
+    check('cancelled only: it was never there', $of($wrong) === array_fill(0, 5, [100, 200, 0]), $of($wrong));
+    $agrees();
+    $take($right, 75000, '2019-02-27', MOMO, '2019-03-02');
+    check('typed on the right student: once in February', [$of($wrong), $of($right)] === [array_fill(0, 5, [100, 200, 0]), [[0, 300, 0], [75, 225, 0], [75, 225, 0], [75, 225, 0], [75, 225, 0]]], [$of($wrong), $of($right)]);
+    $agrees();
+
+    $case('Several of them');
+    $fee = $charge(300000);
+    $take($fee, 100000, '2019-01-10', CASH);
+    $second = $take($fee, 40000, '2019-01-20', MOMO);
+    $close(['2019-01'], '2019-02-05');
+    $first = $take($fee, 75000, '2019-02-27', MOMO, '2019-03-01');
+    $third = $take($fee, 30000, '2019-02-12', CASH, '2019-03-01 11:00:00');
+    $cancel($fee, $first, '2019-03-05');
+    check('the other one of February stays', $of($fee) === [[140, 160, 0], [170, 130, 0], [170, 130, 0], [170, 130, 0], [170, 130, 0]], $of($fee));
+    $agrees();
+    $cancel($fee, $third, '2019-03-06');
+    $cancel($fee, $second, '2019-04-06');
+    check('none of February is left, and the one of January counts until the ledger moved it in March', $of($fee) === [[140, 160, 0], [140, 160, 0], [100, 200, 0], [100, 200, 0], [100, 200, 0]], $of($fee));
+    $agrees();
+
+    $case('And a payment typed after the month was opened again');
+    $fee = $charge(300000);
+    $take($fee, 100000, '2019-02-05', CASH);
+    $close(['2019-01', '2019-02'], '2019-03-01');
+    $take($fee, 20000, '2019-03-02', CASH); // moves the entry of February to March
+    DB::table('accounting_periods')->where('fiscal_year_id', $s->year)->where('start_date', '2019-02-01')->update(['is_closed' => 0, 'closed_at' => null]);
+    $first = $take($fee, 75000, '2019-02-20', MOMO, '2019-03-10');
+    $cancel($fee, $first, '2019-03-12');
+    check('it was never there', $of($fee) === [[0, 300, 0], [100, 200, 0], [120, 180, 0], [120, 180, 0], [120, 180, 0]], $of($fee));
+    $agrees();
+
     // From here the ledger itself has the payment twice: in the closed month and in the open one.
     $case('Typed again with a day in a month still open');
     $fee = $charge(100000);
