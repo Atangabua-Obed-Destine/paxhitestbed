@@ -23,14 +23,14 @@
 </head>
 <body>
 @if(trim($letterhead) !== ''){!! $letterhead !!}@else<div class="masthead">{{ $institution }}</div>@endif
-<h1>{{ __('Performance') }}</h1>
+<h1>{{ $heading ?? __('Performance') }}</h1>
 <p class="lede">{{ $of->scopeLine() }}. {{ __('Printed :when', ['when' => now()->format('d M Y H:i')]) }}</p>
-@if($of->marked()->contains(fn ($r) => $r->step < 4))<p class="draft">{{ __('Some of these results are not published yet. Only for the people who check them.') }}</p>@endif
+@if($early ?? $of->marked()->contains(fn ($r) => $r->step < 4))<p class="draft">{{ __('Some of these results are not published yet. Only for the people who check them.') }}</p>@endif
 @forelse($sections as $s)
 <h2>{{ $s['title'] }}</h2>
 @if($s['note'])<p class="note">{{ $s['note'] }}</p>@endif
 <table class="figures">
-    <thead><tr>@foreach($s['head'] as $i => $h)<th @if(in_array($i, $s['right'], true)) class="n" @endif>{{ $h }}</th>@endforeach</tr></thead>
+    @if(array_filter($s['head']))<thead><tr>@foreach($s['head'] as $i => $h)<th @if(in_array($i, $s['right'], true)) class="n" @endif>{{ $h }}</th>@endforeach</tr></thead>@endif
     <tbody>@foreach($s['rows'] as $row)<tr>@foreach($row as $i => $v)<td @if(in_array($i, $s['right'], true)) class="n" @endif>{{ $v }}</td>@endforeach</tr>@endforeach</tbody>
 </table>
 @empty

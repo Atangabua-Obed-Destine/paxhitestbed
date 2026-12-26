@@ -3,12 +3,14 @@
 @section('content')
 @include('admin.performance._style')
 @php
+    use App\Services\Academic\CourseStates;
     use App\Services\Academic\Performance;
     $p = fn ($v) => $v === null ? '–' : $v . '%';
     $n = fn ($v) => $v === null ? '–' : rtrim(rtrim(number_format($v, 2), '0'), '.');
     $tones = ['none' => 'muted', 'part' => 'warn', 'published' => 'good'];
     $follow = $open['course:' . $c->key] ?? collect();
     $blank = $rows->contains(fn ($r) => $r->need !== null);
+    $states = $of->mine ? [] : $of->states();
     $canSheet = Auth::guard('web')->user()->can('exam-marking') && $of->period !== 'y' && !$rows->first()->old;
 @endphp
 <div class="main-body eq">
@@ -20,6 +22,8 @@
                 <p class="eq-sub">{{ $of->scopeLine() }}. {{ collect($c->teachers)->pluck('name')->implode(', ') ?: __('No lecturer on the timetable') }}. <span class="eq-pill {{ $tones[$c->status] ?? 'acc' }}">{{ __(Performance::STATUS[$c->status]) }}</span></p>
             </div>
             <div class="eq-head-side">
+                <a class="eq-btn eq-btn-ghost eq-btn-sm" href="{{ route('admin.performance.print', ['course' => $c->key] + $of->link()) }}" target="_blank" rel="noopener"><i class="fas fa-print" aria-hidden="true"></i> {{ __('Print') }}</a>
+                <a class="eq-btn eq-btn-ghost eq-btn-sm" href="{{ route('admin.performance.excel', ['course' => $c->key] + $of->link()) }}"><i class="fas fa-file-excel" aria-hidden="true"></i> {{ __('Excel') }}</a>
                 @if($canSheet)<a class="eq-btn eq-btn-ghost eq-btn-sm" href="{{ \App\Services\Academic\MarksReturn::sheet($of, $rows->first(), $of->stage === 'ca' ? 'ca' : 'final') }}"><i class="fas fa-pen" aria-hidden="true"></i> {{ __('Marks sheet') }}</a>@endif
                 @if($returns->isNotEmpty())<button type="button" class="eq-btn eq-btn-bad eq-btn-sm" id="pfBackOpen"><i class="fas fa-undo" aria-hidden="true"></i> {{ __('Send marks back') }}</button>@endif
                 @if($may)<button type="button" class="eq-btn eq-btn-primary eq-btn-sm" data-act-one="course" data-id="{{ $c->key }}" data-name="{{ $c->code }} {{ $c->title }}">{{ __('Take action') }}</button>@endif
@@ -56,7 +60,7 @@
                 <tbody>
                 @foreach($rows as $r)
                 <tr>
-                    <th scope="row" data-v="{{ $r->name }}">@if($of->mine){{ $r->name }}@else<a href="{{ route('admin.performance.student', ['student' => $r->student, 'programme' => $r->programme] + $of->link()) }}">{{ $r->name }}</a>@endif<small>{{ $r->code }}, {{ $r->programme_name }}, {{ __('Year :n', ['n' => $r->level]) }}</small></th>
+                    <th scope="row" data-v="{{ $r->name }}">@if($of->mine){{ $r->name }}@else<a href="{{ route('admin.performance.student', ['student' => $r->student, 'programme' => $r->programme] + $of->link()) }}">{{ $r->name }}</a>@endif<small>{{ $r->code }}, {{ $r->programme_name }}, {{ __('Year :n', ['n' => $r->level]) }}</small>@php $x = $r->passed === false ? $states[$r->student . ':' . $r->programme][$r->subject] ?? null : null; @endphp @if($x && $x->state !== 'now')<span class="eq-pill {{ CourseStates::STATES[$x->state][3] }}" title="{{ $x->said }}">{{ __(CourseStates::STATES[$x->state][0]) }}</span>@endif</th>
                     <td>{{ Performance::sexName($r->sex) }}</td>
                     @include('admin.performance._marks')
                     <td class="r" data-v="{{ $r->attended ?? -1 }}">{{ $p($r->attended) }}</td>

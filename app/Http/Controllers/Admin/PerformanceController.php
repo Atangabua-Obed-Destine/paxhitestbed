@@ -4,7 +4,10 @@ namespace App\Http\Controllers\Admin;
 
 use App\Exports\PerformanceExport;
 use App\Http\Controllers\Controller;
+use App\Models\AcademicStanding;
 use App\Models\PerformanceFollowUp;
+use App\Models\SenateStudentDecision;
+use App\Services\Academic\CourseStates;
 use App\Services\Academic\FollowUps;
 use App\Services\Academic\MarksReturn;
 use App\Services\Academic\Performance;
@@ -35,7 +38,7 @@ class PerformanceController extends Controller
     public function __construct()
     {
         $this->middleware('permission:' . implode('|', Performance::SEES) . '|exam-marking')->except(['followUps', 'close']);
-        $this->middleware('permission:' . implode('|', Performance::SEES))->only(['student', 'print', 'excel']);
+        $this->middleware('permission:' . implode('|', Performance::SEES))->only(['student']);
     }
 
     private function user(): User
@@ -85,50 +88,94 @@ class PerformanceController extends Controller
 
     public function student(Request $request, int $student)
     {
-        $of = new Performance($request->query(), $this->user());
+        $of = $this->studentScope($request, $student);
+
+        return view('admin.performance.student', $this->page($of) + $this->oneStudent($of, $student, (int) $request->programme) + [
+            'averages' => $of->courses()->keyBy('key'),
+            'before' => PerformanceFollowUp::with(['assignee', 'session'])->where('student_id', $student)->orderByDesc('id')->get(),
+        ]);
+    }
+
+    /** The period asked for; from a link that names none, the last one the student has marks in. */
+    private function studentScope(Request $request, int $student): Performance
+    {
+        $q = $request->query();
+
+        return new Performance($request->filled('year') ? $q : Performance::lastOf($student, (int) $request->programme ?: null) + $q, $this->user());
+    }
+
+    private function oneStudent(Performance $of, int $student, int $programme): array
+    {
         $mine = $of->everyRow()->where('student', $student);
         abort_if($mine->isEmpty(), 404);
-        $programme = $mine->contains('programme', (int) $request->programme) ? (int) $request->programme : $mine->last()->programme;
+        $programme = $mine->contains('programme', $programme) ? $programme : $mine->last()->programme;
         $s = $of->students()->firstWhere('key', $student . ':' . $programme)
             // the filters above may leave this student out
             ?? (new Performance(['in' => null, 'level' => null] + $of->link(), $this->user()))->students()->firstWhere('key', $student . ':' . $programme);
+        $standings = $this->user()->can('senate-deliberation-view') ? AcademicStanding::where('student_id', $student)->where('program_id', $programme)->with('semester')->get()
+            ->keyBy(fn ($x) => $x->session_id . ':' . ($x->semester?->is_resit ? 'r' : '') . $x->semester?->semester_type) : collect();
+        $senate = $standings->isEmpty() ? collect() : SenateStudentDecision::whereIn('student_enroll_id', $standings->pluck('student_enroll_id'))->orderBy('id')->get()->keyBy('student_enroll_id');
 
-        return view('admin.performance.student', $this->page($of) + [
+        return [
             'title' => $s->name, 's' => $s, 'rows' => $mine->where('programme', $programme)->sortBy('course_code')->values(),
-            'risk' => (new PerformanceFindings($of))->atRisk()->firstWhere('key', $s->key), 'averages' => $of->courses()->keyBy('key'),
-            'before' => PerformanceFollowUp::with(['assignee', 'session'])->where('student_id', $student)->orderByDesc('id')->get(),
+            'risk' => (new PerformanceFindings($of))->atRisk()->firstWhere('key', $s->key), 'whole' => app(CourseStates::class)->forStudent($s->enrol),
             'semesters' => $of->available()->filter(fn ($a) => !str_starts_with($a->period, 'r'))->sortBy(fn ($a) => $a->session->start_date . $a->period)
-                ->map(function ($a) use ($of, $student, $programme) {
+                ->map(function ($a) use ($of, $student, $programme, $standings, $senate) {
                     $p = new Performance(['year' => $a->session_id, 'period' => $a->period, 'stage' => $of->stage], $this->user());
                     $s = $p->students()->firstWhere('key', $student . ':' . $programme);
+                    $standing = $standings[$a->session_id . ':' . $a->period] ?? null;
 
-                    return $s && $s->in ? ['label' => __(Performance::PERIODS[$a->period]) . ' ' . $a->session->title, 's' => $s] : null;
+                    return $s && $s->in ? ['label' => $p->scopePeriod(), 's' => $s, 'link' => $p->link(),
+                        'standing' => $standing, 'decision' => $standing ? $senate[$standing->student_enroll_id] ?? null : null] : null;
                 })->filter()->values(),
-        ]);
+        ];
+    }
+
+    /** What is asked for: one student, one course, a list of students, or the whole report. */
+    private function report(Request $request, bool $printed): array
+    {
+        $id = (int) $request->student;
+        $of = $id ? $this->studentScope($request, $id) : new Performance($request->query(), $this->user());
+        $report = new PerformanceReport($of);
+        // A lecturer prints their own courses only.
+        abort_if($of->mine && ($id || !is_string($request->course)), 403);
+        if ($id) {
+            $one = $this->oneStudent($of, $id, (int) $request->programme);
+            $did = $report->student($one['s'], $one['rows'], $one['whole'], $one['semesters'], $one['risk']) + ['early' => $one['rows']->contains(fn ($r) => $r->has && $r->step < 4)];
+        } elseif (is_string($request->course)) {
+            $did = $report->course($request->course);
+        } elseif (is_string($request->list)) {
+            $did = $report->listed($request->list, in_array($request->sex, ['m', 'f'], true) ? $request->sex : null);
+        } else {
+            $did = ['title' => null, 'sections' => $report->sections($printed)];
+        }
+        abort_if($did === null, 404);
+
+        return [$of, $did];
     }
 
     public function print(Request $request)
     {
-        $of = new Performance($request->query(), $this->user());
+        [$of, $did] = $this->report($request, true);
         $letterhead = app(LetterheadService::class);
 
         return Pdf::loadView('admin.performance.pdf', [
-            'of' => $of, 'sections' => (new PerformanceReport($of))->sections(true), 'letterhead' => $letterhead->render(true),
+            'of' => $of, 'sections' => $did['sections'], 'heading' => $did['title'], 'early' => $did['early'] ?? null, 'letterhead' => $letterhead->render(true),
             'letterheadStyles' => $letterhead->styles(), 'institution' => $letterhead->institutionName(),
         ])->setPaper('a4', 'portrait')->setOption('isRemoteEnabled', true)->setOption('isHtml5ParserEnabled', true)->setOption('isFontSubsettingEnabled', true)
-            ->stream($this->filename($of) . '.pdf');
+            ->stream($this->filename($of, $did['title']) . '.pdf');
     }
 
     public function excel(Request $request)
     {
-        $of = new Performance($request->query(), $this->user());
+        [$of, $did] = $this->report($request, false);
 
-        return Excel::download(new PerformanceExport((new PerformanceReport($of))->sections(false), app(LetterheadService::class)->institutionName(), $of->scopeLine()), $this->filename($of) . '.xlsx');
+        return Excel::download(new PerformanceExport($did['sections'], app(LetterheadService::class)->institutionName(), implode('. ', array_filter([$did['title'], $of->scopeLine()]))), $this->filename($of, $did['title']) . '.xlsx');
     }
 
-    private function filename(Performance $of): string
+    private function filename(Performance $of, ?string $what = null): string
     {
-        return 'performance-' . \Illuminate\Support\Str::slug(str_replace('/', '-', $of->session?->title) . ' ' . Performance::PERIODS[$of->period] . ' ' . $of->stage) . '-' . now()->format('Y-m-d');
+        return 'performance-' . ($what ? \Illuminate\Support\Str::slug($what) . '-' : '') . \Illuminate\Support\Str::slug(str_replace('/', '-', $of->session?->title) . ' ' . Performance::PERIODS[$of->period] . ' ' . $of->stage) . '-' . now()->format('Y-m-d');
     }
 
     /* ── Acting on it ────────────────────────────────────────────── */

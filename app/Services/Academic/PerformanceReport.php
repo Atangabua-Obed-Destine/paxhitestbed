@@ -13,6 +13,104 @@ class PerformanceReport
     {
     }
 
+    private static function section(string $title, array $head, $rows, array $right = [], ?string $note = null): array
+    {
+        return ['title' => $title, 'note' => $note, 'head' => $head, 'rows' => collect($rows)->map(fn ($r) => array_values($r))->values()->all(), 'right' => $right];
+    }
+
+    private static function percent($v): string
+    {
+        return $v === null ? '' : $v . '%';
+    }
+
+    /** One of the lists of the "Students" tab, as it stands on the screen. */
+    public function listed(string $list, ?string $sex): ?array
+    {
+        $lists = (new PerformanceFindings($this->of))->lists();
+        if (!isset($lists[$list])) {
+            return null;
+        }
+        [$title, $own] = $lists[$list];
+        $own = ($sex ? $own->where('sex', $sex) : $own)->values();
+        $result = $this->of->stage === 'result';
+        $why = match (true) {
+            $list === 'help' => __('Why'),
+            in_array($list, ['carry', 'resit', 'cleared'], true) => __('Courses'),
+            default => __('Courses failed'),
+        };
+        $about = fn ($s) => $list === 'help' ? implode(', ', $s->reasons)
+            : (isset($s->standing) ? $s->standing->groupBy('said')->map(fn ($g, $said) => ($said ? $said . ': ' : '') . $g->pluck('code')->implode(', '))->implode('. ') : implode(', ', $s->failed_codes));
+
+        return ['title' => $title . ($sex ? ', ' . Performance::sexName($sex) : ''), 'sections' => [self::section(
+            trans_choice('{0} Nobody is on this list.|{1} 1 student|[2,*] :count students', $own->count(), ['count' => $own->count()]),
+            [__('No.'), __('Name'), __('Matricule'), __('Sex'), __('Class'), __('Average'), $result ? __('GPA') : __('Passed'), __('Place'), $why],
+            $own->map(fn ($s, $i) => [$i + 1, $s->name, $s->code, Performance::sexName($s->sex), $s->programme_name . ', ' . __('Year :n', ['n' => $s->level]), self::percent($s->avg),
+                $result ? ($s->gpa === null ? '' : number_format($s->gpa, 2)) : $s->passed . '/' . $s->in, $s->rank ?? '', $about($s)]), [0, 5, 6, 7])]];
+    }
+
+    /** One course: its figures, what needs attention, and the class with its marks. */
+    public function course(string $key): ?array
+    {
+        $of = $this->of;
+        $c = $of->courses()->firstWhere('key', $key);
+        if (!$c) {
+            return null;
+        }
+        $rows = $of->everyRow()->where('course', $key)->sortBy('name')->values();
+        $side = fn (string $label, array $m) => [$label, $m['students'], self::percent($m['avg']), self::percent($m['rate']), $m['failed'], self::percent($m['high']), self::percent($m['low'])];
+        $lines = (new PerformanceFindings($of))->all()->flatMap(fn ($f) => $f['lines']->where('course', $key)->map(fn ($l) => [$f['title'], $l['text'], $f['about']]));
+        $result = $of->stage === 'result';
+        $sections = [self::section(__('Summary'), ['', __('Students'), __('Average'), __('Passed'), __('Not passed'), __('Highest'), __('Lowest')],
+            [$side(__('All'), (array) $c), $side(__('gender_male'), $c->m), $side(__('gender_female'), $c->f)], range(1, 6),
+            __(':n of :all marks are in. Lecturer: :who.', ['n' => $c->n, 'all' => max($c->expected, $c->n), 'who' => collect($c->teachers)->pluck('name')->implode(', ') ?: '–']))];
+        if ($lines->isNotEmpty()) {
+            $sections[] = self::section(__('What needs attention'), [__('Found'), __('Where'), __('What it means')], $lines);
+        }
+        if ($c->n) {
+            $sections[] = self::section($result ? __('Grades') : __('How the marks are spread'), [$result ? __('Grade') : __('Mark'), __('gender_male'), __('gender_female'), __('Total')],
+                $of->spread($rows->where('has', true))->map(fn ($g) => [$g['label'] . ($g['said'] ? ' (' . $g['said'] . ')' : ''), $g['m'], $g['f'], $g['total']]), [1, 2, 3]);
+        }
+        $sections[] = self::section(__('The class'), [__('No.'), __('Name'), __('Matricule'), __('Sex'), __('Class'), __('CA'), __('Final'), __('Result'), __('Grade'), __('Classes attended')], $rows->map(function ($r, $i) use ($of) {
+            $x = $of->cells($r);
+
+            return [$i + 1, $r->name, $r->code, Performance::sexName($r->sex), $r->programme_name . ', ' . __('Year :n', ['n' => $r->level]), $x->ca, $x->final, $x->said, $x->grade ?? '', self::percent($r->attended)];
+        }), [0, 5, 6, 7, 9]);
+
+        return ['title' => $c->code . ' ' . $c->title, 'sections' => $sections];
+    }
+
+    /** One student: the period's marks, every course of the programme and where it stands, and each semester. */
+    public function student(object $s, $rows, array $whole, $semesters, ?object $risk): array
+    {
+        $of = $this->of;
+        $n = fn ($v) => rtrim(rtrim(number_format($v, 1), '0'), '.');
+        $gpa = fn ($v) => $v === null ? '–' : number_format($v, 2);
+        $sections = [self::section(__('In short'), ['', ''], array_filter([
+            [__('Matricule'), $s->code], [__('Programme'), $s->programme_name . ', ' . __('Year :n', ['n' => $s->level])],
+            [__('Average of the period'), self::percent($s->avg) ?: '–'], $of->stage === 'result' ? [__('GPA of the period'), $gpa($s->gpa)] : null,
+            [__('GPA of the whole programme'), $gpa($whole['cgpa'])],
+            $s->rank ? [__('Place'), __(':c of :m in the class, :n of :all here', ['c' => $s->class_rank, 'm' => $s->class_of, 'n' => $s->rank, 'all' => $s->of])] : null,
+            [__('Credits passed so far'), $n($whole['credits_passed'])],
+            [__('Courses carried over'), $whole['owed'] . ($whole['owed'] ? ' (' . __(':n credits', ['n' => $n($whole['credits_owed'])]) . ')' : '')],
+            [__('Waiting for a resit'), $whole['waiting']], [__('Classes attended'), self::percent($s->attended) ?: '–'], $risk ? [__('Needs attention'), implode(', ', $risk->reasons)] : null,
+        ]))];
+        $sections[] = self::section($of->scopePeriod(), [__('Course'), __('Title'), __('Credits'), __('CA'), __('Final'), __('Result'), __('Grade'), __('Classes attended'), __('Today')], $rows->map(function ($r) use ($of, $whole) {
+            $x = $of->cells($r);
+            $c = $whole['courses'][$r->subject] ?? null;
+
+            return [$r->course_code, $r->course_title, (float) $r->credit, $x->ca, $x->final, $x->said, $x->grade ?? '', self::percent($r->attended), $c ? __(CourseStates::STATES[$c->state][0]) : ''];
+        }), [2, 3, 4, 5, 7]);
+        $sections[] = self::section(__('Every course of the programme so far'), [__('Course'), __('Title'), __('Credits'), __('Each time it was taken'), __('Today'), __('More')], $whole['courses']->map(fn ($c) => [
+            $c->code, $c->title, $c->credit, $c->attempts->map(fn ($a) => $a->label . ': ' . ($a->out ? round($a->mark) . '%' . ($a->grade ? ' ' . $a->grade : '') : __('no result yet')))->implode('; '),
+            __(CourseStates::STATES[$c->state][0]), $c->said]), [2], __('Published results only, as they stand on the day of printing.'));
+        if ($semesters->isNotEmpty()) {
+            $sections[] = self::section(__('Each semester'), [__('Semester'), __('Average'), __('GPA'), __('Passed'), __('Place')], $semesters->map(fn ($t) => [$t['label'], self::percent($t['s']->avg) ?: '–', $gpa($t['s']->gpa),
+                $t['s']->passed . '/' . $t['s']->in, $t['s']->rank ? $t['s']->rank . '/' . $t['s']->of : '–']), [1, 2, 3, 4]);
+        }
+
+        return ['title' => $s->name, 'sections' => $sections];
+    }
+
     /** @return array<int, array{title:string, note:?string, head:string[], rows:array, right:int[]}> right: columns of figures */
     public function sections(bool $printed): array
     {

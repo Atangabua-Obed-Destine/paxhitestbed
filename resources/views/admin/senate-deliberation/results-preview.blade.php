@@ -4,7 +4,7 @@
 @section('page_css')
 <style>
     .senate-tabs .nav-link { font-weight: 600; font-size: 13px; padding: 10px 18px; }
-    .senate-tabs .nav-link.active { background: #2c3e50; color: #fff !important; border-color: #2c3e50; }
+    .nav-tabs.senate-tabs .nav-link.active, .nav-tabs.senate-tabs .nav-link.active i { background: #2c3e50; color: #fff !important; border-color: #2c3e50; }
     .senate-tabs .nav-link i { margin-right: 5px; }
     .kpi-card { border-radius: 8px; transition: transform 0.2s; border: 0; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
     .kpi-card:hover { transform: translateY(-2px); box-shadow: 0 4px 16px rgba(0,0,0,.12); }

@@ -79,7 +79,7 @@
                                     @endphp
                                     <tr>
                                         <td class="text-center">{{ $key + 1 }}</td>
-                                        <td class="text-center"><strong>{{ $course['course_code'] }}</strong></td>
+                                        <td class="text-center"><strong>{{ \App\Services\Academic\Performance::courseLink($course['course_code'], $course['subject_id'] ?? null, $selected_session, $semester->id) }}</strong></td>
                                         <td>{{ $course['course_title'] }}</td>
                                         <td class="text-center">{{ $course['credit_value'] }}</td>
                                         <td class="text-center">{{ $course['status'] }}</td>

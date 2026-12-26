@@ -21,6 +21,7 @@
                     </div>
                     <div class="page-header-right">
                         <div class="btn-group">
+                            @include('admin.results-summary.partials.performance-button')
                             <a href="{{ route($route.'.index') }}" class="btn btn-secondary">
                                 <i class="fas fa-arrow-left"></i> {{ __('Back to Dashboard') }}
                             </a>

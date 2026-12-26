@@ -10,7 +10,10 @@ use App\Services\ResultContributionService;
 use App\Services\StaffAssignmentService;
 use App\User;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\HtmlString;
+use Illuminate\Support\Str;
 
 /**
  * How the students did: in the continuous assessment, in the final exam paper,
@@ -154,20 +157,65 @@ class Performance
     }
 
     /** The performance page for a class, from the screens that name a session, a semester and an exam type. */
-    public static function url($session, $semester, $programme = null, $examType = null): string
+    public static function url($session, $semester, $programme = null, $examType = null, $faculty = null): string
     {
         $m = DB::table('semesters')->where('id', (int) $semester)->first(['semester_type', 'is_resit', 'year']);
         $final = $examType ? DB::table('exam_types')->where('id', (int) $examType)->value('is_final') : null;
 
         return route('admin.performance.index', array_filter([
             'year' => (int) $session, 'period' => $m ? ($m->is_resit ? 'r' : '') . $m->semester_type : null, 'stage' => $final === null ? 'result' : ($final ? 'final' : 'ca'),
-            'in' => (int) $programme ? 'p' . (int) $programme : null, 'level' => (int) $programme && $m && !$m->is_resit ? $m->year : null,
+            'in' => (int) $programme ? 'p' . (int) $programme : ((int) $faculty ? 'f' . (int) $faculty : null), 'level' => (int) $programme && $m && !$m->is_resit ? $m->year : null,
         ]));
+    }
+
+    /** A student's name, leading to their page for whoever may open it: for the screens that list students of a semester. */
+    public static function name(?string $name, $student, $programme, $session = null, $semester = null, ?int $most = null): HtmlString
+    {
+        static $may = [], $periods = null;
+        $user = Auth::guard('web')->user();
+        $text = e($most ? Str::limit((string) $name, $most) : (string) $name);
+        if (!$student || !$user || !($may[$user->id] ??= $user->canAny(self::SEES))) {
+            return new HtmlString($text);
+        }
+        $periods ??= DB::table('semesters')->get(['id', 'semester_type', 'is_resit'])->mapWithKeys(fn ($m) => [$m->id => ($m->is_resit ? 'r' : '') . $m->semester_type]);
+        $url = route('admin.performance.student', array_filter(['student' => (int) $student, 'programme' => (int) $programme, 'year' => (int) $session, 'period' => $periods[(int) $semester] ?? null, 'stage' => $session ? 'result' : null]));
+
+        return new HtmlString('<a href="' . e($url) . '" style="color:#1f5fa8" title="' . e(__('How :name is doing', ['name' => $name])) . '">' . $text . '</a>');
+    }
+
+    /** A course code, leading to the course's page for whoever may open it. */
+    public static function courseLink(?string $code, $subject, $session, $semester): HtmlString
+    {
+        static $may = [];
+        $user = Auth::guard('web')->user();
+        if (!$subject || !$user || !($may[$user->id] ??= $user->canAny(self::SEES))) {
+            return new HtmlString(e($code));
+        }
+        parse_str((string) parse_url(self::url($session, $semester), PHP_URL_QUERY), $q);
+
+        return new HtmlString('<a href="' . e(route('admin.performance.course', ['course' => CourseGroups::key((int) $subject)] + $q)) . '" title="' . e(__('How :name went', ['name' => $code])) . '">' . e($code) . '</a>');
+    }
+
+    /** The last semester a student has marks in, for a link that names none: {year, period, programme}. */
+    public static function lastOf(int $student, ?int $programme = null): array
+    {
+        $last = DB::table('student_enrolls as e')->join('semesters as m', 'm.id', '=', 'e.semester_id')->leftJoin('sessions as y', 'y.id', '=', 'e.session_id')->where('e.student_id', $student)->whereIn('e.status', [1, 2])
+            ->when($programme, fn ($q) => $q->where('e.program_id', $programme))
+            ->selectRaw('e.session_id, m.semester_type, m.is_resit, e.program_id, exists(select 1 from subject_markings k where k.student_enroll_id = e.id) as marked')
+            ->orderByDesc('marked')->orderBy('m.is_resit')->orderByDesc('y.start_date')->orderByDesc('m.year')->orderByDesc('m.semester_type')->first();
+
+        return $last ? ['year' => (int) $last->session_id, 'period' => ($last->is_resit ? 'r' : '') . $last->semester_type, 'programme' => (int) $last->program_id] : [];
     }
 
     public function isResit(): bool
     {
         return str_starts_with($this->period, 'r');
+    }
+
+    /** "First semester 2025/2026" */
+    public function scopePeriod(): string
+    {
+        return __(self::PERIODS[$this->period]) . ' ' . $this->session?->title;
     }
 
     /** "First semester 2025/2026, Whole result, Nursing, Year 1" */
@@ -315,6 +363,8 @@ class Performance
             $r->has = $value !== null && !$r->held;
             $r->mark = $r->has ? round($value, 2) : null;
             $r->passed = $r->has ? round($value) >= $r->pass_at : null;
+            // out as a 0 that nobody gave: no mark typed, no absence recorded
+            $r->empty = $r->has && $r->step === 4 && !$old && (float) $r->total === 0.0 && $r->ca_mark === null && $r->final_mark === null && !$r->absent;
             $rows->push($r);
         }
 
@@ -439,6 +489,38 @@ class Performance
     public function students(): Collection
     {
         return $this->memo['students'] ??= $this->place($this->rows()->groupBy(fn ($r) => $r->student . ':' . $r->programme)->map(fn ($own) => $this->student($own)));
+    }
+
+    /**
+     * Where each course of these students stands today (published results only):
+     * student key => subject id => CourseStates' row.
+     *
+     * @return array<string, Collection<int, object>>
+     */
+    public function states(): array
+    {
+        return $this->memo['states'] ??= (function () {
+            $students = $this->students();
+            $of = app(CourseStates::class)->forEnrolments($students->pluck('enrol'));
+
+            return $students->mapWithKeys(fn ($s) => [$s->key => $of[$s->enrol] ?? collect()])->all();
+        })();
+    }
+
+    /** What a row's CA, final and result cells show; a part not published yet only to whoever checks the results. */
+    public function cells(object $r): object
+    {
+        $n = fn ($v) => $v === null ? '–' : rtrim(rtrim(number_format($v, 2), '0'), '.');
+        $ca = $this->early || $r->ca_step === 4;
+        $final = $this->early || $r->final_step === 4;
+        $total = ($this->early || $r->result_step === 4) && ($r->old || $r->final_mark !== null || $r->final->absent || $r->result_step === 4) ? $r->total : null;
+
+        return (object) [
+            'ca' => $ca && $r->ca_mark !== null ? $n($r->ca_mark) . '/' . $n($r->ca_out_of) : '–', 'ca_v' => $ca ? $r->ca->percent ?? -1 : -1,
+            'final' => !$final ? '–' : ($r->final->absent ? __('Absent') : ($r->final_mark !== null ? $n($r->final_mark) . '/' . $n($r->final_out_of) : '–')), 'final_v' => $final ? $r->final->percent ?? -1 : -1,
+            'total' => $total, 'said' => $total === null ? '–' : $n($total) . '%', 'grade' => self::grade($total)?->title, 'failed' => $total !== null && round($total) < $r->pass_at,
+            'need' => !$ca || $r->need === null ? null : $r->need,
+        ];
     }
 
     private function student(Collection $own): object

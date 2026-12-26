@@ -2,6 +2,8 @@
     use App\Services\Academic\Performance;
     $result = $of->stage === 'result';
     $why = $list === 'help';
+    $courses = in_array($list, ['carry', 'resit', 'cleared'], true);
+    $paper = $of->link() + ['list' => $list] + ($sex ? ['sex' => $sex] : []);
 @endphp
 <nav class="pf-chips" aria-label="{{ __('Which students') }}">
     @foreach($lists as $k => [$label, $own])
@@ -17,9 +19,15 @@
     @if($of->isResit()){{ __('Students are not ranked in a resit.') }}
     @elseif($list === 'best'){{ __('Ranked: students with marks in at least :n courses and in three quarters of their courses.', ['n' => Performance::RANK_COURSES]) }} {{ $result ? __('By GPA, then by average.') : __('By average.') }}
     @elseif($list === 'help'){{ __('Most urgent first, with the reasons.') }}
+    @elseif($list === 'carry'){{ __('Failed and not passed since, whatever the semester, with no resit still to be sat. As it stands today.') }}
+    @elseif($list === 'resit'){{ __('A resit was asked for or is planned, and its result is not out yet.') }}
+    @elseif($list === 'cleared'){{ __('Failed at first, then passed in a resit or when they took it again.') }}
     @elseif(in_array($list, ['up', 'down'], true)){{ __('Average compared with the semester before, by 5 points or more.') }}
     @endif
 </p>
+@if($shown->isNotEmpty())
+<p style="margin:0 0 12px"><a class="eq-btn eq-btn-ghost eq-btn-sm" href="{{ route('admin.performance.print', $paper) }}" target="_blank" rel="noopener"><i class="fas fa-print" aria-hidden="true"></i> {{ __('Print this list') }}</a> <a class="eq-btn eq-btn-ghost eq-btn-sm" href="{{ route('admin.performance.excel', $paper) }}"><i class="fas fa-file-excel" aria-hidden="true"></i> {{ __('This list in Excel') }}</a></p>
+@endif
 @if($shown->isEmpty())
 <div class="eq-card eq-empty">{{ __('Nobody is on this list.') }}</div>
 @else
@@ -31,6 +39,7 @@
         @if(!$why)<th scope="col" class="r"><button type="button" class="sort">{{ __('Place') }}</button></th>@endif
         <th scope="col"><button type="button" class="sort">{{ __('Student') }}</button></th>
         @if($why)<th scope="col">{{ __('Why') }}</th>@endif
+        @if($courses)<th scope="col"><button type="button" class="sort">{{ __('Courses') }}</button></th>@endif
         <th scope="col"><button type="button" class="sort">{{ __('Sex') }}</button></th>
         <th scope="col"><button type="button" class="sort">{{ __('Class') }}</button></th>
         <th scope="col" class="r"><button type="button" class="sort">{{ __('Average') }}</button></th>
@@ -47,6 +56,7 @@
         <th scope="row" data-v="{{ $s->name }}"><a href="{{ route('admin.performance.student', ['student' => $s->id, 'programme' => $s->programme] + $of->link()) }}">{{ $s->name }}</a><small>{{ $s->code }}@if(!$s->active), {{ __('no longer active') }}@endif</small>
             @if($own = $open['student:' . $s->key] ?? null)<span class="eq-pill acc">{{ $own->map->actionLabel()->implode(', ') }}</span>@endif</th>
         @if($why)<td style="min-width:190px"><span class="eq-pill {{ $s->risk === 'high' ? 'bad' : 'warn' }}">{{ $s->risk === 'high' ? __('Needs help now') : __('Keep an eye') }}</span><small>{{ ucfirst(implode(', ', $s->reasons)) }}</small></td>@endif
+        @if($courses)<td style="min-width:230px" data-v="{{ $s->standing->count() }}"><b>{{ trans_choice('{1} 1 course|[2,*] :count courses', $s->standing->count(), ['count' => $s->standing->count()]) }}, {{ __(':n credits', ['n' => (float) $s->standing->sum('credit')]) }}</b>@foreach($s->standing->values() as $c)@if($loop->index === 4 && $loop->count > 5)<details><summary>{{ __('and :n more', ['n' => $loop->count - 4]) }}</summary>@endif<small>{{ $c->code }} {{ $c->best !== null ? round($c->best) . '%' : '' }}@if($c->said): {{ $c->said }}@endif</small>@if($loop->last && $loop->count > 5)</details>@endif @endforeach</td>@endif
         <td>{{ Performance::sexName($s->sex) }}</td>
         <td>{{ $s->programme_name }}<small>{{ __('Year :n', ['n' => $s->level]) }}</small></td>
         <td class="r" data-v="{{ $s->avg ?? -1 }}">{{ $p($s->avg) }}</td>

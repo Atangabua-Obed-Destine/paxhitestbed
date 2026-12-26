@@ -316,7 +316,7 @@
                                     <tr>
                                         <td>{{ $idx + 1 }}</td>
                                         <td><strong>{{ $fs->enrollment->matricule ?? $fs->student->student_id ?? 'N/A' }}</strong></td>
-                                        <td>{{ trim(($fs->student->first_name ?? '') . ' ' . ($fs->student->last_name ?? '')) }}</td>
+                                        <td>{{ \App\Services\Academic\Performance::name(trim(($fs->student->first_name ?? '') . ' ' . ($fs->student->last_name ?? '')), $fs->student_id, $fs->program_id, $fs->session_id, $fs->semester_id) }}</td>
                                         <td>{{ $fs->program->title ?? '' }}</td>
                                         <td><strong class="text-danger">{{ number_format($fs->gpa, 2) }}</strong></td>
                                         <td>

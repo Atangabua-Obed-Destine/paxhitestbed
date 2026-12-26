@@ -37,6 +37,9 @@
                 </a>
             </div>
             <div class="ams-toolbar-right">
+                @if($currentEnroll && auth('web')->user()?->canAny(\App\Services\Academic\Performance::SEES))
+                <a href="{{ route('admin.performance.student', ['student' => $row->id, 'programme' => $currentEnroll->program_id]) }}" class="ams-btn ams-btn-outline"><i class="fas fa-chart-line"></i> {{ __('Performance') }}</a>
+                @endif
                 @can($access.'-print')
                 <a href="{{ route('admin.marksheet.print', $row->id) }}?enrollment_id={{ $currentEnroll->id ?? '' }}" 
                    class="ams-btn ams-btn-primary" target="_blank">
@@ -111,7 +114,7 @@
                         @endif
                     </div>
                     <div class="ams-institution-info">
-                        <h1 class="ams-institution-name">{{ $setting->title ?? 'INSTITUTION NAME' }}</h1>
+                        <h1 class="ams-institution-name" style="color:#fff">{{ $setting->title ?? 'INSTITUTION NAME' }}</h1>
                         @if(isset($setting->address) && $setting->address)
                         <p class="ams-institution-detail">{{ $setting->address }}</p>
                         @endif
@@ -125,7 +128,7 @@
                     </div>
                 </div>
                 <div class="ams-title-bar">
-                    <h2 class="ams-document-title">ACADEMIC TRANSCRIPT</h2>
+                    <h2 class="ams-document-title" style="color:#fff">ACADEMIC TRANSCRIPT</h2>
                     <div class="ams-admin-badge">
                         <i class="fas fa-shield-alt"></i> ADMINISTRATIVE COPY
                     </div>
@@ -175,7 +178,7 @@
                     @if($row->gender)
                     <div class="ams-field">
                         <span class="ams-field-label">Gender</span>
-                        <span class="ams-field-value">{{ ucfirst($row->gender) }}</span>
+                        <span class="ams-field-value">{{ [1 => __('gender_male'), 2 => __('gender_female'), 3 => __('gender_other')][(int) $row->gender] ?? ucfirst($row->gender) }}</span>
                     </div>
                     @endif
                     @if($row->admission_date)
@@ -1213,8 +1216,9 @@ var chartConfig = {
     }
 };
 
-var ctx = document.getElementById('gpaChart').getContext('2d');
-var gpaChart = new Chart(ctx, chartConfig);
+var ctx = document.getElementById('gpaChart'); // absent while there is one semester only
+ctx = ctx && ctx.getContext('2d');
+var gpaChart = ctx && new Chart(ctx, chartConfig);
 
 window.updateChartType = function(type) {
     gpaChart.destroy();

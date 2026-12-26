@@ -102,7 +102,7 @@
                                     <tr>
                                         <td>{{ $standings->firstItem() + $idx }}</td>
                                         <td><strong>{{ $s->enrollment->matricule ?? $s->student->student_id ?? 'N/A' }}</strong></td>
-                                        <td>{{ trim(($s->student->first_name ?? '') . ' ' . ($s->student->last_name ?? '')) }}</td>
+                                        <td>{{ \App\Services\Academic\Performance::name(trim(($s->student->first_name ?? '') . ' ' . ($s->student->last_name ?? '')), $s->student_id, $s->program_id, $s->session_id, $s->semester_id) }}</td>
                                         <td>{{ $s->program->title ?? '' }}</td>
                                         <td>{{ $s->program->faculty->title ?? '' }}</td>
                                         <td class="text-center">{{ $s->total_credits_registered }}</td>

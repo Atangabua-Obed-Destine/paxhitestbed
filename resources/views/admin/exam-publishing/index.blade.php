@@ -928,7 +928,7 @@
                                         <tr class="{{ $dRowClass }}">
                                             <td class="text-center" style="position: sticky; left: 0; background: #fff; z-index: 1;">{{ $dStudent['sn'] }}</td>
                                             <td class="text-center" style="position: sticky; left: 35px; background: #fff; z-index: 1; font-size: 0.85em;">{{ $dStudent['matricule'] }}</td>
-                                            <td style="position: sticky; left: 130px; background: #fff; z-index: 1; white-space: nowrap;">{{ Str::limit($dStudent['name'], 22) }}</td>
+                                            <td style="position: sticky; left: 130px; background: #fff; z-index: 1; white-space: nowrap;">{{ \App\Services\Academic\Performance::name($dStudent['name'], $dStudent['student_id'], $dStudent['program_id'], $selected_session, $selected_semester, 22) }}</td>
                                             @foreach($draft_subjects as $dSubject)
                                                 @php
                                                     $dCourse = $dStudent['courses'][$dSubject->id] ?? null;

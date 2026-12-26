@@ -965,6 +965,12 @@
                                             {{ $at_carry_over_count }}@if($at_carry_over_count > 0) <small style="font-weight:normal;color:#6c757d;">({{ rtrim(rtrim(number_format($at_carry_over_credits, 1), '0'), '.') }} cr.)</small>@endif
                                         </span>
                                     </div>
+                                    @if($currentEnroll && auth('web')->user()?->canAny(\App\Services\Academic\Performance::SEES))
+                                    <div class="at-summary-divider"></div>
+                                    <div class="at-summary-item">
+                                        <a href="{{ route('admin.performance.student', ['student' => $row->id, 'programme' => $currentEnroll->program_id]) }}" class="btn btn-sm btn-outline-primary"><i class="fas fa-chart-line"></i> {{ __('Performance') }}</a>
+                                    </div>
+                                    @endif
                                 </div>
 
                                 {{-- ===== GRADING SCALE (collapsible) ===== --}}
@@ -1929,8 +1935,9 @@ var chartConfig = {
 };
 
 // Initialize chart
-var ctx = document.getElementById('gpaChart').getContext('2d');
-var gpaChart = new Chart(ctx, chartConfig);
+var ctx = document.getElementById('gpaChart'); // absent while there is one semester only
+ctx = ctx && ctx.getContext('2d');
+var gpaChart = ctx && new Chart(ctx, chartConfig);
 
 // Function to update chart type
 window.updateChartType = function(type) {

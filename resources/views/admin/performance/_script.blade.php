@@ -20,6 +20,17 @@
         });
     });
 
+    // The courses of one kind only.
+    document.querySelectorAll('.eq [data-show-group]').forEach(function (bar) {
+        var rows = bar.parentNode.querySelectorAll('tr[data-in]');
+        bar.addEventListener('click', function (e) {
+            var b = e.target.closest('button');
+            if (!b) { return; }
+            bar.querySelectorAll('button').forEach(function (o) { o.setAttribute('aria-pressed', o === b ? 'true' : 'false'); });
+            rows.forEach(function (r) { r.hidden = b.dataset.group !== '' && r.dataset.in !== b.dataset.group; });
+        });
+    });
+
     var dialog = document.getElementById('pfAct'), data = document.getElementById('pfActData');
     if (!dialog || !data) { return; }
     data = JSON.parse(data.textContent);

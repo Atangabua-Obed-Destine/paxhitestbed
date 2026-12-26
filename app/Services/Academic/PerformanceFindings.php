@@ -28,6 +28,7 @@ class PerformanceFindings
      * Groups: marks (put right before publishing), courses, students, good.
      */
     public const KINDS = [
+        'empty' => ['marks', 'bad', 'Published without a mark', 'Nobody typed a mark or recorded an absence, so the transcript shows 0 and the course counts as failed. Type the mark and publish it again.'],
         'changed' => ['marks', 'bad', 'Marks changed after they were passed on', 'Typed again after the sheet was submitted or checked. Check them again before they go further.'],
         'same' => ['marks', 'bad', 'Many students with the same mark', 'A copied column looks like this. Compare with the scripts.'],
         'missing' => ['marks', 'warn', 'Marks missing', 'Published like this, these students have no result in the course.'],
@@ -40,6 +41,7 @@ class PerformanceFindings
         'apart' => ['courses', 'warn', 'CA and final exam far apart', 'A high CA and a low exam: the CA was marked generously, or the exam covered what was not taught. The other way round: the CA was hard or the exam easy.'],
         'absent' => ['courses', 'warn', 'Many absent from the final exam', 'So many absences usually have one cause: the timetable, fees, or attendance.'],
         'above' => ['courses', 'warn', 'Far above the same students\' other courses', 'It may be very good teaching, or marking that is too easy.'],
+        'carry' => ['students', 'warn', 'Students carrying 3 courses or more', 'Failed and not passed since, whatever the semester, with no resit still to be sat. They have to be taken again.'],
         'down' => ['students', 'warn', 'Students who dropped by 10 points or more', 'Compared with the semester before.'],
         'near' => ['students', 'warn', 'Marks just under the pass mark', 'One or two points short. The senate usually asks about these.'],
         'sexgap' => ['students', 'warn', 'Male and female students far apart', 'Classes where one group is 10 points or more behind the other.'],
@@ -51,6 +53,7 @@ class PerformanceFindings
 
     /** @var array<string, array> */
     private array $found = [];
+    private ?Collection $atRisk = null;
 
     public function __construct(private Performance $of)
     {
@@ -81,7 +84,7 @@ class PerformanceFindings
 
             return [
                 'kind' => $kind, 'group' => $group, 'tone' => $tone, 'title' => __($title), 'about' => __($about),
-                'list' => in_array($kind, ['help', 'down', 'near', 'one', 'up'], true) ? $kind : null, 'lines' => collect($lines)->sortByDesc('weight')->values(),
+                'list' => in_array($kind, ['help', 'carry', 'down', 'near', 'one', 'up'], true) ? $kind : null, 'lines' => collect($lines)->sortByDesc('weight')->values(),
             ];
         })->sortBy(fn ($f) => $order[$f['kind']])->values();
     }
@@ -94,6 +97,10 @@ class PerformanceFindings
     /** Marks to look at again. Only while they can still be put right without withdrawing a published result. */
     private function marksOf(object $c): void
     {
+        $empty = $this->of->marked()->where('course', $c->key)->where('empty', true);
+        if ($empty->isNotEmpty()) {
+            $this->add('empty', $empty->count(), $this->names($empty), $c);
+        }
         if ($c->status === 'published') {
             return;
         }
@@ -166,6 +173,11 @@ class PerformanceFindings
                 $this->add('near', $r->mark, $r->name . ', ' . $r->course_code . ' ' . round($r->mark) . '%');
             }
         }
+        foreach ($this->standing('owed') as $s) {
+            if ($s->standing->count() >= 3) {
+                $this->add('carry', $s->standing->sum('credit'), $s->name . ', ' . $s->programme_name . ': ' . $s->standing->pluck('code')->implode(', '));
+            }
+        }
         foreach ($students as $s) {
             if ($s->failed === 1 && $s->in >= Performance::RANK_COURSES) {
                 $this->add('one', $s->avg, $s->name . ', ' . $s->failed_codes[0]);
@@ -207,7 +219,13 @@ class PerformanceFindings
      */
     public function atRisk(): Collection
     {
-        return $this->of->students()->map(function ($s) {
+        if ($this->atRisk) {
+            return $this->atRisk;
+        }
+        $states = $this->of->states();
+        $here = $this->of->rows()->groupBy(fn ($r) => $r->student . ':' . $r->programme)->map(fn ($own) => $own->pluck('subject')->flip());
+
+        return $this->atRisk = $this->of->students()->map(function ($s) use ($states, $here) {
             $points = 0;
             $why = [];
             $say = function (int $p, string $text) use (&$points, &$why) {
@@ -220,6 +238,11 @@ class PerformanceFindings
             if ($s->failed > 0) {
                 $share = $s->credits > 0 ? $s->credits_failed / $s->credits : 0;
                 $say(min(5, $s->failed) + ($share >= 0.5 ? 3 : ($share >= 0.3 ? 1 : 0)), __('failed :n of :all courses', ['n' => $s->failed, 'all' => $s->in]));
+            }
+            // on top of this period's courses
+            $old = $states[$s->key]->where('state', 'owed')->reject(fn ($c) => isset($here[$s->key][$c->subject]));
+            if ($old->isNotEmpty()) {
+                $say(min(2, $old->count()), trans_choice('{1} still owes 1 course from another semester|[2,*] still owes :count courses from other semesters', $old->count(), ['count' => $old->count()]));
             }
             if ($s->avg < 50) {
                 $say(2, __('average :n%', ['n' => $s->avg]));
@@ -243,6 +266,18 @@ class PerformanceFindings
         })->filter()->sort(fn ($a, $b) => $b->points <=> $a->points ?: $a->avg <=> $b->avg)->values();
     }
 
+    /**
+     * Students with courses in one of these states today, most credits first;
+     * ->standing holds those courses.
+     */
+    public function standing(string ...$states): Collection
+    {
+        $of = $this->of->states();
+
+        return $this->of->students()->map(fn ($s) => (object) ((array) $s + ['standing' => $of[$s->key]->whereIn('state', $states)->values()]))
+            ->filter(fn ($s) => $s->standing->isNotEmpty())->sort(fn ($a, $b) => $b->standing->sum('credit') <=> $a->standing->sum('credit') ?: strcmp($a->name, $b->name))->values();
+    }
+
     /** The lists the "Students" tab can open. */
     public function lists(): array
     {
@@ -253,6 +288,9 @@ class PerformanceFindings
             'best' => [__('Best students'), $ranked->sortBy('rank')->values()],
             'help' => [__('Need help'), $this->atRisk()],
             'one' => [__('Failed one course'), $students->filter(fn ($s) => $s->failed === 1 && $s->in >= Performance::RANK_COURSES)->values()],
+            'carry' => [__('Carrying courses'), $this->standing('owed')],
+            'resit' => [__('Waiting for a resit'), $this->standing(...CourseStates::WAITING)],
+            'cleared' => [__('Passed a failed course later'), $this->standing(...CourseStates::CLEARED)],
             'near' => [__('Just under the pass mark'), $students->whereIn('key', $this->near()->map(fn ($r) => $r->student . ':' . $r->programme)->unique())->values()],
             'up' => [__('Went up'), $students->filter(fn ($s) => $s->change !== null && $s->change >= 5)->sortByDesc('change')->values()],
             'down' => [__('Went down'), $students->filter(fn ($s) => $s->change !== null && $s->change <= -5)->sortBy('change')->values()],

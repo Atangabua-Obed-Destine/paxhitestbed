@@ -15,7 +15,6 @@ use App\Models\EnrollSubject;
 use App\Models\Faculty;
 use App\Models\Grade;
 use App\Models\Program;
-use App\Models\ResitRequest;
 use App\Models\Section;
 use App\Models\Semester;
 use App\Models\SenateDeliberation;
@@ -28,6 +27,7 @@ use App\Models\StudentEnroll;
 use App\Models\Subject;
 use App\Models\SubjectMarking;
 use App\Exports\SenateResultsPreviewExport;
+use App\Services\Academic\CourseStates;
 use App\Services\ResultContributionService;
 use App\Services\StaffAssignmentService;
 use App\Traits\ChoosesSemesters;
@@ -325,102 +325,18 @@ class SenateDeliberationController extends Controller
      * Attach `carry_over_courses` and `carry_over_credits` to each
      * AcademicStanding row. Mutates standings in place.
      *
-     * Carry-over definition (academic-standings report):
-     *   - Published failing marks (<50) anywhere in the student's
-     *     (student_id, program_id) history — INCLUDING the current enrollment.
-     *   - Subject NOT passed in any other enrollment under the same program.
-     *   - Subject NOT currently in an active resit workflow.
+     * Carried over as everywhere else (CourseStates, OutstandingCourses): a
+     * course failed on this programme, this semester included, never passed
+     * since, and with no resit still to be sat.
      */
     protected function attachCarryOverMetrics($standings): void
     {
-        $standingEnrollments = $standings->pluck('enrollment')->filter()->values();
-        if ($standingEnrollments->isEmpty()) {
-            foreach ($standings as $s) {
-                $s->carry_over_courses = 0;
-                $s->carry_over_credits = 0;
-            }
-            return;
-        }
-
-        $studentIds = $standingEnrollments->pluck('student_id')->filter()->unique()->values();
-        $programIds = $standingEnrollments->pluck('program_id')->filter()->unique()->values();
-
-        $relatedEnrollments = StudentEnroll::whereIn('student_id', $studentIds)
-            ->whereIn('program_id', $programIds)
-            ->with(['subjectMarks.subject'])
-            ->get()
-            ->groupBy(fn($e) => $e->student_id . ':' . $e->program_id);
-
-        $activeResitStates = [
-            ResitRequest::STATE_REQUESTED,
-            ResitRequest::STATE_AWAITING_PAYMENT,
-            ResitRequest::STATE_FINANCE_REVIEW,
-            ResitRequest::STATE_APPROVED,
-            ResitRequest::STATE_SCHEDULED,
-        ];
-
-        $allEnrollIds = $relatedEnrollments->flatten(1)->pluck('id')->values();
-        $resitsByPair = ResitRequest::whereIn('student_enroll_id', $allEnrollIds)
-            ->whereIn('workflow_state', $activeResitStates)
-            ->get()
-            ->groupBy(function ($r) use ($relatedEnrollments) {
-                foreach ($relatedEnrollments as $key => $group) {
-                    if ($group->firstWhere('id', $r->student_enroll_id)) {
-                        return $key;
-                    }
-                }
-                return 'unknown';
-            });
+        $states = app(CourseStates::class)->forEnrolments($standings->pluck('enrollment')->filter()->pluck('id'));
 
         foreach ($standings as $standing) {
-            $enroll = $standing->enrollment;
-            if (!$enroll) {
-                $standing->carry_over_courses = 0;
-                $standing->carry_over_credits = 0;
-                continue;
-            }
-            $pairKey = $enroll->student_id . ':' . $enroll->program_id;
-            $programEnrollments = $relatedEnrollments->get($pairKey, collect());
-            $activeResitSubjectIds = $resitsByPair->get($pairKey, collect())
-                ->pluck('subject_id')->flip()->all();
-
-            $passedSubjectIds = [];
-            foreach ($programEnrollments as $e) {
-                foreach ($e->subjectMarks ?? [] as $mark) {
-                    if (!$mark->subject) continue;
-                    if ($mark->workflow_state !== SubjectMarking::STATE_PUBLISHED) continue;
-                    if (round($mark->total_marks) >= 50) {
-                        $passedSubjectIds[$mark->subject_id] = true;
-                    }
-                }
-            }
-
-            $carryOvers = [];
-            foreach ($programEnrollments as $e) {
-                foreach ($e->subjectMarks ?? [] as $mark) {
-                    if (!$mark->subject) continue;
-                    if ($mark->workflow_state !== SubjectMarking::STATE_PUBLISHED) continue;
-                    $subjectId = $mark->subject_id;
-                    $marksPer = round($mark->total_marks);
-                    if ($marksPer >= 50) continue;
-                    if (isset($passedSubjectIds[$subjectId])) continue;
-                    if (isset($activeResitSubjectIds[$subjectId])) continue;
-
-                    if (isset($carryOvers[$subjectId])) {
-                        if ($marksPer > $carryOvers[$subjectId]['best_marks']) {
-                            $carryOvers[$subjectId]['best_marks'] = $marksPer;
-                        }
-                        continue;
-                    }
-                    $carryOvers[$subjectId] = [
-                        'best_marks'   => $marksPer,
-                        'credit_hours' => (float) ($mark->subject->credit_hour ?? 0),
-                    ];
-                }
-            }
-
-            $standing->carry_over_courses = count($carryOvers);
-            $standing->carry_over_credits = round(collect($carryOvers)->sum('credit_hours'), 1);
+            $owed = ($states[$standing->enrollment?->id] ?? collect())->where('state', 'owed');
+            $standing->carry_over_courses = $owed->count();
+            $standing->carry_over_credits = round($owed->sum('credit'), 1);
         }
     }
 
@@ -501,10 +417,6 @@ class SenateDeliberationController extends Controller
         $data['standings'] = $query->orderBy('gpa', 'desc')->paginate(50, ['*'], $pageName);
 
         // ── Attach carry-over metrics (#CO and CO Cr.) to each standing ──
-        // Definition for this report: courses the student has FAILED
-        // (published marks < 50) anywhere in their (student, program)
-        // history — including the current enrollment — that they have
-        // not since passed and that are not in an active resit workflow.
         $this->attachCarryOverMetrics(collect($data['standings']->items()));
 
         // Summary counts
@@ -1291,149 +1203,6 @@ class SenateDeliberationController extends Controller
     }
 
     /**
-     * Build per-course progression labels for each enrollment in the matrix scope.
-     */
-    private function buildCourseDecisionMetrics(Collection $enrollments): array
-    {
-        if ($enrollments->isEmpty()) {
-            return [];
-        }
-
-        $pairKeys = $enrollments->map(fn($enroll) => $enroll->student_id . ':' . $enroll->program_id)
-            ->unique()
-            ->flip();
-
-        $relatedEnrollments = StudentEnroll::whereIn('student_id', $enrollments->pluck('student_id')->filter()->unique()->values())
-            ->whereIn('program_id', $enrollments->pluck('program_id')->filter()->unique()->values())
-            ->with(['subjectMarks.subject'])
-            ->orderBy('id', 'asc')
-            ->get()
-            ->filter(fn($enroll) => $pairKeys->has($enroll->student_id . ':' . $enroll->program_id))
-            ->values();
-
-        if ($relatedEnrollments->isEmpty()) {
-            return [];
-        }
-
-        $enrollmentsByPair = $relatedEnrollments->groupBy(fn($enroll) => $enroll->student_id . ':' . $enroll->program_id);
-        $requestsByEnrollment = ResitRequest::whereIn('student_enroll_id', $relatedEnrollments->pluck('id')->values())
-            ->orderByDesc('created_at')
-            ->get()
-            ->groupBy('student_enroll_id');
-
-        $metrics = [];
-
-        foreach ($enrollments as $currentEnrollment) {
-            $pairKey = $currentEnrollment->student_id . ':' . $currentEnrollment->program_id;
-            $programEnrollments = $enrollmentsByPair->get($pairKey, collect());
-            $laterEnrollments = $programEnrollments->filter(fn($enroll) => $enroll->id > $currentEnrollment->id)->values();
-
-            $laterPassedSubjects = [];
-            foreach ($laterEnrollments as $laterEnrollment) {
-                foreach ($laterEnrollment->subjectMarks ?? [] as $mark) {
-                    if (!$mark->subject || $mark->workflow_state !== SubjectMarking::STATE_PUBLISHED) {
-                        continue;
-                    }
-
-                    if (round($mark->total_marks) >= 50) {
-                        $laterPassedSubjects[$mark->subject_id] = true;
-                    }
-                }
-            }
-
-            $enrollmentRequests = $requestsByEnrollment->get($currentEnrollment->id, collect())
-                ->groupBy('subject_id')
-                ->map(fn($group) => $group->first());
-
-            $subjectMetrics = [];
-            foreach (($currentEnrollment->subjectMarks ?? collect()) as $mark) {
-                if (!$mark->subject || $mark->workflow_state !== SubjectMarking::STATE_PUBLISHED) {
-                    continue;
-                }
-
-                $subjectId = $mark->subject_id;
-                $marksPer = round($mark->total_marks);
-                $request = $enrollmentRequests->get($subjectId);
-
-                if ($marksPer >= 50 || isset($laterPassedSubjects[$subjectId])) {
-                    $subjectMetrics[$subjectId] = [
-                        'label' => 'Validated',
-                        'code' => 'VAL',
-                        'class' => 'success',
-                    ];
-                    continue;
-                }
-
-                // Has the resit actually been sat? A published mark on a later
-                // enrolment says so. This has to be settled before the branch
-                // below, because a request stayed 'scheduled' for ever once
-                // scheduled — so a resit sat and failed months earlier went on
-                // printing as "Scheduled Resit" instead of the carry-over it is.
-                $satLater = $laterEnrollments->contains(function ($laterEnrollment) use ($subjectId) {
-                    return collect($laterEnrollment->subjectMarks ?? [])->contains(function ($laterMark) use ($subjectId) {
-                        return $laterMark->subject_id == $subjectId
-                            && $laterMark->workflow_state === SubjectMarking::STATE_PUBLISHED;
-                    });
-                });
-
-                if (!$satLater && $request && $request->workflow_state === ResitRequest::STATE_SCHEDULED) {
-                    $subjectMetrics[$subjectId] = [
-                        'label' => 'Scheduled Resit',
-                        'code' => 'RES',
-                        'class' => 'primary',
-                    ];
-                    continue;
-                }
-
-                if (!$satLater && $request && in_array($request->workflow_state, [
-                    ResitRequest::STATE_REQUESTED,
-                    ResitRequest::STATE_AWAITING_PAYMENT,
-                    ResitRequest::STATE_FINANCE_REVIEW,
-                    ResitRequest::STATE_APPROVED,
-                ], true)) {
-                    $subjectMetrics[$subjectId] = [
-                        'label' => 'Pending Resit Decision',
-                        'code' => 'PND',
-                        'class' => 'warning',
-                    ];
-                    continue;
-                }
-
-                $hasLaterAttempt = $laterEnrollments->contains(function ($laterEnrollment) use ($subjectId) {
-                    return collect($laterEnrollment->subjectMarks ?? [])->contains(function ($laterMark) use ($subjectId) {
-                        return $laterMark->subject_id == $subjectId;
-                    });
-                });
-
-                if ($hasLaterAttempt || ($request && in_array($request->workflow_state, [
-                    ResitRequest::STATE_DECLINED,
-                    ResitRequest::STATE_REJECTED,
-                    ResitRequest::STATE_CANCELLED,
-                    // A resit that was sat and failed: spent, and owed again.
-                    ResitRequest::STATE_COMPLETED,
-                ], true))) {
-                    $subjectMetrics[$subjectId] = [
-                        'label' => 'Carry Over',
-                        'code' => 'CO',
-                        'class' => 'dark',
-                    ];
-                    continue;
-                }
-
-                $subjectMetrics[$subjectId] = [
-                    'label' => 'Pending Resit Decision',
-                    'code' => 'PND',
-                    'class' => 'warning',
-                ];
-            }
-
-            $metrics[$currentEnrollment->id] = $subjectMetrics;
-        }
-
-        return $metrics;
-    }
-
-    /**
      * Get matrix subjects for a program/semester using semester offerings plus actual registered extras.
      */
     private function getMatrixSubjectsForProgram(int $programId, int $semesterId, Collection $enrollments): Collection
@@ -1477,129 +1246,6 @@ class SenateDeliberationController extends Controller
     }
 
 
-    /**
-     * Build per-enrollment summary metrics for scheduled resits and carry-over courses.
-     */
-    private function buildStudentProgressionSummaryMetrics(Collection $enrollments): array
-    {
-        if ($enrollments->isEmpty()) {
-            return [];
-        }
-
-        $pairKeys = $enrollments->map(fn($enroll) => $enroll->student_id . ':' . $enroll->program_id)
-            ->unique()
-            ->flip();
-
-        $relatedEnrollments = StudentEnroll::whereIn('student_id', $enrollments->pluck('student_id')->filter()->unique()->values())
-            ->whereIn('program_id', $enrollments->pluck('program_id')->filter()->unique()->values())
-            ->with(['subjectMarks.subject'])
-            ->orderBy('id', 'asc')
-            ->get()
-            ->filter(function ($enroll) use ($pairKeys) {
-                return $pairKeys->has($enroll->student_id . ':' . $enroll->program_id);
-            })
-            ->values();
-
-        if ($relatedEnrollments->isEmpty()) {
-            return [];
-        }
-
-        $enrollmentMap = $relatedEnrollments->keyBy('id');
-        $enrollmentsByPair = $relatedEnrollments->groupBy(fn($enroll) => $enroll->student_id . ':' . $enroll->program_id);
-
-        $resitRequestsByPair = ResitRequest::whereIn('student_enroll_id', $relatedEnrollments->pluck('id')->values())
-            ->with(['subject:id,credit_hour'])
-            ->get()
-            ->groupBy(function ($request) use ($enrollmentMap) {
-                $sourceEnrollment = $enrollmentMap->get($request->student_enroll_id);
-
-                return $sourceEnrollment
-                    ? $sourceEnrollment->student_id . ':' . $sourceEnrollment->program_id
-                    : 'unknown';
-            });
-
-        $activeResitStates = [
-            ResitRequest::STATE_REQUESTED,
-            ResitRequest::STATE_AWAITING_PAYMENT,
-            ResitRequest::STATE_FINANCE_REVIEW,
-            ResitRequest::STATE_APPROVED,
-            ResitRequest::STATE_SCHEDULED,
-        ];
-
-        $metrics = [];
-
-        foreach ($enrollments as $currentEnrollment) {
-            $pairKey = $currentEnrollment->student_id . ':' . $currentEnrollment->program_id;
-            $programEnrollments = $enrollmentsByPair->get($pairKey, collect());
-            $pairResitRequests = $resitRequestsByPair->get($pairKey, collect());
-
-            $passedSubjectIds = [];
-            foreach ($programEnrollments as $programEnrollment) {
-                foreach ($programEnrollment->subjectMarks ?? [] as $mark) {
-                    if (!$mark->subject || $mark->workflow_state !== SubjectMarking::STATE_PUBLISHED) {
-                        continue;
-                    }
-
-                    if (round($mark->total_marks) >= 50) {
-                        $passedSubjectIds[$mark->subject_id] = true;
-                    }
-                }
-            }
-
-            $activeResitSubjectIds = $pairResitRequests
-                ->whereIn('workflow_state', $activeResitStates)
-                ->pluck('subject_id')
-                ->flip()
-                ->all();
-
-            $carryOvers = [];
-            foreach ($programEnrollments as $programEnrollment) {
-                if ($programEnrollment->id === $currentEnrollment->id) {
-                    continue;
-                }
-
-                foreach ($programEnrollment->subjectMarks ?? [] as $mark) {
-                    if (!$mark->subject || $mark->workflow_state !== SubjectMarking::STATE_PUBLISHED) {
-                        continue;
-                    }
-
-                    $subjectId = $mark->subject_id;
-                    $marksPer = round($mark->total_marks);
-
-                    if ($marksPer >= 50 || isset($passedSubjectIds[$subjectId]) || isset($activeResitSubjectIds[$subjectId])) {
-                        continue;
-                    }
-
-                    if (isset($carryOvers[$subjectId])) {
-                        if ($marksPer > $carryOvers[$subjectId]['best_marks']) {
-                            $carryOvers[$subjectId]['best_marks'] = $marksPer;
-                        }
-                        continue;
-                    }
-
-                    $carryOvers[$subjectId] = [
-                        'best_marks' => $marksPer,
-                        'credit_hours' => (float) ($mark->subject->credit_hour ?? 0),
-                    ];
-                }
-            }
-
-            $scheduledResits = $pairResitRequests
-                ->where('student_enroll_id', $currentEnrollment->id)
-                ->where('workflow_state', ResitRequest::STATE_SCHEDULED)
-                ->unique('subject_id')
-                ->values();
-
-            $metrics[$currentEnrollment->id] = [
-                'scheduled_resit_courses' => $scheduledResits->count(),
-                'scheduled_resit_credits' => round($scheduledResits->sum(fn($request) => (float) ($request->subject->credit_hour ?? 0)), 1),
-                'carry_over_courses' => count($carryOvers),
-                'carry_over_credits' => round(collect($carryOvers)->sum('credit_hours'), 1),
-            ];
-        }
-
-        return $metrics;
-    }
     /* ─────────────────────────────────────────────────────────────────────────
      *  PRIVATE HELPERS — Results Preview Data Builders
      * ───────────────────────────────────────────────────────────────────────── */
@@ -1688,8 +1334,7 @@ class SenateDeliberationController extends Controller
         if ($uniqueEnrolls->isEmpty()) {
             return null;
         }
-        $progressionMetrics = $this->buildStudentProgressionSummaryMetrics($uniqueEnrolls);
-        $courseDecisionMetrics = $this->buildCourseDecisionMetrics($uniqueEnrolls);
+        $courseDecisionMetrics = app(CourseStates::class)->letters($uniqueEnrolls);
 
         // Attendance of every student and course of the programme, in one query.
         $attendance = StudentAttendance::whereIn('student_enroll_id', $uniqueEnrolls->pluck('id'))
@@ -1733,8 +1378,6 @@ class SenateDeliberationController extends Controller
                 ],
             ];
 
-            $enrollSubjects = $enroll->subjects ?? collect();
-
             foreach ($subjects as $subject) {
                 $cell = $this->resultCell($enroll, $subject, $grades, $attendance, $courseDecisionMetrics[$enroll->id][$subject->id] ?? null);
                 $row['courses'][$subject->id] = $cell;
@@ -1747,7 +1390,8 @@ class SenateDeliberationController extends Controller
                 if ($cell['status'] === 'P') {
                     $row['summary']['courses_passed']++;
                     $row['summary']['total_credits_earned'] += $creditHour;
-                } elseif ($cell['status'] === 'F') {
+                } elseif ($cell['status'] === 'F' || ($cell['status'] === 'ABS' && $cell['counts_in_gpa'])) {
+                    // absent, with a result of 0: the transcript prints a fail
                     $row['summary']['courses_failed']++;
                 }
                 // not in yet: no result, nothing submitted, or the final not marked
@@ -1768,16 +1412,12 @@ class SenateDeliberationController extends Controller
                 ? round($row['summary']['total_quality_points'] / $row['summary']['gpa_credits'], 2)
                 : 0;
 
-            $row['summary'] = array_merge($row['summary'], $progressionMetrics[$enroll->id] ?? []);
-
-            $courseDecisions = $courseDecisionMetrics[$enroll->id] ?? [];
-            $row['summary']['carry_over_courses'] = collect($courseDecisions)->where('code', 'CO')->count();
-            $row['summary']['carry_over_credits'] = round(
-                collect($enrollSubjects)->filter(function ($subject) use ($courseDecisions) {
-                    return ($courseDecisions[$subject->id]['code'] ?? null) === 'CO';
-                })->sum(fn($subject) => (float) ($subject->credit_hour ?? 0)),
-                1
-            );
+            // of this semester's courses, as they stand today
+            foreach (['scheduled_resit' => 'RES', 'carry_over' => 'CO'] as $what => $code) {
+                $own = collect($row['courses'])->filter(fn ($c) => $c['registered'] && $c['decision_code'] === $code);
+                $row['summary'][$what . '_courses'] = $own->count();
+                $row['summary'][$what . '_credits'] = round($own->sum('credit_value'), 1);
+            }
 
             $studentResults[] = $row;
         }
@@ -1868,7 +1508,7 @@ class SenateDeliberationController extends Controller
             'is_absent' => false, 'ca_absent' => false, 'final_absent' => false, 'is_not_submitted' => false,
             'has_zero_contribution' => false, 'final_missing' => false, 'out_of_date' => false, 'counts_in_gpa' => false,
             'migrated' => false, 'stored_total' => null, 'recalculated_total' => null,
-            'decision_label' => $decision['label'] ?? null, 'decision_code' => $decision['code'] ?? null, 'decision_class' => $decision['class'] ?? null,
+            'decision_label' => $decision['label'] ?? null, 'decision_code' => $decision['code'] ?? null, 'decision_class' => $decision['class'] ?? null, 'decision_said' => $decision['said'] ?? null,
         ];
 
         if (!($enroll->subjects ?? collect())->contains('id', $subject->id)) {

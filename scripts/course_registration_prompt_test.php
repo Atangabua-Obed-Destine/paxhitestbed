@@ -113,8 +113,7 @@ foreach ($students as $student) {
     $html = $response->getContent();
     $offered = [];
 
-    if (preg_match('/id="subjects".*?<\/select>/s', $html, $m)) {
-        preg_match_all('/<option value="(\d+)"/', $m[0], $o);
+    if (preg_match_all('/name="subjects\[\]" value="(\d+)"/', $html, $o)) {
         $offered = $o[1];
     }
 
