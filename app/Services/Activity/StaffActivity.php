@@ -234,12 +234,13 @@ class StaffActivity
         foreach (app(ResultsWaiting::class)->forUser($user)->groupBy('step') as $step => $classes) {
             $n = $classes->sum(fn ($c) => $c->courses->count());
             $first = $classes->first();
+            $none = $classes->flatMap->unfilled->unique('enrol')->count();
             // one class: straight to it, its courses ticked; several: the list of them
             $items[] = Activity::item('results_' . $step, 'now', 'fa-file-signature', '#0e7490',
                 trans_choice('{1} 1 course result|[2,*] :count course results', $n, ['count' => $n]) . ' ' . ResultsWaiting::label($step),
-                $classes->count() === 1
+                ($none ? trans_choice('{1} 1 student has no mark|[2,*] :count students have no mark', $none, ['count' => $none]) . ' · ' : '') . ($classes->count() === 1
                     ? $first->program->title . ' · ' . $first->semester->title . ' · ' . $first->type->title
-                    : __('In :count classes', ['count' => $classes->count()]),
+                    : __('In :count classes', ['count' => $classes->count()])),
                 __('Open'), $classes->count() === 1 ? $first->url : route('admin.exam-publishing.index') . '#waiting', $n, __('Results to sign'));
         }
         // the lecturers have finished: the marks can go to the check

@@ -134,7 +134,8 @@
                                                                         {{ !$hasMarks || !$state ? 'disabled' : '' }}>
                                                                 </td>
                                                                 <td><span class="badge badge-dark">{{ $subject->code }}</span>@if($subject->course_group_id) <span class="badge badge-info" title="{{ __('In a course group: ticking it ticks the same course in the other programmes') }}"><i class="fas fa-link"></i></span>@endif</td>
-                                                                <td>{{ $subject->title ?? $subject->subject_name }}</td>
+                                                                <td><span class="course-title">{{ $subject->title ?? $subject->subject_name }}</span>
+                                                                    @include('admin.exam-publishing.partials.unfilled', ['gaps' => $pg['unfilled'][$subject->id] ?? null])</td>
                                                                 <td class="text-center">{{ $subject->credit_hour }}</td>
                                                                 <td class="text-center">{{ $stats['total'] ?? 0 }}</td>
                                                                 <td class="text-center">

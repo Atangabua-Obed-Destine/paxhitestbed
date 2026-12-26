@@ -45,7 +45,7 @@ class ResultsWaiting
 
     /**
      * One row per programme, semester and exam type at one step, newest year first:
-     * {step, next, program, session, semester, type, courses (codes), url}.
+     * {step, next, program, session, semester, type, courses (codes), unfilled (students without a mark), url}.
      */
     public function forUser(User $user): Collection
     {
@@ -100,11 +100,21 @@ class ResultsWaiting
                     'semester' => $semesters[$c->semester_id],
                     'type' => $type,
                     'courses' => $courses->pluck('code')->sort()->values(),
+                    'subject_ids' => $courses->pluck('id')->all(),
+                    'unfilled' => collect(),
                     'url' => route('admin.exam-publishing.index', [
                         'faculty' => $program->faculty_id, 'program' => $program->id, 'session' => $c->session_id,
                         'semester' => $c->semester_id, 'section' => 0, 'type' => $type->id, 'step' => $step,
                     ]),
                 ]);
+            }
+        }
+
+        foreach ($rows->groupBy(fn ($r) => $r->type->id) as $same) {
+            $none = app(UnfilledMarks::class)->in($same->flatMap(fn ($r) => array_map(fn ($id) => ['program' => $r->program->id, 'session' => $r->session->id, 'semester' => $r->semester->id, 'subject' => $id], $r->subject_ids)), $same->first()->type)
+                ->groupBy(fn ($u) => $u->program . '|' . $u->session . '|' . $u->semester);
+            foreach ($same as $r) {
+                $r->unfilled = $none->get($r->program->id . '|' . $r->session->id . '|' . $r->semester->id, collect())->whereIn('subject', $r->subject_ids)->values();
             }
         }
 

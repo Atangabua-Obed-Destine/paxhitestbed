@@ -25,7 +25,9 @@ use App\Models\SubjectMarkingExamState;
 use App\Notifications\ExamPublishingNotification;
 use App\Services\ResultContributionService;
 use App\Services\Academic\ResultsWaiting;
+use App\Services\Academic\UnfilledMarks;
 use App\Services\StaffAssignmentService;
+use App\Traits\AsksAboutUnfilledMarks;
 use App\Traits\ChoosesSemesters;
 use Flasher\Laravel\Facade\Flasher;
 use Illuminate\Http\Request;
@@ -36,7 +38,7 @@ use Illuminate\Support\Facades\Notification;
 
 class ExamPublishingController extends Controller
 {
-    use ChoosesSemesters;
+    use ChoosesSemesters, AsksAboutUnfilledMarks;
 
     protected $title, $route, $view, $path, $access;
 
@@ -317,6 +319,7 @@ class ExamPublishingController extends Controller
                             'subjects' => $publishingData['subjects'],
                             'subject_states' => $publishingData['subject_states'],
                             'subject_stats' => $publishingData['subject_stats'],
+                            'unfilled' => $publishingData['unfilled'],
                             'total_students' => $publishingData['total_students'],
                             'is_final_exam' => $publishingData['is_final_exam'],
                             'ca_published' => $publishingData['ca_published'] ?? true,
@@ -901,6 +904,7 @@ class ExamPublishingController extends Controller
             'students' => $studentData,
             'subject_states' => $subjectStates,
             'subject_stats' => $subjectStats,
+            'unfilled' => $this->unfilledIn(collect($subjectStates)->filter(fn ($st) => ($subjectStats[$st->subject_id]['with_marks'] ?? 0) > 0)->values())->groupBy('subject'),
             'exam_type' => $examType,
             'is_final_exam' => $isFinalExam,
             'ca_exam_types' => $caExamTypes ?? [],
@@ -915,6 +919,7 @@ class ExamPublishingController extends Controller
      */
     public function transition(Request $request, ExamPublishingState $examPublishingState)
     {
+        $this->wayBack($request);
         $request->validate([
             'state' => 'required|string|in:submitted,checked,approved,published',
             'notes' => 'nullable|string|max:500',
@@ -956,8 +961,13 @@ class ExamPublishingController extends Controller
             return redirect()->back();
         }
 
+        $unfilled = $hasMarks ? $this->unfilledIn(collect([$examPublishingState])) : collect();
+        if ($ask = $this->askAboutUnfilled($request, $targetState, $unfilled, (int) $examPublishingState->exam_type_id)) {
+            return $ask;
+        }
+
         try {
-            DB::transaction(function () use ($examPublishingState, $targetState, $request) {
+            DB::transaction(function () use ($examPublishingState, $targetState, $request, $unfilled) {
                 $fromState = $examPublishingState->workflow_state;
                 $userId = Auth::guard('web')->id();
 
@@ -995,7 +1005,7 @@ class ExamPublishingController extends Controller
                     'to_state' => $targetState,
                     'action' => 'transition',
                     'changed_by' => $userId,
-                    'notes' => $request->input('notes'),
+                    'notes' => $this->unfilledNote($request->input('notes'), $unfilled, $request),
                     'changed_at' => now(),
                 ]);
             });
@@ -1032,6 +1042,7 @@ class ExamPublishingController extends Controller
      */
     public function bulkTransition(Request $request)
     {
+        $this->wayBack($request);
         $request->validate([
             'state' => 'required|string|in:submitted,checked,approved,published',
             'notes' => 'nullable|string|max:500',
@@ -1117,12 +1128,19 @@ class ExamPublishingController extends Controller
             }
         }
 
+        // students without a mark: their names first, and nothing changed until the person has chosen
+        [$unfilled, $states, $ask] = $this->reviewUnfilled($request, $targetState, $states);
+        if ($ask) {
+            return $ask;
+        }
+        $subjectIds = $states->pluck('subject_id')->all();
+
         $successCount = 0;
         $failCount = 0;
         $skippedNoMarks = [];
 
         try {
-            DB::transaction(function () use ($states, $subjectIds, $targetState, $request, &$successCount, &$failCount, &$skippedNoMarks, $sectionId) {
+            DB::transaction(function () use ($states, $subjectIds, $targetState, $request, $unfilled, &$successCount, &$failCount, &$skippedNoMarks, $sectionId) {
                 $userId = Auth::guard('web')->id();
 
                 foreach ($states as $state) {
@@ -1165,7 +1183,7 @@ class ExamPublishingController extends Controller
                         'to_state' => $targetState,
                         'action' => 'bulk_transition',
                         'changed_by' => $userId,
-                        'notes' => $request->input('notes') ?? 'Bulk transition',
+                        'notes' => $this->unfilledNote($request->input('notes') ?? 'Bulk transition', UnfilledMarks::ofClass($unfilled, $state), $request),
                         'changed_at' => now(),
                     ]);
 
@@ -1218,6 +1236,7 @@ class ExamPublishingController extends Controller
      */
     public function bulkTransitionMulti(Request $request)
     {
+        $this->wayBack($request);
         $request->validate([
             'state' => 'required|string|in:submitted,checked,approved,published',
             'notes' => 'nullable|string|max:500',
@@ -1305,11 +1324,16 @@ class ExamPublishingController extends Controller
             }
         }
 
+        [$unfilled, $states, $ask] = $this->reviewUnfilled($request, $targetState, $states);
+        if ($ask) {
+            return $ask;
+        }
+
         $successCount = 0;
         $skippedNoMarks = [];
 
         try {
-            DB::transaction(function () use ($states, $targetState, $request, &$successCount, &$skippedNoMarks) {
+            DB::transaction(function () use ($states, $targetState, $request, $unfilled, &$successCount, &$skippedNoMarks) {
                 $userId = Auth::guard('web')->id();
 
                 foreach ($states as $state) {
@@ -1352,7 +1376,7 @@ class ExamPublishingController extends Controller
                         'to_state' => $targetState,
                         'action' => 'bulk_transition_multi',
                         'changed_by' => $userId,
-                        'notes' => $request->input('notes') ?? 'Multi-program bulk transition',
+                        'notes' => $this->unfilledNote($request->input('notes') ?? 'Multi-program bulk transition', UnfilledMarks::ofClass($unfilled, $state), $request),
                         'changed_at' => now(),
                     ]);
 
@@ -1431,6 +1455,36 @@ class ExamPublishingController extends Controller
             });
 
         return response()->json($logs);
+    }
+
+    /** Students without a mark in the classes of these publishing states (one exam type). */
+    protected function unfilledIn(Collection $states): Collection
+    {
+        $type = ExamType::find(optional($states->first())->exam_type_id);
+
+        return !$type ? collect() : app(UnfilledMarks::class)->in($states->map(fn ($st) => ['program' => $st->program_id, 'session' => $st->session_id,
+            'semester' => $st->semester_id, 'section' => $st->section_id, 'subject' => $st->subject_id]), $type);
+    }
+
+    /**
+     * Several courses at once: [students without a mark, the states to go on with, what to answer instead].
+     * Courses without any mark are skipped further on and are not asked about.
+     */
+    protected function reviewUnfilled(Request $request, string $targetState, Collection $states): array
+    {
+        $begun = $states->filter(fn ($st) => $this->subjectHasMarks($st))->values();
+        $unfilled = $this->unfilledIn($begun);
+        if ($unfilled->isEmpty()) {
+            return [$unfilled, $states, null];
+        }
+        $complete = $begun->filter(fn ($st) => UnfilledMarks::ofClass($unfilled, $st)->isEmpty())->values();
+        if ($request->boolean('unfilled_skip') && $complete->isNotEmpty()) {
+            Flasher::addInfo(__('Left out, because students have no mark: :codes', ['codes' => $unfilled->pluck('code')->unique()->implode(', ')]), __('Information'));
+
+            return [collect(), $complete, null];
+        }
+
+        return [$unfilled, $states, $this->askAboutUnfilled($request, $targetState, $unfilled, (int) $begun->first()->exam_type_id, $begun->count(), $begun->count() - $complete->count())];
     }
 
     /**

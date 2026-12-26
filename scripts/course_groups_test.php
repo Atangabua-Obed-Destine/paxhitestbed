@@ -214,7 +214,11 @@ try {
         ->whereIn('m.subject_id', [$age->id, $mgt->id])->where('s.exam_type_id', $ca)->update(['s.workflow_state' => 'draft']);
     DB::table('subject_markings')->whereIn('subject_id', [$age->id, $mgt->id])->update(['workflow_state' => 'draft']);
     $before = DB::table('subject_markings')->whereIn('subject_id', [$age->id, $mgt->id])->pluck('id')->all();
-    $call('POST', '/admin/exam/subject-marking-bulk-transition', ['state' => 'submitted', 'exam_type_id' => $ca, 'subject_id' => $age->id, 'program_id' => 1, 'session_id' => 2, 'cross_program' => 1]);
+    $move = ['state' => 'submitted', 'exam_type_id' => $ca, 'subject_id' => $age->id, 'program_id' => 1, 'session_id' => 2, 'cross_program' => 1];
+    $page = $call('POST', '/admin/exam/subject-marking-bulk-transition', $move)->original ?? null;
+    if ($page instanceof Illuminate\View\View && ($asked = $page->getData()['review'] ?? null)) { // students without a mark: the page asks first (see unfilled_marks_test)
+        $call('POST', '/admin/exam/subject-marking-bulk-transition', $move + ['unfilled_ok' => $asked['sign'], 'unfilled_reason' => 'marks still awaited']);
+    }
     $moved = DB::table('subject_marking_exam_states as s')->join('subject_markings as m', 'm.id', 's.subject_marking_id')
         ->whereIn('m.subject_id', [$age->id, $mgt->id])->where('s.exam_type_id', $ca)->where('s.workflow_state', 'submitted')->distinct()->pluck('m.subject_id');
     check('submitting the group moves both programmes\' marks on their own courses', $moved->contains($age->id) && $moved->contains($mgt->id), $moved->toJson() . ' ' . $errors());

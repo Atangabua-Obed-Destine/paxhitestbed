@@ -295,6 +295,9 @@ try {
         $send('POST', "/admin/exam/senate-deliberation/{$d->id}/program-decision", ['program_deliberation_id' => $pd->id, 'decision' => 'approved_with_conditions', 'remarks' => 'Approved']);
         step('F', 'the senate approves the programme', SenateDeliberation::approvedFor($program->id, $sessionId, $semesterId), $flashText());
         $res = $send('POST', "/admin/exam/exam-publishing/{$finalState->id}/transition", ['state' => 'published']);
+        if (($asks = $res->original ?? null) instanceof Illuminate\View\View && ($asked = $asks->getData()['review'] ?? null)) { // students without a mark: the page asks first (see unfilled_marks_test)
+            $send('POST', "/admin/exam/exam-publishing/{$finalState->id}/transition", ['state' => 'published', 'unfilled_ok' => $asked['sign'], 'unfilled_reason' => 'marks still awaited']);
+        }
         step('F', 'now the Final results publish', ExamPublishingState::find($finalState->id)->workflow_state === ExamPublishingState::STATE_PUBLISHED, $flashText());
         if ($sm) {
             DB::table('subject_markings')->where('id', $sm->id)->update(['workflow_state' => SubjectMarking::STATE_APPROVED]);

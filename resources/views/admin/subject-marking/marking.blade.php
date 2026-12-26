@@ -763,9 +763,9 @@
                             html += '<strong class="text-primary">' + log.action + '</strong>';
                             html += '<small class="text-muted"><i class="far fa-clock"></i> ' + log.date + '</small>';
                             html += '</div>';
-                            html += '<div class="small text-dark mt-1"><i class="far fa-user"></i> ' + log.user + '</div>';
+                            html += '<div class="small text-dark mt-1"><i class="far fa-user"></i> ' + $('<i>').text(log.user).html() + '</div>';
                             if(log.note) {
-                                html += '<div class="mt-1 p-2 bg-light rounded text-muted small"><em>Note: ' + log.note + '</em></div>';
+                                html += '<div class="mt-1 p-2 bg-light rounded text-muted small"><em style="white-space: pre-line">Note: ' + $('<i>').text(log.note).html() + '</em></div>';
                             }
                             html += '</div>';
                         });

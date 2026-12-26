@@ -28,7 +28,7 @@ class PerformanceFindings
      * Groups: marks (put right before publishing), courses, students, good.
      */
     public const KINDS = [
-        'empty' => ['marks', 'bad', 'Published without a mark', 'Nobody typed a mark or recorded an absence, so the transcript shows 0 and the course counts as failed. Type the mark and publish it again.'],
+        'empty' => ['marks', 'bad', 'Published without a mark', 'Nobody typed the CA or the final exam mark, or recorded an absence, so that part counts as 0 in the result. Type the mark and publish it again.'],
         'changed' => ['marks', 'bad', 'Marks changed after they were passed on', 'Typed again after the sheet was submitted or checked. Check them again before they go further.'],
         'same' => ['marks', 'bad', 'Many students with the same mark', 'A copied column looks like this. Compare with the scripts.'],
         'missing' => ['marks', 'warn', 'Marks missing', 'Published like this, these students have no result in the course.'],

@@ -363,8 +363,8 @@ class Performance
             $r->has = $value !== null && !$r->held;
             $r->mark = $r->has ? round($value, 2) : null;
             $r->passed = $r->has ? round($value) >= $r->pass_at : null;
-            // out as a 0 that nobody gave: no mark typed, no absence recorded
-            $r->empty = $r->has && $r->step === 4 && !$old && (float) $r->total === 0.0 && $r->ca_mark === null && $r->final_mark === null && !$r->absent;
+            // out with a part nobody marked: no mark typed, no absence recorded (the rule of UnfilledMarks)
+            $r->empty = $r->has && $r->step === 4 && !$old && ($weight['ca'] > 0 && $this->unmarked($sat->where('is_final', 0)) || $weight['final'] > 0 && $this->unmarked($sat->where('is_final', 1)));
             $rows->push($r);
         }
 
@@ -382,6 +382,11 @@ class Performance
             'percent' => $given->isEmpty() || $outOf <= 0 ? null : round($given->sum(fn ($x) => (float) $x->achieve_marks) / $outOf * 100, 2),
             'absent' => $given->isEmpty() && $exams->isNotEmpty() && $exams->every(fn ($x) => (int) $x->attendance === 2),
         ];
+    }
+
+    private function unmarked(Collection $exams): bool
+    {
+        return $exams->contains(fn ($x) => $x->achieve_marks === null && (int) $x->attendance !== 2) || $exams->isEmpty() && !$this->isResit();
     }
 
     private function ready(object $r, array $weight): bool
