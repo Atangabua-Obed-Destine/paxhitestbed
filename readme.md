@@ -40,6 +40,9 @@ How the figures are counted:
 - **Way of paying** is the one recorded with the payment. It is never guessed: a
   fee paid in two ways has a line for each in the daybook, and a payment no
   receipt speaks for has none.
+- **Entries reversed** counts a correction in the month it was made in, once. An entry
+  taken back in a later month leaves the count of its own month alone, also among the
+  entries added after that month had ended.
 - **Staff cost** is the salaries paid for the month, with the employer's share and
   before loan repayments are taken off. **Taxes and social insurance** is what was
   kept back and not yet paid over on the last day of the month.

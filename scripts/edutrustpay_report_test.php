@@ -152,4 +152,21 @@ school(function (EtpSchool $s) {
     check('not in August either', ! $goes($whole));
     $s->close('2019-06');
     check('until something in it does change', $goes($whole));
+
+    echo "\n== Entries taken back after their month was closed ==\n";
+    $kept = fn (string $month) => array_diff_key($report($month)['integrity'], ['ledger_hash' => 0, 'audit_events' => 0]);
+    $first = $s->entry('2018-12-10', ['cash' => 7000, 'sales' => -7000]);
+    $late = $s->entry('2018-12-12', ['cash' => 8000, 'sales' => -8000], more: ['created_at' => '2019-01-15 10:00:00']);
+    $s->reverse($s->entry('2018-12-14', ['cash' => 9000, 'sales' => -9000], more: ['created_at' => '2019-01-15 10:00:00']), '2018-12-14');
+    check('one taken back within the month is one correction, and no late entry', $kept('2018-12') === ['backdated_entries' => 1, 'reversals' => 1], $kept('2018-12'));
+    $s->close('2018-12');
+    $december = $file('2018-12');
+    $before = $kept('2019-03');
+    $s->reverse($first, '2019-03-20');
+    $s->reverse($late, '2019-03-21');
+    check('the closed month says the same as before', $kept('2018-12') === ['backdated_entries' => 1, 'reversals' => 1], $kept('2018-12'));
+    check('and does not go again', ! $goes($december));
+    check('the month they were taken back in counts them', $kept('2019-03') === ['backdated_entries' => $before['backdated_entries'], 'reversals' => $before['reversals'] + 2], [$before, $kept('2019-03')]);
+    $s->entry('2018-12-31', ['cash' => 1, 'sales' => -1]);
+    check('an entry put into it does send it again', $goes($december) && $kept('2018-12')['backdated_entries'] === 1, $kept('2018-12'));
 });

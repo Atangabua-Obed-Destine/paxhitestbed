@@ -149,11 +149,16 @@ class LedgerSummaryService
         return 'sha256:'.hash('sha256', $material);
     }
 
+    /**
+     * Entries dated in the month that take back another one. The entry taken back
+     * is not counted: it may be of a month long closed, and what is said of that
+     * month must not change the day somebody corrects it.
+     */
     public function reversals(): int
     {
         return (int) JournalEntry::query()
             ->whereBetween('entry_date', [$this->start, $this->end])
-            ->where(fn ($q) => $q->where('is_reversed', 1)->orWhere('reference_type', 'like', '%reversal%'))
+            ->whereNotNull('reversed_entry_id')
             ->count();
     }
 
@@ -168,15 +173,18 @@ class LedgerSummaryService
      *
      * Reversals are excluded because TransactionAutoMapService::reversalPlacement()
      * deliberately dates a reversal to the original entry while its period is
-     * still open, so counting them would be counting correct behaviour.
+     * still open, so counting them would be counting correct behaviour. An entry
+     * taken back within the month goes with its reversal: together they come to
+     * nothing. One taken back in a later month stays counted, as it was when the
+     * month was closed.
      */
     public function lateEntries(): int
     {
         return (int) JournalEntry::query()
             ->whereBetween('entry_date', [$this->start, $this->end])
             ->where('created_at', '>', Carbon::parse($this->end)->endOfDay())
-            ->where('is_reversed', 0)
-            ->where(fn ($q) => $q->whereNull('reference_type')->orWhere('reference_type', 'not like', '%reversal%'))
+            ->whereNull('reversed_entry_id')
+            ->whereNotIn('id', JournalEntry::query()->whereNotNull('reversed_entry_id')->where('entry_date', '<=', $this->end)->select('reversed_entry_id'))
             ->count();
     }
 
