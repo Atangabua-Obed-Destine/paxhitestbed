@@ -76,8 +76,13 @@ class ResitFeeService
             return;
         }
 
-        $resitRequest->fee_amount = $fee->fee_amount;
-        $resitRequest->payment_status = $this->mapFeeStatus($fee);
+        if ((int) $fee->status === 3 && $resitRequest->payment_status === ResitRequest::PAYMENT_WAIVED) {
+            // the school waived it: cancelling the fee leaves it waived, with nothing to pay
+            $resitRequest->fee_amount = 0;
+        } else {
+            $resitRequest->fee_amount = $fee->fee_amount;
+            $resitRequest->payment_status = $this->mapFeeStatus($fee);
+        }
 
         $resitRequest->save();
 

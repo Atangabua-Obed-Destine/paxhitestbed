@@ -416,9 +416,20 @@
         @elseif(isset($selected_session) && isset($selected_semester))
         <div class="row">
             <div class="col-md-12">
+                @if(isset($still_owed) && $still_owed->isNotEmpty())
+                <div class="alert alert-warning">
+                    <b>{{ __('No failed course in this semester, but you still have to pass:') }}</b>
+                    <ul class="mb-0 mt-1" style="padding-left:18px">
+                        @foreach($still_owed as $owed)
+                        <li>{{ $owed['subject_code'] }} {{ $owed['subject_title'] }} ({{ $owed['from_semester'] }} {{ $owed['from_session'] }}){{ $owed['awaiting_resit'] ? ', ' . __('waiting for the resit') : '' }}</li>
+                        @endforeach
+                    </ul>
+                </div>
+                @else
                 <div class="alert alert-success">
                     <i class="fas fa-check-circle"></i> {{ __('Congratulations! You have no failed courses for the selected session and semester.') }}
                 </div>
+                @endif
             </div>
         </div>
         @elseif(isset($failed_courses) && !$is_resit_semester && !($is_recorded_year ?? false))
@@ -483,6 +494,7 @@
                                                 };
                                             @endphp
                                             <span class="badge badge-{{ $badge_class }}">{{ ucfirst(str_replace('_', ' ', $state)) }}</span>
+                                            @if($state === 'completed' && $req->outcome)<br><small class="{{ $req->outcome === 'passed' ? 'text-success' : 'text-danger' }}">{{ $req->outcome === 'passed' ? __('Passed') : __('Not passed') }}</small>@endif
                                         </td>
                                         <td>
                                             @php
@@ -497,7 +509,7 @@
                                                 };
                                             @endphp
                                             <span class="badge badge-{{ $payment_badge }}">{{ ucfirst($payment) }}</span>
-                                            @if($req->fee_amount > 0)
+                                            @if($req->fee_amount > 0 && $payment !== 'waived')
                                             <br><small>{{ number_format($req->fee_amount, 0) }} {!! $setting->currency_symbol ?? 'XAF' !!}</small>
                                             @endif
                                         </td>

@@ -144,6 +144,11 @@ class ResitController extends Controller
             $data['existing_requests'] = collect();
         }
         
+        // Owed on the whole programme, so that one clean semester does not read as "all clear"
+        $data['still_owed'] = $currentEnrollment
+            ? app(\App\Services\Academic\OutstandingCourses::class)->forEnrollment($currentEnrollment)
+            : collect();
+
         // If session and semester are selected, get the enrollment and failed courses
         if ($data['selected_session'] && $data['selected_semester']) {
             // Get enrollment for selected session/semester (must be from current program)

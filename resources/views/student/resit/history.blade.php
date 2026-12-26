@@ -96,6 +96,7 @@
                                             <span class="badge badge-pill badge-{{ $badge_class }}">
                                                 {{ ucfirst(str_replace('_', ' ', $state)) }}
                                             </span>
+                                            @if($state === 'completed' && $request->outcome)<br><small class="{{ $request->outcome === 'passed' ? 'text-success' : 'text-danger' }}">{{ $request->outcome === 'passed' ? __('Passed') : __('Not passed') }}</small>@endif
                                             @if($request->state_changed_at)
                                             <br><small class="text-muted">{{ $request->state_changed_at->format('d M Y') }}</small>
                                             @endif
@@ -117,7 +118,7 @@
                                             </span>
                                         </td>
                                         <td>
-                                            @if($request->fee_amount > 0)
+                                            @if($request->fee_amount > 0 && $payment !== 'waived')
                                                 {{ number_format($request->fee_amount, 2) }} {!! $setting->currency_symbol ?? '' !!}
                                             @else
                                                 <span class="text-muted">N/A</span>
