@@ -39,7 +39,8 @@ How the figures are counted:
   reversal is a line with a minus.
 - **Way of paying** is the one recorded with the payment. It is never guessed: a
   fee paid in two ways has a line for each in the daybook, and a payment no
-  receipt speaks for has none.
+  receipt speaks for has none. Of a payment without a receipt the way is known only
+  while it is the last one on its fee.
 - **Entries reversed** counts a correction in the month it was made in, once. An entry
   taken back in a later month leaves the count of its own month alone, also among the
   entries added after that month had ended.
@@ -75,14 +76,20 @@ In this system:
 - A closed month stays as it was closed, as in the ledger. A payment cancelled
   after its month was closed counts until the day it was cancelled, and one typed
   with a day in a closed month counts from the day it was typed. So a payment
-  cancelled and typed again is never counted twice. While the month is open, a
-  payment counts on its own day, and one cancelled was never there.
+  cancelled, and then typed again with a day in a closed month, is never counted
+  twice. While the month is open, a payment counts on its own day, and one cancelled
+  was never there.
 - When a payment of a closed month is typed again with a day in a month still open,
   the ledger has both until the day of the cancellation. A payment typed on the same
   fee within seven days after a cancellation is taken for the one that replaces it, and
   the first then counts only until the day of the new one. Typed before the
   cancellation, more than seven days after it, or on another fee, it is a payment of
   its own, and both count until the day of the cancellation.
+- The budget sheet does not keep to that: it follows the school's own budget page,
+  which counts a fee payment on its own day whether the month is closed or not. When a
+  payment of a closed month is cancelled, typed again or typed late, the budget sheets
+  from that month on change and go again. The report and the daybook of the closed
+  month do not. The last row of the sheet takes the difference off.
 - Money from before the system is typed here with its own day and way of paying,
   so it cannot be told from other payments and is in `cash_share` too.
 - When more than a fifth of the money has no known way of paying
