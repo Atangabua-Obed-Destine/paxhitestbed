@@ -156,6 +156,7 @@
     </style>
 </head>
 <body>
+    @include('partials.loading-screen')
 
     @yield('content')
 

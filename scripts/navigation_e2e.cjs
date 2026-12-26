@@ -38,7 +38,11 @@ const check = (label, ok, detail) => { ok ? passed++ : failed++; console.log(`  
     const fr = () => p.frameLocator('#ws-frames iframe.on');
     const look = () => p.evaluate(() => {
         const vis = d => !!d.querySelector('#app-loading.is-visible');
-        const slowOf = d => { const s = d.querySelector('.app-loading__slow'); return s && !s.hidden ? s.textContent.replace(/\s+/g, ' ').trim() : ''; };
+        const slowOf = d => {    // what the card says, once it says more than "One moment"
+            const s = d.querySelector('#app-loading.is-visible'); if (!s || (!s.querySelector('.app-loading__more').textContent && s.querySelector('.app-loading__slow').hidden)) return '';
+            return [...s.querySelectorAll('.app-loading__word, .app-loading__more, .app-loading__slow:not([hidden]) button:not([hidden])')].map(x => x.textContent.trim()).join(' ');
+        };
+        const box = document.querySelector('#app-loading').getBoundingClientRect(), area = document.querySelector('#ws-frames').getBoundingClientRect();
         const f = document.querySelector('#ws-frames iframe.on');
         let d = null; try { d = f.contentDocument; } catch (e) { /* none */ }
         return {
@@ -50,6 +54,8 @@ const check = (label, ok, detail) => { ok ? passed++ : failed++; console.log(`  
             here: d ? f.contentWindow.location.pathname + f.contentWindow.location.search : '',
             loading: vis(document) || (d ? vis(d) : false),
             slow: slowOf(document) || (d ? slowOf(d) : ''),
+            only: ['left', 'top', 'width', 'height'].every(k => Math.abs(box[k] - area[k]) < 2),     // it covers the tab, and nothing else
+            bar: document.querySelector('#app-loading-bar').className.includes('is-go'),
             backOff: document.querySelector('[data-ws=back]').disabled,
         };
     });
@@ -116,7 +122,7 @@ const check = (label, ok, detail) => { ok ? passed++ : failed++; console.log(`  
     await menu('Reports', 'Audit Trails'); s = await until(s => /audit/.test(s.here) && !s.loading);
     const audit = s.here;
     const depth = await p.evaluate(() => history.length);
-    await fr().locator('form[action*="audit"] button[type=submit]').first().evaluate(b => b.click());   // in a folded panel
+    await fr().locator('#auForm button.eq-btn-primary').first().evaluate(b => b.click());   // in a folded panel
     s = await until(s => s.here.startsWith(audit + '?') && !s.loading);
     check('a filter form answers in its tab', s.here.startsWith(audit + '?') && s.urls.filter(u => u.startsWith(audit)).length === 1, s);
     await fr().locator('body').evaluate((b, u) => { b.ownerDocument.defaultView.location.href = u + '?page=2'; }, audit);
@@ -134,20 +140,49 @@ const check = (label, ok, detail) => { ok ? passed++ : failed++; console.log(`  
     let t0 = Date.now(); await menu('Academic', 'Courses');
     const at = async sec => { await sleep(Math.max(0, sec * 1000 - (Date.now() - t0))); return look(); };
     s = await at(2); check('the loading screen is up at once', s.loading && !s.slow, s);
-    s = await at(12); check('after 10 seconds it says the connection is slow', s.loading && /seems slow/.test(s.slow) && /Stop waiting/.test(s.slow), s);
+    check('over that tab only, with a bar at the top', s.only && s.bar, s);
+    await tab('Audit'); s = await until(s => !s.loading, 1500);
+    check('another tab can be used meanwhile', /Audit/.test(s.on) && !s.loading && s.here === audit, s);
+    await p.click('#ws-titlebar .ws-top:has-text("Students")'); await tab('Courses'); await sleep(300); s = await look();
+    check('and the one that is loading says so when you return', /Courses|Loading|…/.test(s.on) && s.loading && s.tabBusy, s);
+    s = await at(8); check('soon it says the page is on its way', /Nearly there/.test(s.slow) && !/Stop/.test(s.slow), s.slow);
+    s = await at(16); check('after 12 seconds it offers to try again, or to stop', s.loading && /This takes long/.test(s.slow) && /Try again Stop waiting/.test(s.slow), s);
     if (SHOTS) await p.screenshot({ path: SHOTS + '/slow-page.png' });
-    s = await at(17); check('it is still there after 15 seconds', s.loading && s.tabBusy, s);
+    s = await at(18); check('it is still there after 15 seconds', s.loading && s.tabBusy, s);
     s = await at(23); check('and after 20', s.loading && s.tabBusy, s);
     s = await until(s => s.here === COURSES && !s.loading, 20000);
     check('until the screen arrives', s.here === COURSES && !s.loading && !s.tabBusy, s);
 
     await p.click('#ws-tabs .ws-tab.active .ws-x'); await sleep(400);
     await tab('Audit'); await sleep(300);
-    t0 = Date.now(); await menu('Academic', 'Courses'); await at(11);
-    await p.click('#app-loading .app-loading__slow button'); s = await until(s => !s.loading, 3000);
+    t0 = Date.now(); await menu('Academic', 'Courses'); await at(13);
+    await p.click('#app-loading .app-loading__stop'); s = await until(s => !s.loading, 3000);
     check('"Stop waiting" returns to the screen you were on', /Audit/.test(s.on) && s.here === audit && !s.loading, s);
     t0 = Date.now(); await menu('Academic', 'Courses'); await at(1.5); await back(); s = await until(s => !s.loading, 3000);
     check('so does Back while it loads', s.here === audit && !s.loading, s);
+    await menu('Academic', 'Courses'); await sleep(900); await p.keyboard.press('Escape'); s = await until(s => !s.loading, 3000);
+    check('and Escape, though the empty tab has the keys', s.here === audit && !s.loading, s);
+    hold = 60000; t0 = Date.now(); await menu('Academic', 'Courses'); await at(13); hold = 0;
+    await p.click('#app-loading .app-loading__again'); s = await until(s => s.here === COURSES && !s.loading, 12000);
+    check('"Try again" asks for it once more', s.here === COURSES && !s.loading && !s.tabBusy && s.tabs.length === 3, s);
+    await p.click('#ws-tabs .ws-tab.active .ws-x'); await sleep(400); await tab('Audit'); await sleep(300);
+
+    let asks = 0; hold = 2500;
+    await ctx.route(/\/admin\/navigation-test-page/, async r => { asks++; await sleep(hold); r.fulfill({ status: 200, contentType: 'text/html', body: '<title>Next | x</title><body><div class="pcoded-main-container">Next</div></body>' }).catch(() => {}); });
+    await fr().locator('.pcoded-content').evaluate(el => el.insertAdjacentHTML('afterbegin', '<a id="nt-link" class="btn btn-info" href="/admin/navigation-test-page">Go</a><a id="nt-new" class="btn btn-info" target="_blank" href="/admin/navigation-test-page?new=1">New</a>'));
+    const rings = id => fr().locator('#' + id).evaluate(a => [a.getAttribute('data-going'), a.textContent]);
+    let windows = 0; ctx.on('page', n => { windows++; n.close().catch(() => {}); });
+    for (let i = 0; i < 3; i++) await fr().locator('#nt-new').evaluate(a => a.click());
+    await sleep(700);
+    check('one press opens one window, and what was pressed has a ring', windows === 1 && (await rings('nt-new'))[0] === 'ring' && !(await look()).loading, { windows });
+    await sleep(2300); check('which goes away', (await rings('nt-new'))[0] === null);
+    asks = 0;
+    for (let i = 0; i < 3; i++) await fr().locator('#nt-link').evaluate(a => a.click());
+    await sleep(500); s = await look(); const rung = await rings('nt-link');
+    check('a link pressed three times asks once, with a ring beside its words', asks === 1 && s.loading && rung[0] === 'ring' && rung[1] === 'Go', { asks, rung, s });
+    if (SHOTS) await p.screenshot({ path: SHOTS + '/moment.png' });
+    s = await until(s => /navigation-test-page/.test(s.here) && !s.loading); check('and arrives', /navigation-test-page/.test(s.here), s);
+    await back(); s = await until(s => s.here === audit && !s.loading);
     hold = 0;
 
     console.log('Something sent');
@@ -168,7 +203,7 @@ const check = (label, ok, detail) => { ok ? passed++ : failed++; console.log(`  
     t0 = Date.now(); await fr().locator('#nt-go').dblclick();
     s = await at(3); let f = await form();
     check('the screen is up and the button locked', s.loading && f.off === true, { s, f });
-    s = await at(12); check('it says not to send again', /do not send it again/.test(s.slow), s.slow);
+    s = await at(13); check('it says not to send again', /do not send it again/.test(s.slow), s.slow);
     if (SHOTS) await p.screenshot({ path: SHOTS + '/slow-form.png' });
     s = await at(17); f = await form();
     check('the button is still locked after 15 seconds', f.off === true && s.loading, f);
@@ -184,8 +219,9 @@ const check = (label, ok, detail) => { ok ? passed++ : failed++; console.log(`  
     await sleep(2500); s = await look(); f = await form();
     check('no answer: what was typed is still there, and it says so', f.typed === '7500' && !f.off && !s.loading && /No answer came back/.test(f.note), { s, f });
     if (SHOTS) await p.screenshot({ path: SHOTS + '/lost-form.png' });
-    answer = 'hold'; await putForm(); await fr().locator('#nt-in').fill('1'); t0 = Date.now(); await fr().locator('#nt-go').click(); await at(11);
-    await fr().locator('.app-loading__slow button').click(); await sleep(400); f = await form(); s = await look();
+    answer = 'hold'; await putForm(); await fr().locator('#nt-in').fill('1'); t0 = Date.now(); await fr().locator('#nt-go').click(); await at(13);
+    check('nothing offers to send it again', await fr().locator('.app-loading__again').isHidden());
+    await fr().locator('.app-loading__stop').click(); await sleep(400); f = await form(); s = await look();
     check('stopping frees the button and warns', !f.off && !s.loading && /may already have been saved/.test(f.note), f);
     s = await until(s => /navigation-test-post/.test(s.here), 15000);
     check('and the answer is still let in when it comes', /navigation-test-post/.test(s.here), s);
@@ -209,7 +245,7 @@ const check = (label, ok, detail) => { ok ? passed++ : failed++; console.log(`  
     await ctx.route(/navigation-test-get/, async r => { await sleep(3000); r.fulfill({ status: 200, body: '{}' }); });
     await fr().locator('#nt-busy').click(); await fr().locator('#nt-busy').click({ force: true }); await sleep(700);
     const busy = () => fr().locator('body').evaluate(b => { const d = b.ownerDocument; return { bar: !d.querySelector('.app-progress').hidden, held: d.getElementById('nt-busy') && d.getElementById('nt-busy').classList.contains('is-working'), n: d.defaultView.__n }; });
-    let w = await busy(); check('a bar runs and the button spins', w.bar && w.held, w);
+    let w = await busy(); check('a bar runs and the button has a ring, its words still there', w.bar && w.held && (await rings('nt-busy')).join() === 'ring,Fetch', w);
     check('a second press is not taken', w.n === 1, w);
     if (SHOTS) await p.screenshot({ path: SHOTS + '/progress.png' });
     await sleep(3200); w = await busy(); check('until the answer is in', !w.bar && !w.held, w);
@@ -221,7 +257,7 @@ const check = (label, ok, detail) => { ok ? passed++ : failed++; console.log(`  
     await ctx.route(/data-migration\/template\/students/, async r => { await sleep(3000); r.continue().catch(() => {}); });
     const file = p.waitForEvent('download', { timeout: 30000 }).catch(() => null);
     await fr().locator('a[href*="template/students"]').first().click();
-    await sleep(1200); s = await look(); check('a file shows the loading screen while it is prepared', s.loading, s);
+    await sleep(1200); s = await look(); check('a file says that it is being prepared', s.loading && /Preparing your file/.test(s.slow), s);
     const got = await file; await sleep(900); s = await look();
     check('the file arrives', !!got);
     check('and closes it, leaving the page where it was', !s.loading && !s.tabBusy && s.here === dm, s);

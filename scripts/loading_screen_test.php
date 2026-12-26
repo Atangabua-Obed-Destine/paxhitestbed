@@ -3,9 +3,10 @@
  * The loading screen, and one click meaning one action.
  *
  * A screen that says a click landed is easy; the work is knowing when not to
- * show it. A download, a new tab or a print popup leaves the page exactly where
- * it is, so a screen shown on those clicks would never go away — worse than
- * showing nothing at all. Most of this suite is that list.
+ * show it. A new tab, a stored file or a print popup leaves the page exactly
+ * where it is, so a screen shown on those clicks would never go away — worse
+ * than showing nothing at all. Most of this suite is that list. A file made by
+ * the application is different: its coming closes the screen.
  *
  * Behaviour like this only exists in a browser, so the cases are driven in
  * headless Chrome against the real partial, as the layouts include it.
@@ -68,12 +69,20 @@ $render = function (string $url) use ($kernel) {
 [$status, $dashboard] = $render('/admin/dashboard');
 
 check('an admin page carries it', $status === 200 && str_contains($dashboard, 'id="app-loading"'), "status $status");
-check('it names the product and the school',
-    str_contains($dashboard, 'EduTrust') && str_contains($dashboard, institution_name()));
+check('with the school\'s badge', str_contains($dashboard, 'alt="" width="34"') && str_contains($dashboard, (string) App\Support\AppIcons::url(192)));
 check('and it starts out of the way', !str_contains($dashboard, 'app-loading is-visible'));
+check('once', substr_count($dashboard, 'id="app-loading"') === 1);
 
-$studentLayout = file_get_contents(__DIR__ . '/../resources/views/student/layouts/master.blade.php');
-check('the student portal includes it too', str_contains($studentLayout, "@include('partials.loading-screen')"));
+foreach (['admin/layouts/master', 'student/layouts/master', 'auth/layouts/master', 'auth/layouts/staff-master', 'auth/layouts/student-master', 'auth/2fa-verify',
+    'web/student/2fa-verify', 'application/portal/layout', 'application/apply', 'errors/403', 'errors/404'] as $layout) {
+    $source = file_get_contents(__DIR__ . "/../resources/views/{$layout}.blade.php");
+    check("first thing on the page: {$layout}", preg_match("/<body[^>]*>\\s*@include\\('partials\\.loading-screen'\\)/", $source) === 1);
+}
+Auth::guard('web')->logout();
+foreach (['/admin/login', '/student/login', '/application/login'] as $url) {
+    [$status, $html] = $render($url);
+    check("the sign-in page {$url} has it", $status === 200 && substr_count($html, 'id="app-loading"') === 1, "status $status");
+}
 
 // ---------------------------------------------------------------------------
 
@@ -83,6 +92,7 @@ echo "\n== What a click does, in a browser ==\n";
 $screen = view('partials.loading-screen')->render();
 $page = <<<HTML
 <!DOCTYPE html><html><head><meta charset="utf-8"><title>cases</title></head><body>
+{$screen}
 <a id="normal" href="/admin/fees-student-report">ordinary</a>
 <a id="newtab" href="/admin/dashboard" target="_blank">new tab</a>
 <a id="download" href="/admin/transcript/marksheet-download/45?enrollment_id=132">download</a>
@@ -92,7 +102,10 @@ $page = <<<HTML
 <a id="optout" class="js-no-loading" href="/admin/dashboard">opted out</a>
 <form id="goodform" action="/admin/dashboard" method="get"><input name="q" value="x"><button type="submit" id="goodsubmit">Send</button></form>
 <form id="badform" action="/admin/dashboard" method="get"><input name="needed" required><button type="submit" id="badsubmit">Send</button></form>
-{$screen}
+<a id="saved" href="/uploads/content/notes.docx">a stored file</a>
+<a id="picture" href="/admin/dashboard"><i>i</i></a>
+<form id="upform" action="/admin/dashboard" method="post"><input type="file" id="upfile" name="f"><button type="submit" id="upsubmit">Send</button></form>
+<form id="saveform" action="/admin/dashboard" method="post"><button type="submit" id="savesubmit">Save</button></form>
 <a id="refused" href="/admin/dashboard">called off</a>
 <script>
 // Nothing here really leaves: the move is stopped, but the page's own handlers
@@ -111,9 +124,11 @@ window.runCases = async function () {
         await wait(20);
         out[name] = window.visible();
     }
-    await clickCase('ordinary', 'normal');
+    await clickCase('ordinary', 'normal'); out['says'] = document.querySelector('.app-loading__word').textContent;
     await clickCase('newtab', 'newtab');
-    await clickCase('download', 'download');
+    await clickCase('download', 'download'); out['downloadSays'] = document.querySelector('.app-loading__panel').textContent.replace(/\\s+/g, ' ').trim();
+    out['ringed'] = document.getElementById('download').getAttribute('data-going') !== null;
+    await clickCase('saved', 'saved');
     await clickCase('export', 'exportlink');
     await clickCase('hash', 'hash');
     await clickCase('modal', 'modal');
@@ -121,6 +136,15 @@ window.runCases = async function () {
     await clickCase('ctrl', 'normal', {ctrlKey: true});
     await clickCase('middle', 'normal', {button: 1});
     await clickCase('refused', 'refused');
+    window.appLoading.hide(); window.__moves = 0;
+    navigation.addEventListener('navigate', function () { window.__moves++; });
+    for (var n = 0; n < 3; n++) { document.getElementById('normal').click(); await wait(30); }
+    out['threeClicks'] = window.__moves;
+    window.appLoading.hide();
+    out['unringed'] = document.querySelectorAll('[data-going]:not(#newtab):not(#saved)').length === 0;
+    var give = new DataTransfer(); give.items.add(new File(['x'], 'a.txt')); document.getElementById('upfile').files = give.files;
+    document.getElementById('upsubmit').click(); await wait(20);
+    out['uploadSays'] = document.querySelector('.app-loading__panel').textContent.replace(/\\s+/g, ' ').trim();
     window.appLoading.hide(); window.__submits = 0;
     document.getElementById('goodsubmit').click();
     document.getElementById('goodsubmit').click();
@@ -152,12 +176,15 @@ window.runCases = async function () {
     out['quietAtFirst'] = slow.hidden;
     await wait(17000);
     out['stillThere'] = window.visible() && document.getElementById('goodform').hasAttribute('data-sending');
-    out['saysSlow'] = slow.hidden ? '' : slow.textContent.replace(/\\s+/g, ' ').trim();
-    slow.querySelector('button').click();
+    out['saysSlow'] = slow.hidden ? '' : document.querySelector('.app-loading__panel').innerText.replace(/\\s+/g, ' ').trim();
+    document.querySelector('.app-loading__stop').click();
     out['stopCloses'] = !window.visible();
     out['hidingFreesTheForm'] = !document.getElementById('goodform').hasAttribute('data-sending');
     out['stopWarns'] = document.getElementById('app-loading-note').textContent;
-    out['says'] = document.querySelector('.app-loading__panel').textContent.replace(/\\s+/g, ' ').trim();
+    window.appLoading.show('page', {href: '/admin/dashboard'}); await wait(4000);
+    out['pageSoon'] = document.querySelector('.app-loading__panel').innerText.replace(/\\s+/g, ' ').trim();
+    await wait(9000);
+    out['pageLong'] = document.querySelector('.app-loading__panel').innerText.replace(/\\s+/g, ' ').trim();
     return out;
 };
 window.addEventListener('load', function () {
@@ -172,7 +199,7 @@ HTML;
 $casesFile = $work . DIRECTORY_SEPARATOR . 'cases.html';
 file_put_contents($casesFile, $page);
 
-$command = '"' . $chrome . '" --headless=new --disable-gpu --virtual-time-budget=40000 --dump-dom "file:///'
+$command = '"' . $chrome . '" --headless=new --disable-gpu --virtual-time-budget=60000 --dump-dom "file:///'
     . str_replace('\\', '/', $casesFile) . '" 2>NUL';
 $dom = shell_exec($command);
 
@@ -186,8 +213,12 @@ $out = json_decode(html_entity_decode($match[1], ENT_QUOTES), true);
 
 check('an ordinary link shows it', $out['ordinary'] === true);
 check('a link that opens a new tab does not', $out['newtab'] === false);
-check('a download does not — the page stays where it is', $out['download'] === false);
-check('nor does an export', $out['export'] === false);
+check('what was pressed is marked, until it is over', $out['ringed'] === true && $out['unringed'] === true);
+check('a link pressed three times goes once', $out['threeClicks'] === 1, (string) $out['threeClicks']);
+check('sending files says so', str_contains($out['uploadSays'], 'Sending your files'), $out['uploadSays']);
+check('a file made by the application shows it, and says so', $out['download'] === true && str_contains($out['downloadSays'], 'Preparing your file'), $out['downloadSays']);
+check('and an export', $out['export'] === true);
+check('a stored file does not: nothing would say it has come', $out['saved'] === false);
 check('nor a link that goes nowhere (href="#")', $out['hash'] === false);
 check('nor a dialog trigger', $out['modal'] === false);
 check('nor anything opted out with js-no-loading', $out['optout'] === false);
@@ -208,7 +239,7 @@ echo "\n== On a slow line ==\n";
 
 check('it says nothing of slowness at first', $out['quietAtFirst'] === true);
 check('after 17 seconds it is still there, and the form still locked', $out['stillThere'] === true);
-check('and it says so, and offers to stop', str_contains($out['saysSlow'], 'seems slow') && str_contains($out['saysSlow'], 'Stop waiting'), $out['saysSlow']);
+check('and it says so, and offers to stop', str_contains($out['saysSlow'], 'Please do not send it again') && str_contains($out['saysSlow'], 'Stop waiting') && !str_contains($out['saysSlow'], 'Try again'), $out['saysSlow']);
 check('stopping closes it', $out['stopCloses'] === true);
 check('and warns that it may have been saved', str_contains($out['stopWarns'], 'may already have been saved'), $out['stopWarns']);
 
@@ -223,9 +254,9 @@ check('and closing it frees the form to be sent again', $out['hidingFreesTheForm
 
 echo "\n== What it says ==\n";
 
-check('the product, the school, and what is happening',
-    str_contains($out['says'], 'EduTrust') && str_contains($out['says'], institution_name()) && stripos($out['says'], 'Loading') !== false,
-    $out['says']);
+check('at once', $out['says'] === 'One moment', $out['says']);
+check('soon', str_contains($out['pageSoon'], 'Nearly there') && !str_contains($out['pageSoon'], 'Stop waiting'), $out['pageSoon']);
+check('and when it takes long', str_contains($out['pageLong'], 'This takes long') && str_contains($out['pageLong'], 'Try again') && str_contains($out['pageLong'], 'Stop waiting'), $out['pageLong']);
 
 echo "\n$passed passed, $failed failed\n";
 

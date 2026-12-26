@@ -4,20 +4,21 @@
  * Filling a list, saving attendance, a quick task: these talk to the server in
  * the background, and many screens said nothing while they did. This covers
  * all of them at once. While the server works on something a person asked for,
- * a thin bar runs along the top, and the button they pressed turns into a
- * spinner and takes no second press until the answer is back.
+ * a thin bar runs along the top, and the button they pressed gets a turning
+ * ring and takes no second press until the answer is back.
  *
  * Only what follows a person's own action counts: the checks the pages make by
  * themselves (new messages, the session clock) pass unseen. Anything inside
  * [data-no-progress] is left alone.
  *
- * Loaded by partials/loading-screen, which holds the styles and handles the
+ * Loaded by partials/loading-screen, which holds the styles, draws the ring
+ * (appLoading.ring) and handles the
  * other case, going to another page. Without this file nothing breaks.
  */
 (function () {
     'use strict';
 
-    var BAR_MS = 250;           // quick answers never flash the bar
+    var BAR_MS = 120;           // quick answers never flash the bar
     var SLOW_MS = 10000;
     var ACTION_MS = 1000;       // a request this soon after an action belongs to it
     var PRESS_MS = 500;
@@ -85,15 +86,16 @@
     function hold(b) {
         b.appWorking = (b.appWorking || 0) + 1;
         if (b.appWorking > 1) return;
-        if (window.getComputedStyle(b).position === 'static') b.classList.add('is-working-anchor');
         b.classList.add('is-working');
+        window.appLoading.ring(b);
         b.setAttribute('aria-busy', 'true');
     }
 
     function free(b) {
         b.appWorking = Math.max(0, (b.appWorking || 1) - 1);
         if (b.appWorking) return;
-        b.classList.remove('is-working', 'is-working-anchor');
+        b.classList.remove('is-working');
+        window.appLoading.unring(b);
         b.removeAttribute('aria-busy');
     }
 

@@ -204,6 +204,7 @@
     <link rel="stylesheet" href="{{ asset('dashboard/css/application-portal.css') }}?v={{ filemtime(public_path('dashboard/css/application-portal.css')) }}">
 </head>
 <body class="application-form-page">
+    @include('partials.loading-screen')
 
 @isset($applicationSetting)
 <div class="main-body">

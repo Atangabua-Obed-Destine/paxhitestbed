@@ -14,6 +14,7 @@
 </head>
 
 <body>
+    @include('partials.loading-screen')
 
     @php
         // Load announcements for admin portal
@@ -379,8 +380,6 @@
 
     @include('components.activity-bubble', ['portal' => 'staff'])
     @include('partials.whatsapp-send')
-    {{-- Says a click landed, and stops the same form being sent twice. --}}
-    @include('partials.loading-screen')
 
 </body>
 </html>

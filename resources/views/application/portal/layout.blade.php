@@ -124,6 +124,7 @@
     @stack('styles')
 </head>
 <body class="application-portal">
+    @include('partials.loading-screen')
     {{--
         A member of staff signed in as this applicant. Shown on every portal
         page so the session can never be mistaken for the applicant's own, and

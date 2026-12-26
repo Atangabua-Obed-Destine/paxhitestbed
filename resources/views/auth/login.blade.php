@@ -189,11 +189,6 @@
             eye.setAttribute('aria-label', showing ? eye.dataset.show : eye.dataset.hide);
             eye.querySelector('[data-slash]').style.display = showing ? 'none' : '';
         });
-        // One press signs in once: the button waits while the request is on its way.
-        document.getElementById('sl-form').addEventListener('submit', function (e) {
-            var b = e.target.querySelector('.sl-submit');
-            setTimeout(function () { b.disabled = true; }, 0);
-        });
     })();
 </script>
 @endsection
