@@ -276,6 +276,26 @@ school(function (EtpSchool $s) {
     check('it was never there', $of($fee) === [[0, 300, 0], [100, 200, 0], [120, 180, 0], [120, 180, 0], [120, 180, 0]], $of($fee));
     $agrees();
 
+    $case('Another payment with an older day, typed weeks after a cancellation');
+    $fee = $charge(300000);
+    $first = $take($fee, 75000, '2019-01-12', CASH);
+    $close(['2019-01'], '2019-02-05');
+    $cancel($fee, $first, '2019-03-20');
+    $take($fee, 40000, '2019-02-28', BANK, '2019-04-08');
+    check('it replaces nothing: the first counts until it was cancelled', $of($fee) === [[75, 225, 0], [115, 185, 0], [40, 260, 0], [40, 260, 0], [40, 260, 0]], $of($fee));
+    $agrees();
+
+    $case('Typed again wrongly, taken back, and typed again');
+    $fee = $charge(100000);
+    $first = $take($fee, 75000, '2019-01-12', CASH);
+    $close(['2019-01'], '2019-02-05');
+    $cancel($fee, $first, '2019-04-20 09:00:00');
+    $second = $take($fee, 57000, '2019-02-12', CASH, '2019-04-20 09:10:00');
+    $cancel($fee, $second, '2019-04-20 09:20:00');
+    $take($fee, 57000, '2019-01-12', CASH, '2019-04-20 09:30:00');
+    check('one that was never there replaces nothing', $of($fee) === [[75, 25, 0], [75, 25, 0], [75, 25, 0], [57, 43, 0], [57, 43, 0]], $of($fee));
+    $agrees();
+
     // From here the ledger itself has the payment twice: in the closed month and in the open one.
     $case('Typed again with a day in a month still open');
     $fee = $charge(100000);
@@ -285,6 +305,16 @@ school(function (EtpSchool $s) {
     $take($fee, 57000, '2019-03-04', CASH, '2019-04-20');
     check('January keeps the first, March has the second, and no month both', $of($fee) === [[75, 25, 0], [75, 25, 0], [57, 43, 0], [57, 43, 0], [57, 43, 0]], $of($fee));
     check('the ledger has 75,000 more in March', $off() === [0, 0, -7500000, 0, 0], $off());
+
+    $case('And the second one cancelled too, once its own month was closed');
+    $fee = $charge(100000);
+    $first = $take($fee, 75000, '2019-01-12', CASH);
+    $close(['2019-01'], '2019-02-05');
+    $cancel($fee, $first, '2019-03-20');
+    $second = $take($fee, 57000, '2019-02-04', CASH, '2019-03-25');
+    $close(['2019-02', '2019-03'], '2019-04-05');
+    $cancel($fee, $second, '2019-05-10');
+    check('February and March stay as they were closed', $of($fee) === [[75, 25, 0], [57, 43, 0], [57, 43, 0], [57, 43, 0], [0, 100, 0]], $of($fee));
 
     $months = array_filter(['2019-01', '2019-02', '2019-03', '2019-04', '2019-05'], function (string $month) {
         $book = app()->make(DaybookExporter::class);

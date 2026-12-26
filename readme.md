@@ -77,6 +77,12 @@ In this system:
   with a day in a closed month counts from the day it was typed. So a payment
   cancelled and typed again is never counted twice. While the month is open, a
   payment counts on its own day, and one cancelled was never there.
+- When a payment of a closed month is typed again with a day in a month still open,
+  the ledger has both until the day of the cancellation. A payment typed on the same
+  fee within seven days after a cancellation is taken for the one that replaces it, and
+  the first then counts only until the day of the new one. Typed before the
+  cancellation, more than seven days after it, or on another fee, it is a payment of
+  its own, and both count until the day of the cancellation.
 - Money from before the system is typed here with its own day and way of paying,
   so it cannot be told from other payments and is in `cash_share` too.
 - When more than a fifth of the money has no known way of paying

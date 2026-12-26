@@ -3,6 +3,7 @@
 namespace App\Services\EdutrustPay;
 
 use App\Models\Fee;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -33,6 +34,9 @@ class FeeCash
 {
     /** Receipts the system writes for money already on a fee: they were not typed when they were made. */
     private const NOT_TYPED = ['Payment recorded before receipts were kept', 'Recorded on fee #%'];
+
+    /** A payment typed on the same fee no later than this after a cancellation replaces the one cancelled. */
+    private const TYPED_AGAIN_DAYS = 7;
 
     /** @var list<object{from: string, to: string, at: ?string}>|null months and years closed, and since when */
     private ?array $closed = null;
@@ -117,7 +121,10 @@ class FeeCash
      * payment was typed, held other money: moving that says nothing about this one.
      *
      * Where the ledger has a payment twice, because it was typed again with a day
-     * in a month still open, the first one counts only until that day.
+     * in a month still open, the first one counts only until that day. Nothing says
+     * that a payment was typed again: one typed on the same fee within
+     * TYPED_AGAIN_DAYS after the cancellation is taken for it, unless it was never
+     * there itself.
      *
      * @return array<int, list<array{booked: string, cents: int, method: ?string}>> by fee; what came in, and the same going out
      */
@@ -156,22 +163,25 @@ class FeeCash
             ->get(['was.id', 'fee.id as now'])->groupBy('now');
 
         foreach ($payments as $fee => $all) {
-            foreach ($all->whereNotNull('cancelled') as $paid) {
+            $cancelled = $all->whereNotNull('cancelled');
+
+            foreach ($cancelled as $paid) {
                 $on = $this->booked($paid);
                 $elsewhere = $paid->kind === 'plan' ? collect() : collect($leftFees[$fee] ?? [])->flatMap(fn ($was) => $left['fee:'.$was->id] ?? [])
                     ->filter(fn ($entry) => $entry->off === substr($paid->cancelled, 0, 10) && $month($entry->from) === $month($on));
-                $off = ($left[$paid->kind === 'plan' ? 'plan:'.$paid->id : 'fee:'.$fee] ?? collect())->concat($elsewhere)
+                $paid->off = ($left[$paid->kind === 'plan' ? 'plan:'.$paid->id : 'fee:'.$fee] ?? collect())->concat($elsewhere)
                     ->filter(fn ($entry) => $month($entry->from) >= $month($on) && $month($entry->off) > $month($on)
                         && $entry->off >= substr((string) $paid->typed, 0, 10) && $entry->off <= substr($paid->cancelled, 0, 10)
                         && ($entry->day === null || $entry->day === substr($paid->payment_date, 0, 10)))
                     ->max('off');
+            }
 
-                if ($off === null) {
-                    continue;
-                }
-
-                $again = $all->filter(fn ($other) => $other->typed !== null && $other->typed >= $paid->cancelled)->map(fn ($other) => $this->booked($other))->min();
-                $off = min($off, $again ?? $off);
+            foreach ($cancelled->whereNotNull('off') as $paid) {
+                $on = $this->booked($paid);
+                $until = Carbon::parse($paid->cancelled)->addDays(self::TYPED_AGAIN_DAYS)->toDateTimeString();
+                $again = $all->filter(fn ($other) => $other->typed !== null && $other->typed >= $paid->cancelled && $other->typed <= $until
+                    && ($other->cancelled === null || $other->off !== null))->map(fn ($other) => $this->booked($other))->min();
+                $off = min($paid->off, $again ?? $paid->off);
                 $method = $paid->kind === 'plan' ? CashBook::planMethod($paid->payment_method) : CashBook::feeMethod($paid->payment_method);
 
                 if ($off > $on) {
