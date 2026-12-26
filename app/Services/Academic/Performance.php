@@ -386,7 +386,9 @@ class Performance
 
     private function unmarked(Collection $exams): bool
     {
-        return $exams->contains(fn ($x) => $x->achieve_marks === null && (int) $x->attendance !== 2) || $exams->isEmpty() && !$this->isResit();
+        // by exam type: an empty second row beside the mark is not a missing mark
+        return $exams->isEmpty() ? !$this->isResit()
+            : $exams->groupBy('exam_type_id')->contains(fn ($of) => !$of->contains(fn ($x) => $x->achieve_marks !== null || (int) $x->attendance === 2));
     }
 
     private function ready(object $r, array $weight): bool

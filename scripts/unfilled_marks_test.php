@@ -134,6 +134,10 @@ try {
     DB::table('students')->where('id', $sid)->update(['status' => 1]);
     step('another section: not listed', $svc->in([['program' => $class->program_id, 'session' => $class->session_id, 'semester' => $class->semester_id, 'section' => 999999, 'subject' => $one->id]], $ca)->isEmpty());
 
+    $twin = (array) $exam(3, $ca)->first();
+    DB::table('exams')->insert(['id' => null, 'achieve_marks' => null] + $twin);
+    step('an empty second row beside the mark: not listed', $who($ca)->doesntContain('enrol', (int) $enrols[3]->id));
+
     echo "B. nothing moves\n";
     $url = '/admin/exam/exam-publishing';
     $bulk = ['state' => 'submitted', 'subject_ids' => [$one->id, $two->id], 'program_id' => $class->program_id, 'session_id' => $class->session_id, 'semester_id' => $class->semester_id, 'section_id' => '', 'exam_type_id' => $ca->id, 'notes' => 'my note'];
