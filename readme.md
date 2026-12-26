@@ -144,8 +144,7 @@ next night.
 A month that could not be prepared is tried again by the hourly delivery, up to
 six times a day, and so is a night the computer was off. Until it works, the
 settings page and the check-in say which months are missing. Where the computer is off
-at 05:30, the hourly delivery makes the check-in once a day and an hour have gone by
-without one.
+at 05:30, the first hourly delivery from 06:00 on makes the check-in of the day.
 
 ### After an update of this system
 

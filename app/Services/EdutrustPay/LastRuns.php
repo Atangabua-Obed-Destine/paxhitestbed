@@ -32,6 +32,9 @@ class LastRuns
     /** The daily check-in, kept beside them: only when it was last made. */
     private const CHECK_IN = 'check_in';
 
+    /** The daily check-in goes at half past five; from six on it was missed. */
+    private const CHECK_IN_FROM_HOUR = 6;
+
     /** Runs in one day before the rest is left for the night. */
     private const RUNS_A_DAY = 6;
 
@@ -129,9 +132,11 @@ class LastRuns
     }
 
     /**
-     * Whether no check-in was made since the morning before last: the computer
-     * is off at half past five. Seen here for the first time it counts from the
-     * last one the console took, or from now in a school just set up.
+     * Whether it is six and no check-in was made today: the computer was off at
+     * half past five. By the clock of the school and not by the hours gone by, or
+     * it would come later every day, and on some days not at all. Seen here for
+     * the first time it counts from the last one the console took, or from now in
+     * a school just set up.
      */
     public static function checkInDue(): bool
     {
@@ -139,7 +144,9 @@ class LastRuns
             self::write(self::CHECK_IN, ['at' => Carbon::parse(EdutrustPayOutbox::where('kind', 'heartbeat')->max('delivered_at') ?? Carbon::now())->toIso8601String()]);
         }
 
-        return Carbon::parse(self::of(self::CHECK_IN)['at'] ?? null)->lte(Carbon::now()->subHours(self::MISSED_AFTER_HOURS));
+        $last = self::of(self::CHECK_IN)['at'] ?? null;
+
+        return $last !== null && ! self::isToday($last) && Carbon::now()->hour >= self::CHECK_IN_FROM_HOUR;
     }
 
     /**

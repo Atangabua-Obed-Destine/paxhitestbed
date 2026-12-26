@@ -394,12 +394,13 @@ school(function (EtpSchool $s) {
     };
     $run('edutrustpay:heartbeat', ['--send' => true]);
     $at('26 14:00:00');
-    $at('27 08:30:00');
-    check('one check-in the day before: none is due yet in the morning', array_column($checkIns, 0) === ['26 08:00'], array_column($checkIns, 0));
+    $at('27 00:30:00');
+    $at('27 05:30:00');
+    check('one check-in the day before: none is due before six', array_column($checkIns, 0) === ['26 08:00'], array_column($checkIns, 0));
     $broken = true;
     $at('27 09:30:00');
     $at('27 10:30:00');
-    check('a day and an hour later the delivery makes it, once', array_column($checkIns, 0) === ['26 08:00', '27 09:30'], array_column($checkIns, 0));
+    check('the first delivery after makes it, once', array_column($checkIns, 0) === ['26 08:00', '27 09:30'], array_column($checkIns, 0));
     check('after what was late, so it says how that went', [last($checkIns)[1]['pending_reports'], last($checkIns)[1]['note']] === [0, 'Alive, but this could not be prepared here: daybook. It is tried again during the day.'], last($checkIns)[1]);
     $broken = false;
     Carbon::setTestNow('2019-06-28 05:30:00');
@@ -413,7 +414,27 @@ school(function (EtpSchool $s) {
     array_map('unlink', glob(storage_path('app/edutrustpay-runs/check_in.json')));
     EdutrustPayOutbox::where('kind', 'heartbeat')->delete();
     $at('28 13:30:00');
-    check('a school just set up: not before a day has gone by', count($checkIns) === 4, array_column($checkIns, 0));
+    check('a school just set up: not the same day', count($checkIns) === 4, array_column($checkIns, 0));
+
+    // On in office hours only: every day at the first delivery, not an hour later each day.
+    LastRuns::checkedIn();
+    $checkIns = [];
+    for ($day = 29; $day < 29 + 14; $day++) {
+        foreach ([8, 11, 15] as $hour) {
+            // A delivery starts a few seconds sooner or later each time.
+            Carbon::setTestNow(Carbon::parse('2019-06-01')->addDays($day - 1)->setTime($hour, 0, ($day * 7 + $hour) % 5));
+            LastRuns::checkInDue() && $run('edutrustpay:heartbeat', ['--send' => true]);
+        }
+    }
+    check('a computer on from eight to three checks in every day at eight', array_column($checkIns, 0) === array_map(fn (int $day) => Carbon::parse('2019-06-01')->addDays($day - 1)->format('j') . ' 08:00', range(29, 42)), array_column($checkIns, 0));
+    // The clock is the school's own: half past six there, half past five by Greenwich.
+    $zone = date_default_timezone_get();
+    date_default_timezone_set('Africa/Douala');
+    Carbon::setTestNow(Carbon::parse('2019-07-13 04:30:00', 'UTC')->setTimezone('Africa/Douala'));
+    $early = LastRuns::checkInDue();
+    Carbon::setTestNow(Carbon::parse('2019-07-13 05:30:00', 'UTC')->setTimezone('Africa/Douala'));
+    check('six by the clock of the school', ! $early && LastRuns::checkInDue());
+    date_default_timezone_set($zone);
     $s->console();
 
     echo "\n== Jobs started without the month in progress ==\n";
