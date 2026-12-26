@@ -48,7 +48,8 @@ Illuminate\Support\Facades\Queue::fake();
 $session = app('session.store');
 $session->start();
 $last = null;
-$send = function (string $method, string $uri, array $params = []) use ($kernel, $session, &$last) {
+$send = function (string $method, string $uri, array $params = []) use ($kernel, $session, &$last, &$asked) {
+    $asked = null;
     if ($method !== 'GET') {
         $params['_token'] = $session->token();
     }
@@ -59,10 +60,12 @@ $send = function (string $method, string $uri, array $params = []) use ($kernel,
     return $last;
 };
 // the answer is the page itself: what it asks
-$review = function () use (&$last) {
-    $view = $last?->original ?? null;
-
-    return $view instanceof Illuminate\View\View && $view->name() === 'admin.exam-publishing.unfilled-review' ? $view->getData()['review'] : null;
+$asked = null;
+Illuminate\Support\Facades\View::composer('admin.exam-publishing.unfilled-review', function ($view) use (&$asked) {
+    $asked = $view->getData()['review'];
+});
+$review = function () use (&$asked) {
+    return $asked;
 };
 
 DB::beginTransaction();
