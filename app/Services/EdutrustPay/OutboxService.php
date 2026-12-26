@@ -354,15 +354,27 @@ class OutboxService
      *
      * Only the console itself can make it give up, by failing on it each time.
      * While nothing answers, or something on the way does, the console has not
-     * seen it: that is no refusal, and it waits however long it takes.
+     * seen it: the try is not counted, and it waits for the next delivery, however
+     * long it takes. The same when the console asks to slow down.
      *
      * @return 'deferred'|'failed'
      */
     private function defer(EdutrustPayOutbox $item, ?int $status, string $message): string
     {
+        if ($status < 500 || ! is_array(json_decode($message, true))) {
+            $this->answered($item, [
+                'attempts' => max(0, $item->attempts - 1),
+                'next_attempt_at' => null,
+                'last_status_code' => $status,
+                'last_response' => mb_substr($message, 0, 2000),
+            ]);
+
+            return 'deferred';
+        }
+
         $max = (int) config('edutrustpay.max_attempts', 12);
 
-        if ($item->attempts >= $max && $status >= 500 && is_array(json_decode($message, true))) {
+        if ($item->attempts >= $max) {
             if (! $this->answered($item, [
                 'status' => EdutrustPayOutbox::FAILED,
                 'last_status_code' => $status,
