@@ -72,6 +72,7 @@
             <a href="{{ route('admin.senate-deliberation.export-results-preview', count($selected_semesters) > 1 ? ['session' => $selected_session, 'semester_type' => $selected_semester_type, 'semester' => $selected_semesters, 'faculty' => $selected_faculty ?? '0'] : ['session' => $selected_session, 'semester' => $selected_semester, 'faculty' => $selected_faculty ?? '0']) }}" class="btn btn-success btn-sm mr-2">
                 <i class="fas fa-file-excel"></i> Export Excel
             </a>
+            <a href="{{ \App\Services\Academic\Performance::url($selected_session, $selected_semesters[0] ?? $selected_semester, null, null) }}" class="btn btn-primary btn-sm mr-2"><i class="fas fa-chart-line"></i> {{ __('Performance') }}</a>
             <button class="btn btn-outline-dark btn-sm" onclick="window.print()">
                 <i class="fas fa-print"></i> Print Report
             </button>

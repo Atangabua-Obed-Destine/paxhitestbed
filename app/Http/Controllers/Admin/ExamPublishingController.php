@@ -71,7 +71,8 @@ class ExamPublishingController extends Controller
         $this->access = 'exam-publishing';
 
         $this->middleware('permission:' . $this->access . '-view', ['only' => ['index', 'downloadPdf', 'downloadMarksPdf', 'exportDraftResultsSummary', 'history']]);
-        $this->middleware('permission:' . $this->access . '-submit', ['only' => ['transition', 'bulkTransition']]);
+        // which of the four a step needs is checked in authorizeTransition: somebody who only publishes has no "submit"
+        $this->middleware('permission:' . implode('|', array_map(fn ($step) => $this->access . '-' . $step, ['submit', 'check', 'approve', 'publish'])), ['only' => ['transition', 'bulkTransition', 'bulkTransitionMulti']]);
     }
 
     /**
@@ -1519,8 +1520,10 @@ class ExamPublishingController extends Controller
 
         $state->total_students = $enrollIds->count();
         $state->students_with_marks = $exams->whereNotNull('achieve_marks')->count();
-        $state->students_passed = $exams->where('achieve_marks', '>=', 50)->count();
-        $state->students_failed = $exams->where('achieve_marks', '<', 50)->whereNotNull('achieve_marks')->count();
+        // half of what the paper is marked out of: 20 of 30 is a pass
+        $given = $exams->whereNotNull('achieve_marks');
+        $state->students_passed = $given->filter(fn ($exam) => (float) $exam->achieve_marks >= ((float) $exam->marks ?: 100) / 2)->count();
+        $state->students_failed = $given->count() - $state->students_passed;
     }
 
     /**

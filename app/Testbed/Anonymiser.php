@@ -32,7 +32,7 @@ class Anonymiser
         'migration_batches', 'migration_checks', 'migration_signoffs', 'migration_activations', 'ask_questions',
         'payrolls', 'payroll_details', 'payroll_tax_lines', 'payroll_hour_lines', 'tax_remittances',
         'staff_loans', 'staff_tax_exemptions', 'hourly_rates',
-        'student_class_attendances', 'result_access_blocks',
+        'student_class_attendances', 'result_access_blocks', 'performance_follow_ups',
     ];
 
     /** Journal entries that came from pay, removed with it. */

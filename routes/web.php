@@ -641,6 +641,17 @@ Route::middleware(['auth:web', 'XSS', 'license'])->name('admin.')->namespace('Ad
     Route::get('exam/admit-card-download/{id}', 'AdmitCardController@download')->name('admit-card.download');
     Route::resource('exam/admit-setting', 'AdmitCardSettingController');
 
+    // How the students did, before and after publishing, and what the school does about it
+    Route::get('exam/performance', 'PerformanceController@index')->name('performance.index');
+    Route::get('exam/performance/print', 'PerformanceController@print')->name('performance.print');
+    Route::get('exam/performance/excel', 'PerformanceController@excel')->name('performance.excel');
+    Route::get('exam/performance/follow-ups', 'PerformanceController@followUps')->name('performance.follow-ups');
+    Route::post('exam/performance/follow-ups', 'PerformanceController@follow')->name('performance.follow');
+    Route::post('exam/performance/follow-ups/{followUp}/close', 'PerformanceController@close')->name('performance.follow-ups.close');
+    Route::get('exam/performance/course/{course}', 'PerformanceController@course')->name('performance.course');
+    Route::post('exam/performance/course/{course}/send-back', 'PerformanceController@sendBack')->name('performance.send-back');
+    Route::get('exam/performance/student/{student}', 'PerformanceController@student')->name('performance.student')->whereNumber('student');
+
     // Results Summary Routes
     Route::get('exam/results-summary', 'ResultsSummaryController@index')->name('results-summary.index');
     Route::get('exam/results-summary/department-report', 'ResultsSummaryController@departmentReport')->name('results-summary.department-report');

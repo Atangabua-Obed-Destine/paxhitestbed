@@ -14,6 +14,7 @@ use App\Models\Leave;
 use App\Models\MarksDeadline;
 use App\Models\MigrationBatch;
 use App\Models\PaymentPlanAgreement;
+use App\Models\PerformanceFollowUp;
 use App\Models\Payroll;
 use App\Models\PayrollSetting;
 use App\Models\PlatformFeePayment;
@@ -24,6 +25,7 @@ use App\Models\StudentLeave;
 use App\Models\SupplierBill;
 use App\Services\Academic\MarksDeadlines;
 use App\Services\Academic\MarksProgress;
+use App\Services\Academic\MarksReturn;
 use App\Services\Academic\ResultsWaiting;
 use App\Services\Mailbox\Mailbox;
 use App\Support\PendingVerifications;
@@ -44,7 +46,7 @@ class StaffActivity
         $items = [];
 
         foreach ([
-            'mail', 'marksDue', 'marksDeadlines', 'markDistribution', 'applications', 'results', 'migration', 'resits', 'receipts', 'platformFees',
+            'mail', 'marksDue', 'marksDeadlines', 'markDistribution', 'applications', 'results', 'followUps', 'migration', 'resits', 'receipts', 'platformFees',
             'auditSeals', 'whatsapp', 'paymentPlans', 'leave', 'payroll', 'journal', 'supplierBills', 'equipment', 'library',
             'teaching', 'clockIn',
         ] as $source) {
@@ -239,6 +241,38 @@ class StaffActivity
                     ? $first->program->title . ' · ' . $first->semester->title . ' · ' . $first->type->title
                     : __('In :count classes', ['count' => $classes->count()]),
                 __('Open'), $classes->count() === 1 ? $first->url : route('admin.exam-publishing.index') . '#waiting', $n, __('Results to sign'));
+        }
+        // the lecturers have finished: the marks can go to the check
+        $ready = app(ResultsWaiting::class)->toSubmit($user);
+        if ($n = $ready->sum(fn ($c) => $c->courses->count())) {
+            $first = $ready->first();
+            $items[] = Activity::item('results_ready', 'now', 'fa-paper-plane', '#0e7490',
+                trans_choice('{1} 1 course has all its marks in|[2,*] :count courses have all their marks in', $n, ['count' => $n]),
+                __('Look at them, then submit them for the check') . ' · ' . $first->program->title . ($ready->count() > 1 ? '…' : ''),
+                __('Open'), $first->url, $n, __('Marks ready to submit'));
+        }
+
+        return $items;
+    }
+
+    /** Marks sent back to this person, and what they were asked to do about a student, a course or a lecturer. */
+    protected function followUps(User $user): array
+    {
+        $items = [];
+        $mine = PerformanceFollowUp::with('subject')->where('assigned_to', $user->id)->where('status', PerformanceFollowUp::OPEN)->orderBy('due_on')->get();
+        [$returned, $other] = $mine->partition(fn ($f) => $f->action === PerformanceFollowUp::RETURNED);
+        if ($n = $returned->count()) {
+            $items[] = Activity::item('marks_returned', 'now', 'fa-undo', '#d92d20',
+                trans_choice('{1} Marks sent back to you|[2,*] :count courses with marks sent back to you', $n, ['count' => $n]),
+                $returned->map(fn ($f) => $f->subject?->code)->filter()->take(3)->implode(', ') . ($n === 1 ? ' · ' . \Illuminate\Support\Str::limit((string) $returned->first()->reason, 80) : ''),
+                __('Open'), $n === 1 ? (MarksReturn::sheetFor($returned->first(), $user) ?? route('admin.performance.follow-ups')) : route('admin.performance.follow-ups'), $n, __('Marks sent back'));
+        }
+        if ($n = $other->count()) {
+            $late = $other->filter->isLate()->count();
+            $items[] = Activity::item('performance_follow_ups', $late ? 'now' : 'remind', 'fa-user-check', '#0e7490',
+                trans_choice('{1} 1 follow-up to do|[2,*] :count follow-ups to do', $n, ['count' => $n]),
+                $late ? trans_choice('{1} 1 is late|[2,*] :count are late', $late, ['count' => $late]) : $other->map(fn ($f) => $f->subjectLine())->unique()->take(2)->implode(', ') . ($n > 2 ? '…' : ''),
+                __('Open'), route('admin.performance.follow-ups', ['whose' => 'mine']), $n);
         }
 
         return $items;

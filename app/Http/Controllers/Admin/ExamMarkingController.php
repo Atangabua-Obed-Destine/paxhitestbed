@@ -43,7 +43,7 @@ class ExamMarkingController extends Controller
         $this->path = 'exam';
         $this->access = 'exam';
 
-        $this->middleware('permission:'.$this->access.'-marking', ['only' => ['index','store','draft','attendanceMigration']]);
+        $this->middleware('permission:'.$this->access.'-marking', ['only' => ['index','store','draft','attendanceMigration','checkStatus']]);
         $this->middleware('permission:'.$this->access.'-result', ['only' => ['result']]);
     }
 
@@ -570,7 +570,8 @@ class ExamMarkingController extends Controller
         if ($unconfigured) {
             $codes = Subject::whereIn('id', $unconfigured)->pluck('code')->implode(', ');
             Flasher::addError(__('Mark distribution has not been configured for :codes. Please configure it before submitting.', ['codes' => $codes]), 'Error');
-            return redirect()->back();
+
+            return redirect()->back()->withInput();
         }
 
         // Pre-validate the attendance migration BEFORE saving marks, so a bad date
@@ -583,12 +584,14 @@ class ExamMarkingController extends Controller
             $T      = (int) $request->total_classes;
             if ($startC->diffInDays($endC) > 31) {
                 Flasher::addError(__('Date range cannot exceed 31 days.'), __('msg_error'));
-                return redirect()->back();
+
+                return redirect()->back()->withInput();
             }
             $classDates = $this->resolveClassDates($migSubjectId, $request->session, $request->program, $request->semester, $request->section, $startC, $endC, $T);
             if (count($classDates) < $T) {
                 Flasher::addError(__('The selected date range only provides :n class day(s) but :t were entered. Widen the date range or reduce total classes.', ['n' => count($classDates), 't' => $T]), __('msg_error'));
-                return redirect()->back();
+
+                return redirect()->back()->withInput();
             }
             $classDates = array_slice($classDates, 0, $T);
         }
@@ -713,7 +716,7 @@ class ExamMarkingController extends Controller
         if ($markRefusals !== []) {
             Flasher::addError(implode(' ', array_slice(array_unique($markRefusals), 0, 3)), __('msg_error'));
 
-            return redirect()->back();
+            return redirect()->back()->withInput();
         }
 
         // The dry run mutated these in memory; reload before the real save.
@@ -800,8 +803,12 @@ class ExamMarkingController extends Controller
         } catch (\Exception $e) {
             \Illuminate\Support\Facades\DB::rollBack();
             Flasher::addError('An error occurred while saving marks. Please try again. (' . class_basename($e) . ')', 'Error');
-            return redirect()->back();
+
+            return redirect()->back()->withInput();
         }
+
+        // marks that had been sent back are in again
+        \App\Services\Academic\MarksReturn::submitted($examIds->all(), (int) $currentUserId);
 
         if (!empty($blocked)) {
             $blockedList = collect($blocked)->filter()->unique()->implode(', ');

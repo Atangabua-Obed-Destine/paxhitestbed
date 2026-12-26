@@ -64,7 +64,7 @@ $known = [
     'review.dry-run',
     // lists and numbers the forms fill themselves with
     'program-semester-fee.get-programs', 'program-semester-fee.get-semester-types', 'program-semester-fee.get-semesters', 'program-semester-fee.get-fee-categories',
-    'chart-of-accounts.by-class', 'student.generate-id', 'user.generate-id', 'exam-attendance.check-status', 'exam-marking.check-status', 'editor.upload-image',
+    'chart-of-accounts.by-class', 'student.generate-id', 'user.generate-id', 'exam-attendance.check-status', 'editor.upload-image',
     // each step of the marks asks for its right in SubjectMarkingWorkflowService
     'subject-marking.bulk-transition', 'subject-marking.unpublish', 'subject-marking.republish',
     // do nothing

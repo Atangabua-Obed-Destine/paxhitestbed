@@ -99,6 +99,9 @@
                     <div class="page-header-right">
                         @if(isset($subjects) && count($subjects) > 0)
                         <div class="btn-group">
+                            <a href="{{ \App\Services\Academic\Performance::url($selected_session, $selected_semester, $selected_program, $selected_type) }}" class="btn btn-primary">
+                                <i class="fas fa-chart-line"></i> {{ __('Performance') }}
+                            </a>
                             <a href="{{ route($route.'.download-pdf', [
                                 'faculty' => $selected_faculty,
                                 'program' => $selected_program,

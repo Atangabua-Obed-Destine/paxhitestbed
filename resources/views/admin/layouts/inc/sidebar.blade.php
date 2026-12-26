@@ -421,6 +421,10 @@
                 <li class="{{ Request::is('admin/exam/subject-result*') ? 'active' : '' }}"><a href="{{ route('admin.subject-result') }}" class="">{{ trans_choice('module_subject_result', 2) }}</a></li>
                 @endcan
 
+                @canany(['results-summary-view', 'exam-publishing-view', 'senate-deliberation-view', 'exam-marking'])
+                <li class="{{ Request::is('admin/exam/performance*') ? 'active' : '' }}"><a href="{{ route('admin.performance.index') }}" class=""><i class="fas fa-chart-line"></i> {{ __('Performance') }}</a></li>
+                @endcanany
+
                 @canany(['results-summary-view'])
                 <li class="nav-item pcoded-hasmenu {{ Request::is('admin/exam/results-summary*') ? 'pcoded-trigger active' : '' }}">
                     <a href="#!" class="nav-link">

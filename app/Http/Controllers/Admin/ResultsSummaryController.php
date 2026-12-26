@@ -290,7 +290,7 @@ class ResultsSummaryController extends Controller
         $passingMark = 50;
 
         $totalScripts = $markings->count();
-        $passedScripts = $markings->where('total_marks', '>=', $passingMark)->count();
+        $passedScripts = $markings->filter(fn ($m) => round($m->total_marks) >= $passingMark)->count();
         $failedScripts = $totalScripts - $passedScripts;
         $passRate = $totalScripts > 0 ? round(($passedScripts / $totalScripts) * 100, 2) : 0;
         $averageMark = $totalScripts > 0 ? round($markings->avg('total_marks'), 2) : 0;
@@ -303,7 +303,7 @@ class ResultsSummaryController extends Controller
         $gradeDistribution = [];
         foreach ($grades as $grade) {
             $count = $markings->filter(function ($marking) use ($grade) {
-                return $marking->total_marks >= $grade->min_mark && $marking->total_marks <= $grade->max_mark;
+                return round($marking->total_marks) >= $grade->min_mark && round($marking->total_marks) <= $grade->max_mark;
             })->count();
             $gradeDistribution[$grade->title] = $count;
         }
@@ -345,7 +345,7 @@ class ResultsSummaryController extends Controller
         $passingMark = 50;
 
         $totalScripts = $markings->count();
-        $passedScripts = $markings->where('total_marks', '>=', $passingMark)->count();
+        $passedScripts = $markings->filter(fn ($m) => round($m->total_marks) >= $passingMark)->count();
 
         return [
             'faculty_name' => $facultyModel->title,
@@ -394,7 +394,7 @@ class ResultsSummaryController extends Controller
 
             $uniqueCourses = $markings->pluck('subject_id')->unique()->count();
             $totalScripts = $markings->count();
-            $passedScripts = $markings->where('total_marks', '>=', $passingMark)->count();
+            $passedScripts = $markings->filter(fn ($m) => round($m->total_marks) >= $passingMark)->count();
 
             $summaries[] = [
                 'id' => $dept->id,
@@ -447,7 +447,7 @@ class ResultsSummaryController extends Controller
         $distribution = [];
         foreach ($grades as $grade) {
             $count = $markings->filter(function ($marking) use ($grade) {
-                return $marking->total_marks >= $grade->min_mark && $marking->total_marks <= $grade->max_mark;
+                return round($marking->total_marks) >= $grade->min_mark && round($marking->total_marks) <= $grade->max_mark;
             })->count();
             
             $distribution[] = [
@@ -474,7 +474,7 @@ class ResultsSummaryController extends Controller
         $query = SubjectMarking::query()
             ->select('subject_id', 
                 DB::raw('COUNT(*) as total_scripts'),
-                DB::raw("SUM(CASE WHEN total_marks >= {$passingMark} THEN 1 ELSE 0 END) as passed_scripts"),
+                DB::raw("SUM(CASE WHEN ROUND(total_marks) >= {$passingMark} THEN 1 ELSE 0 END) as passed_scripts"),
                 DB::raw('AVG(total_marks) as average_marks'))
             ->whereHas('studentEnroll', function ($q) use ($faculty, $program, $session, $semester) {
                 $q->where('session_id', $session)
@@ -603,14 +603,14 @@ class ResultsSummaryController extends Controller
             $courseCoverage = $this->calculateCourseCoverage($subject->id, $session, $semester, $program);
 
             $candidatesExamined = $markings->count();
-            $passed = $markings->where('total_marks', '>=', $passingMark)->count();
+            $passed = $markings->filter(fn ($m) => round($m->total_marks) >= $passingMark)->count();
             $failed = $candidatesExamined - $passed;
 
             // Calculate grade distribution
             $gradeDistribution = [];
             foreach ($grades as $grade) {
                 $count = $markings->filter(function ($marking) use ($grade) {
-                    return $marking->total_marks >= $grade->min_mark && $marking->total_marks <= $grade->max_mark;
+                    return round($marking->total_marks) >= $grade->min_mark && round($marking->total_marks) <= $grade->max_mark;
                 })->count();
                 $gradeDistribution[$grade->title] = $count;
             }
@@ -803,7 +803,7 @@ class ResultsSummaryController extends Controller
 
             $uniqueCourses = $markings->pluck('subject_id')->unique()->count();
             $totalScripts = $markings->count();
-            $passedScripts = $markings->where('total_marks', '>=', $passingMark)->count();
+            $passedScripts = $markings->filter(fn ($m) => round($m->total_marks) >= $passingMark)->count();
 
             if ($totalScripts == 0) {
                 continue;
@@ -852,7 +852,7 @@ class ResultsSummaryController extends Controller
 
         $uniqueCourses = $markings->pluck('subject_id')->unique()->count();
         $totalScripts = $markings->count();
-        $passedScripts = $markings->where('total_marks', '>=', $passingMark)->count();
+        $passedScripts = $markings->filter(fn ($m) => round($m->total_marks) >= $passingMark)->count();
 
         return [
             'courses_offered' => $uniqueCourses,
@@ -1188,7 +1188,7 @@ class ResultsSummaryController extends Controller
             // Get grade and remark
             $letterGrade = 'F';
             foreach ($grades as $grade) {
-                if ($totalMarks >= $grade->min_mark && $totalMarks <= $grade->max_mark) {
+                if (round($totalMarks) >= $grade->min_mark && round($totalMarks) <= $grade->max_mark) {
                     $letterGrade = $grade->title;
                     break;
                 }
@@ -1199,7 +1199,7 @@ class ResultsSummaryController extends Controller
 
             // Update statistics
             if ($wasExamined) {
-                if ($totalMarks >= $passingMark) {
+                if (round($totalMarks) >= $passingMark) {
                     $statistics['passed']++;
                 } else {
                     $statistics['failed']++;
@@ -1839,14 +1839,14 @@ class ResultsSummaryController extends Controller
                 $letterGrade = 'F';
                 $gradePoint = 0;
                 foreach ($grades as $grade) {
-                    if ($totalMarks >= $grade->min_mark && $totalMarks <= $grade->max_mark) {
+                    if (round($totalMarks) >= $grade->min_mark && round($totalMarks) <= $grade->max_mark) {
                         $letterGrade = $grade->title;
                         $gradePoint = (float)$grade->point;
                         break;
                     }
                 }
 
-                $passed = $totalMarks >= $passingMark;
+                $passed = round($totalMarks) >= $passingMark;
                 $status = $wasExamined ? ($passed ? 'P' : 'F') : 'ABS';
 
                 // Update stats

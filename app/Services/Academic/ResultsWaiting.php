@@ -116,6 +116,46 @@ class ResultsWaiting
         ])->values();
     }
 
+    /**
+     * Courses of the current year whose marks are all in from the lecturer and
+     * still to be submitted in Exam Publishing. Nobody was told of these: the
+     * lecturer had finished, and the office did not know.
+     * {program, semester, type, courses (codes), url}
+     */
+    public function toSubmit(User $user): Collection
+    {
+        if (!$user->can('exam-publishing-submit') || !$user->can('exam-publishing-view') || !($session = Session::where('current', '1')->first())) {
+            return collect();
+        }
+        $ready = $this->marks()->join('exams as p', fn ($j) => $j->on('p.student_enroll_id', '=', 'e.id')->on('p.subject_id', '=', 'm.subject_id'))
+            ->leftJoin('subject_marking_exam_states as x', fn ($j) => $j->on('x.subject_marking_id', '=', 'm.id')->on('x.exam_type_id', '=', 'p.exam_type_id'))
+            ->where('e.session_id', $session->id)->where('e.status', 1)->where('m.workflow_state', '!=', 'published')
+            ->groupBy('e.program_id', 'e.semester_id', 'p.exam_type_id', 'm.subject_id')
+            ->havingRaw('MIN(' . self::ORDER . ') = 0 AND SUM(p.achieve_marks IS NOT NULL) > 0 AND SUM(p.attendance = 1 AND (p.achieve_marks IS NULL OR p.marks_locked = 0)) = 0')
+            ->get(['e.program_id', 'e.semester_id', 'p.exam_type_id', 'm.subject_id']);
+        if ($ready->isEmpty()) {
+            return collect();
+        }
+        $types = ExamType::where('status', '1')->whereIn('id', $ready->pluck('exam_type_id')->unique())->get()->keyBy('id');
+        $programs = StaffAssignmentService::filterPrograms(Program::where('status', '1'), $user->id)->whereIn('id', $ready->pluck('program_id')->unique())->get()->keyBy('id');
+        $semesters = Semester::whereIn('id', $ready->pluck('semester_id')->unique())->get()->keyBy('id');
+
+        return $ready->groupBy(fn ($r) => $r->program_id . '|' . $r->semester_id . '|' . $r->exam_type_id)->map(function ($class) use ($types, $programs, $semesters, $session, $user) {
+            $c = $class->first();
+            if (!isset($types[$c->exam_type_id], $programs[$c->program_id], $semesters[$c->semester_id])) {
+                return null;
+            }
+            $courses = $this->coursesListed((int) $c->program_id, (int) $c->semester_id, null, $user->id)->whereIn('id', $class->pluck('subject_id'));
+
+            return $courses->isEmpty() ? null : (object) [
+                'program' => $programs[$c->program_id], 'semester' => $semesters[$c->semester_id], 'type' => $types[$c->exam_type_id], 'courses' => $courses->pluck('code')->sort()->values(),
+                'url' => route('admin.exam-publishing.index', [
+                    'faculty' => $programs[$c->program_id]->faculty_id, 'program' => $c->program_id, 'session' => $session->id, 'semester' => $c->semester_id, 'section' => 0, 'type' => $c->exam_type_id,
+                ]),
+            ];
+        })->filter()->values();
+    }
+
     /** The courses the Exam Publishing screen lists for a class: those offered to it, else the programme's. */
     public function coursesListed(int $programId, int $semesterId, ?int $sectionId = null, ?int $userId = null): Collection
     {

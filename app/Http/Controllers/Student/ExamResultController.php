@@ -408,14 +408,14 @@ class ExamResultController extends Controller
 
                     if ($allPublished) {
                         foreach ($grades as $grade) {
-                            if ($totalMarks >= $grade->min_mark && $totalMarks <= $grade->max_mark) {
+                            if (round($totalMarks) >= $grade->min_mark && round($totalMarks) <= $grade->max_mark) {
                                 $letterGrade = $grade->title;
                                 $gradePoint = (float) $grade->point;
-                                $remark = $grade->remark ?? ($totalMarks >= 50 ? 'Pass' : 'Fail');
+                                $remark = $grade->remark ?? (round($totalMarks) >= 50 ? 'Pass' : 'Fail');
                                 break;
                             }
                         }
-                        $isPassed = $totalMarks >= 50;
+                        $isPassed = round($totalMarks) >= 50;
                     }
 
                     if ($isPassed) {
@@ -693,14 +693,14 @@ class ExamResultController extends Controller
 
             if ($allPublished) {
                 foreach ($grades as $grade) {
-                    if ($totalMarks >= $grade->min_mark && $totalMarks <= $grade->max_mark) {
+                    if (round($totalMarks) >= $grade->min_mark && round($totalMarks) <= $grade->max_mark) {
                         $letterGrade = $grade->title;
                         $gradePoint = (float) $grade->point;
-                        $remark = $grade->remark ?? ($totalMarks >= 50 ? 'Pass' : 'Fail');
+                        $remark = $grade->remark ?? (round($totalMarks) >= 50 ? 'Pass' : 'Fail');
                         break;
                     }
                 }
-                $isPassed = $totalMarks >= 50;
+                $isPassed = round($totalMarks) >= 50;
             }
 
             if ($isPassed) {

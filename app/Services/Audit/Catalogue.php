@@ -200,6 +200,7 @@ class Catalogue
         grades|grade|marks
         marks_deadlines|marks deadline|marks
         marks_deadline_extensions|extra time for marks|marks
+        performance_follow_ups|follow-up after the marks|marks
         transcript_records|transcript|marks|r
         marksheet_settings|transcript setting|marks
         transfer_creadits|transferred credit|marks
