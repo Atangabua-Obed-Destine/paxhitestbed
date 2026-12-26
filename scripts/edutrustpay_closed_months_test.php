@@ -210,6 +210,34 @@ school(function (EtpSchool $s) {
     check('it counts until April', $of($fee) === [[50, 0, 0], [50, 0, 0], [50, 0, 0], [0, 50, 0], [0, 50, 0]], $of($fee));
     $agrees();
 
+    foreach ([40000 => 'less', 100000 => 'more'] as $loose => $what) {
+        $case("Money without a receipt beside a receipt that is corrected, $what than it");
+        $fee = $charge(300000);
+        $on('2019-01-10');
+        DB::table('fees')->where('id', $fee->id)->update(['paid_amount' => $loose, 'pay_date' => '2019-01-10', 'payment_method' => CASH, 'status' => 2]);
+        app(FeeLedgerPosting::class)->resync($fee->fresh());
+        $first = $take($fee, 75000, '2019-01-12', MOMO);
+        $close(['2019-01'], '2019-02-05');
+        $january = $lines('2019-01', $fee);
+        check('January: one by mobile money, and how the other was paid is not known', $january === [['12', 75000.0, 'mobile_money'], ['12', (float) $loose, null]], $january);
+        $cancel($fee, $first, '2019-04-20 09:00:00');
+        $take($fee, 57000, '2019-01-12', MOMO, '2019-04-20 09:10:00');
+        check('it stays so', $lines('2019-01', $fee) === $january, $lines('2019-01', $fee));
+        check('April takes the same back', array_slice($lines('2019-04', $fee), 0, 2) === [['20', -75000.0, 'mobile_money'], ['20', (float) -$loose, null]], $lines('2019-04', $fee));
+        $cancel($fee, FeePaymentReversal::WITHOUT_RECEIPT, '2019-04-21');
+        check('also when the money without a receipt is cancelled in its turn', $lines('2019-01', $fee) === $january, $lines('2019-01', $fee));
+        $agrees();
+    }
+
+    $case('Two payments in one entry, the earlier one typed last');
+    $fee = $charge(300000);
+    $take($fee, 60000, '2019-01-20', CASH);
+    $take($fee, 25000, '2019-01-15', MOMO, '2019-01-21');
+    $close(['2019-01'], '2019-02-05');
+    $january = $lines('2019-01', $fee);
+    $take($fee, 10000, '2019-04-10', CASH);
+    check('January says the same, in the same order', $lines('2019-01', $fee) === $january && count($january) === 2, [$january, $lines('2019-01', $fee)]);
+
     $case('An instalment of a payment plan');
     $fee = $charge(100000);
     $plan = $s->row('payment_plans', ['fee_id' => $fee->id, 'student_id' => $fee->studentEnroll->student_id, 'total_amount' => 100000, 'installments_count' => 2, 'status' => 'active']);

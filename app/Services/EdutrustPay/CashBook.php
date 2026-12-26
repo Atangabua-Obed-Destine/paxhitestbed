@@ -452,10 +452,11 @@ class CashBook
      * A fee's entry by how the money in it was paid.
      *
      * An entry that stands is what the fee took, less its plan's instalments and
-     * the receipts that have an entry of their own day. For an entry of one
-     * receipt's day, or one taken back since, it is the receipts of that day. When
-     * they are more than the entry, or none, it is those there were when it was
-     * made: a payment cancelled and typed again later was not in it twice.
+     * the receipts that have an entry of their own day. An entry of one receipt's
+     * day is the receipts of that day. One taken back since is the receipts there
+     * were when it was made, and nothing typed later: what the daybook says of a
+     * closed month stays as it was. Money in it that no receipt stands for is not
+     * known to be paid the way of the receipts beside it.
      *
      * @return list<array{cents: int, method: ?string, day: ?string}>
      */
@@ -473,7 +474,7 @@ class CashBook
         $day = $paid['day'] ?? $origin['date'];
         $receipts = array_filter($paid['receipts'], fn (array $receipt) => $receipt['day'] === $day && ($receipt['stands'] || $origin['reversed']));
 
-        if (($receipts === [] || array_sum(array_column($receipts, 'cents')) > $cents) && ($made = $origin['made']) !== null) {
+        if (($origin['reversed'] || $receipts === [] || array_sum(array_column($receipts, 'cents')) > $cents) && ($made = $origin['made']) !== null) {
             // A receipt is written just after its entry.
             $soon = Carbon::parse($made)->addSeconds(5)->toDateTimeString();
             $then = fn (array $what) => ($what['typed'] ?? '') <= $soon && ($what['until'] ?? '9') > $made;
@@ -481,7 +482,7 @@ class CashBook
             $stood = array_filter($paid['receipts'], fn (array $receipt) => $then($receipt)
                 && (isset($paid['day']) ? $receipt['day'] === $day : ! in_array($receipt['day'], $apart, true)));
 
-            if (array_sum(array_column($stood, 'cents')) === $cents) {
+            if ($stood !== [] && array_sum(array_column($stood, 'cents')) <= $cents) {
                 return FeeCash::split($cents, $stood);
             }
         }
@@ -625,7 +626,7 @@ class CashBook
         // The receipts the ledger holds, or held, on their own day, and all there have been.
         $parts = DB::table('fee_cash_parts')->whereIn('fee_id', $ids)->get(['fee_id', 'entry_date', 'status', 'created_at', 'updated_at'])->groupBy('fee_id');
         $receipts = DB::table('payment_receipts')->whereIn('fee_id', $ids)->whereIn('verification_status', ['approved', 'reversed'])->where('amount', '>', 0)
-            ->orderBy('id')->get(['fee_id', 'payment_date', 'amount', 'payment_method', 'verification_status', 'updated_at', FeeCash::typed()])->groupBy('fee_id');
+            ->orderBy('payment_date')->orderBy('id')->get(['fee_id', 'payment_date', 'amount', 'payment_method', 'verification_status', 'created_at', 'updated_at', FeeCash::typed()])->groupBy('fee_id');
 
         return DB::table('fees as f')
             ->leftJoin('default_account_mappings as m', fn ($join) => $join->on('m.category_id', '=', 'f.category_id')
@@ -657,7 +658,7 @@ class CashBook
                             'until' => $part->status === 'active' ? null : $part->updated_at])->all(),
                         'receipts' => collect($receipts[$fee->id] ?? [])->map(fn ($receipt) => ['day' => $day($receipt->payment_date), 'cents' => Cents::of($receipt->amount),
                             'method' => self::feeMethod($receipt->payment_method), 'stands' => $receipt->verification_status === 'approved',
-                            'typed' => $receipt->typed, 'until' => $receipt->verification_status === 'approved' ? null : $receipt->updated_at])->all(),
+                            'typed' => $receipt->typed ?? $receipt->created_at, 'until' => $receipt->verification_status === 'approved' ? null : $receipt->updated_at])->all(),
                         'last' => $day($fee->pay_date),
                         'method' => self::feeMethod($fee->payment_method),
                     ],
