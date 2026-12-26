@@ -71,9 +71,23 @@ school(function (EtpSchool $s) {
     $s->reverse((int) DB::table('journal_entries')->where('reference_type', 'expense')->where('entry_date', '2019-02-07')->value('id'), '2019-04-12');
     $april = $sheet('2019-04');
     check('paid over in April: money out, no new cost', (float) $line($april, 'other', 'Salaries, taxes')['month'] === 42460.0, $april['lines']);
-    check('what the accounts hold otherwise is said, not hidden', (float) $line($april, 'other', 'The accounts hold it')['month'] === -30000.0, $april['lines']);
+    $words = 'Counted in another month, or for another amount, in the daybook';
+    check('what the daybook has otherwise is said, not hidden', (float) $line($april, 'other', $words)['month'] === -30000.0, $april['lines']);
     check('the sheet adds up to the daybook', $adds($april, 'month') === round($net('2019-04'), 2), [$adds($april, 'month'), $net('2019-04')]);
     check('and since the budget began', $adds($april, 'to_date') === round(array_sum(array_map($net, ['2019-01', '2019-02', '2019-03', '2019-04'])), 2));
+
+    echo "\n== A fee the accounts have nothing of ==\n";
+    // 60,000 of 20 May, then 25,000 of 10 April: the page here has it all in April, on the day of the payment typed last.
+    $fee = $s->row('fees', ['student_enroll_id' => $s->student(), 'category_id' => $s->category, 'fee_amount' => 85000, 'paid_amount' => 85000, 'assign_date' => '2019-04-01', 'due_date' => '2019-04-01',
+        'pay_date' => '2019-04-10', 'payment_method' => 1, 'status' => 1]);
+    foreach (['2019-05-20' => 60000, '2019-04-10' => 25000] as $day => $amount) {
+        $s->row('payment_receipts', ['fee_id' => $fee, 'payment_date' => $day, 'amount' => $amount, 'payment_method' => 1, 'verification_status' => 'approved', 'verified_at' => '2019-05-21 09:00:00']);
+    }
+    [$april, $may] = [$sheet('2019-04'), $sheet('2019-05')];
+    check('April\'s sheet has 60,000 that the daybook has in May', [(float) $line($april, 'other', $words)['month'], (float) $line($may, 'other', $words)['month']] === [30000.0, -60000.0], [$april['lines'], $may['lines']]);
+    check('it says so without naming the accounts, which have none of it', DB::table('journal_entries')->where('reference_type', 'fee')->where('reference_id', $fee)->doesntExist()
+        && collect($april['lines'])->every(fn ($l) => ! str_contains($l['name'], 'accounts')));
+    check('both sheets add up to the daybook', [$adds($april, 'month'), $adds($may, 'month')] === [round($net('2019-04'), 2), round($net('2019-05'), 2)], [$adds($april, 'month'), $net('2019-04'), $adds($may, 'month'), $net('2019-05')]);
 
     echo "\n== When it goes again ==\n";
     $exporter = app()->make(BudgetSheetExporter::class);

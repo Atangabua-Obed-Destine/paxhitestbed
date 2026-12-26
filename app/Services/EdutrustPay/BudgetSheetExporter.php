@@ -23,9 +23,9 @@ use EdutrustPay\Contract\BudgetSheet;
  *     under income and under expenditure: "Not on a budget line";
  *   - a last section, "other", holds what is no income and no spending (loans,
  *     capital, transfers, refunds), what was paid in cash for salaries, taxes and
- *     bills less the cost the sheet counts for them, and what the accounts hold
- *     in another month or for another amount. It is money going out: money in has
- *     a minus.
+ *     bills less the cost the sheet counts for them, and what the daybook has in
+ *     another month or for another amount. It is money going out: money in has a
+ *     minus.
  *
  * Income less expenditure, less capital, less other, is then money in less money
  * out in the daybook, for the month and since the budget began.
@@ -38,7 +38,8 @@ class BudgetSheetExporter implements MonthlyDocument
 
     private const PAID_LESS_COST = 'Salaries, taxes and supplier bills: paid in cash, less the cost counted above';
 
-    private const RECORDED_OTHERWISE = 'The accounts hold it in another month, or for another amount';
+    /** Also true of money the accounts have nothing of: the daybook has it from the records, and may have it on another day. */
+    private const RECORDED_OTHERWISE = 'Counted in another month, or for another amount, in the daybook';
 
     /** @var array<string, array<string, int>> what the sheet leaves out, by first and last day */
     private array $leftOut = [];
@@ -156,7 +157,7 @@ class BudgetSheetExporter implements MonthlyDocument
         ];
 
         // Whatever is left between the two: the same records, dated or counted
-        // otherwise in the accounts. Said as a line, so it is never hidden.
+        // otherwise in the daybook. Said as a line, so it is never hidden.
         $dated = fn (array $left, string $column) => $sum(BudgetLine::SECTION_INCOME, $column) + $left['income']
             - $sum(BudgetLine::SECTION_EXPENDITURE, $column) - $sum(BudgetLine::SECTION_CAPITAL, $column) - $left['spending']
             - $left['neither'] - $left['paid_less_cost'] - $left['cash'];
