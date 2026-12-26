@@ -143,8 +143,13 @@ const check = (label, ok, detail) => { ok ? passed++ : failed++; console.log(`  
     check('over that tab only, with a bar at the top', s.only && s.bar, s);
     await tab('Audit'); s = await until(s => !s.loading, 1500);
     check('another tab can be used meanwhile', /Audit/.test(s.on) && !s.loading && s.here === audit, s);
-    await p.click('#ws-titlebar .ws-top:has-text("Students")'); await tab('Courses'); await sleep(300); s = await look();
+    await tab('Courses'); await sleep(300); s = await look();
     check('and the one that is loading says so when you return', /Courses|Loading|…/.test(s.on) && s.loading && s.tabBusy, s);
+    await p.click('#ws-titlebar .ws-top:has-text("Students")'); await sleep(200);
+    const onTop = await p.evaluate(() => { const l = document.querySelectorAll('#ws-titlebar .ws-mi.open .ws-link')[6], r = l.getBoundingClientRect(); return document.elementFromPoint(r.left + 9, r.top + 9) === l; });
+    if (SHOTS) await p.screenshot({ path: SHOTS + '/menu-open.png' });
+    await p.keyboard.press('Escape'); await sleep(200); s = await look();
+    check('a menu opens over it, and Escape closes the menu, not the wait', onTop && s.loading && s.tabBusy && !(await p.locator('#ws-titlebar .ws-mi.open').count()), { onTop, s });
     s = await at(8); check('soon it says the page is on its way', /Nearly there/.test(s.slow) && !/Stop/.test(s.slow), s.slow);
     s = await at(16); check('after 12 seconds it offers to try again, or to stop', s.loading && /This takes long/.test(s.slow) && /Try again Stop waiting/.test(s.slow), s);
     if (SHOTS) await p.screenshot({ path: SHOTS + '/slow-page.png' });
@@ -173,9 +178,10 @@ const check = (label, ok, detail) => { ok ? passed++ : failed++; console.log(`  
     const rings = id => fr().locator('#' + id).evaluate(a => [a.getAttribute('data-going'), a.textContent]);
     let windows = 0; ctx.on('page', n => { windows++; n.close().catch(() => {}); });
     for (let i = 0; i < 3; i++) await fr().locator('#nt-new').evaluate(a => a.click());
-    await sleep(700);
-    check('one press opens one window, and what was pressed has a ring', windows === 1 && (await rings('nt-new'))[0] === 'ring' && !(await look()).loading, { windows });
-    await sleep(2300); check('which goes away', (await rings('nt-new'))[0] === null);
+    await sleep(700); const ringed = (await rings('nt-new'))[0], covered = (await look()).loading;
+    await sleep(4500);          // a window counts once its page has answered
+    check('one press opens one window, and what was pressed has a ring', windows === 1 && ringed === 'ring' && !covered, { windows, ringed, covered });
+    check('which goes away', (await rings('nt-new'))[0] === null);
     asks = 0;
     for (let i = 0; i < 3; i++) await fr().locator('#nt-link').evaluate(a => a.click());
     await sleep(500); s = await look(); const rung = await rings('nt-link');

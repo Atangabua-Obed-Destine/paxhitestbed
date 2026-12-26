@@ -60,14 +60,14 @@
     /* Over one tab: under the menus, but over a pop-up that is open. */
     body:not(.modal-open) > .app-loading.is-tab { z-index: 1015; }
     .app-loading__panel {
-        display: grid; justify-items: center; gap: 12px; box-sizing: border-box; width: 260px; max-width: 100%; padding: 22px 20px 20px;
+        display: grid; justify-items: center; gap: 12px; box-sizing: border-box; width: 284px; max-width: 100%; padding: 22px 20px 20px;
         border: 1px solid #d6dbe1; border-radius: 14px; background: #fff; color: #0f172a; box-shadow: 0 24px 70px rgba(15, 23, 42, .25);
         font: 14.5px/1.45 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; text-align: center;
     }
     .app-loading__panel p { margin: 0; color: inherit; font: inherit; }
-    .app-loading__word { display: block; color: #0f172a; font-size: 16px; font-weight: 600; }
+    .app-loading__panel .app-loading__word { display: block; color: #0f172a; font-size: 16px; font-weight: 600; }
     .app-loading__word::after { content: ''; display: inline-block; width: 1.2em; margin-right: -1.2em; text-align: left; animation: app-loading-dots 1.2s steps(1) infinite; }
-    .app-loading__more:not(:empty) { display: block; margin-top: 4px; color: #475569; }
+    .app-loading__panel .app-loading__more:not(:empty) { display: block; margin-top: 4px; color: #475569; font-size: 14.5px; }
     .app-loading__ring { position: relative; display: grid; place-items: center; width: 60px; height: 60px; }
     .app-loading__ring::before { content: ''; position: absolute; inset: 0; box-sizing: border-box; border: 4px solid #d6dbe1; border-top-color: #14b8a6; border-radius: 50%; animation: app-turn .8s linear infinite; }
     .app-loading__ring img { display: block; width: 34px; height: 34px; border-radius: 6px; object-fit: contain; }
@@ -75,7 +75,7 @@
     .app-loading.is-still .app-loading__ring::before { animation: none; border-top-color: #d6dbe1; }
     .app-loading__slow { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
     .app-loading__slow[hidden], .app-loading__slow button[hidden], .app-loading-note[hidden], .app-progress[hidden], .app-progress-slow[hidden] { display: none; }
-    .app-loading__slow button { min-height: 40px; margin: 0; padding: 0 16px; border: 1px solid #94a3b8; border-radius: 8px; background: #fff; color: #1e293b; font: inherit; font-weight: 600; cursor: pointer; }
+    .app-loading__slow button { min-height: 40px; margin: 0; padding: 0 15px; border: 1px solid #94a3b8; border-radius: 8px; background: #fff; color: #1e293b; font: inherit; font-size: 14.5px; font-weight: 600; cursor: pointer; }
     .app-loading__slow button:hover { background: #f1f5f9; }
     .app-loading__slow .app-loading__again { border-color: #1e293b; background: #1e293b; color: #fff; }
     .app-loading__slow .app-loading__again:hover { background: #334155; }
