@@ -182,6 +182,7 @@ window.PAX_SCREEN_WORDS = {
     'transcript/marksheet-semester': 'transcript mark sheet results print one semester releve de notes',
     'transcript/marksheet': 'transcript mark sheet full complete print official releve de notes',
     'transcript/certificate': 'diploma attestation diplome print',
+    'report/statistics': 'how many number of students staff male female boys girls men women sex gender age religion region nationality count total population enrolment ministry statistiques garcons filles effectif',
     'report/student': 'progress follow student results',
     'report/subject': 'students in a course list names',
     'report/fees': 'money received collected school fees daily total encaisse',

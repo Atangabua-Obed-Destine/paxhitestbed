@@ -1565,13 +1565,17 @@
         </li>
         @endcanany
 
-        @canany(['report-student-progress', 'report-subject-students', 'report-student-attendance', 'report-subject-attendance', 'report-collected-fees', 'report-student-fees', 'report-salary-paid', 'report-staff-leaves', 'report-income', 'report-expense', 'report-library', 'report-book-return', 'report-inventory', 'report-hostel', 'report-transport'])
+        @canany(['student-view', 'user-view', 'report-student-progress', 'report-subject-students', 'report-student-attendance', 'report-subject-attendance', 'report-collected-fees', 'report-student-fees', 'report-salary-paid', 'report-staff-leaves', 'report-income', 'report-expense', 'report-library', 'report-book-return', 'report-inventory', 'report-hostel', 'report-transport'])
         <li class="nav-item pcoded-hasmenu {{ Request::is('admin/report*') ? 'pcoded-trigger active' : '' }}">
             <a href="#!" class="nav-link">
                 <span class="pcoded-micon"><i class="fas fa-chart-line"></i></span>
                 <span class="pcoded-mtext">{{ trans_choice('module_report', 2) }}</span>
             </a>
             <ul class="pcoded-submenu">
+                @canany(['student-view', 'user-view'])
+                <li class="{{ Request::is('admin/report/statistics*') ? 'active' : '' }}"><a href="{{ route('admin.report.statistics') }}" class="">{{ __('School statistics') }}</a></li>
+                @endcanany
+
                 @can('report-student-progress')
                 <li class="{{ Request::is('admin/report/student') ? 'active' : '' }}"><a href="{{ route('admin.report.student') }}" class="">{{ trans_choice('module_student_progress', 1) }}</a></li>
                 @endcan

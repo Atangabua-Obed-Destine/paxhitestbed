@@ -1362,6 +1362,10 @@ Route::middleware(['auth:web', 'XSS', 'license'])->name('admin.')->namespace('Ad
 
 
     // Report Routes
+    Route::get('report/statistics', 'SchoolStatisticsController@index')->name('report.statistics');
+    Route::get('report/statistics/print', 'SchoolStatisticsController@pdf')->name('report.statistics.pdf');
+    Route::get('report/statistics/excel', 'SchoolStatisticsController@excel')->name('report.statistics.excel');
+    Route::get('report/statistics/people', 'SchoolStatisticsController@people')->name('report.statistics.people');
     Route::get('report/student', 'ReportController@student')->name('report.student');
     Route::get('report/subject', 'ReportController@subject')->name('report.subject');
     Route::get('report/student-attendance', 'ReportController@studentAttendance')->name('report.student-attendance');
