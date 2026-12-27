@@ -151,15 +151,94 @@ class HomeController extends Controller
             $query->where('faculty_id', $request->faculty);
         }
 
+        // Search: every word must be in the programme's name or its faculty's
+        foreach (self::words($request->query('q')) as $word) {
+            $query->where(fn ($q) => $q->where('title', 'like', $word)
+                ->orWhereHas('faculty', fn ($f) => $f->where('title', 'like', $word)));
+        }
+
         $data['programs'] = $query->with('faculty')
                             ->orderBy('title', 'asc')
-                            ->paginate(12);
+                            ->paginate(60);
         
         $data['faculties'] = Faculty::where('status', '1')
                             ->orderBy('title', 'asc')
                             ->get();
 
         return view('web2.programs', $data);
+    }
+
+    /** What was typed in a search, as LIKE patterns: at most five words. */
+    private static function words($typed): array
+    {
+        $words = preg_split('/[\s,]+/u', is_string($typed) ? trim(mb_substr($typed, 0, 100)) : '', -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+        return array_map(fn ($w) => '%' . addcslashes($w, '%_\\') . '%', array_slice($words, 0, 5));
+    }
+
+    /**
+     * The search in the website's header: a short list of public pages.
+     */
+    public function search(Request $request)
+    {
+        $words = self::words($request->query('q'));
+        if (!$words || mb_strlen(trim($request->query('q'))) < 2) {
+            return response()->json([]);
+        }
+
+        $find = function ($query, string $column = 'title', int $most = 5) use ($words) {
+            foreach ($words as $word) {
+                $query->where($column, 'like', $word);
+            }
+
+            return $query->limit($most)->get();
+        };
+        $front = \App\Support\Front::class;
+        $found = [];
+        $add = function (string $type, ?string $title, string $url) use (&$found) {
+            $found[] = ['type' => $type, 'title' => (string) $title, 'url' => $url];
+        };
+
+        // The website's own pages answer to the words people use for them
+        $pages = [
+            [__('How to apply'), '/admissions', 'admission admissions apply application requirements dates forms concours entrance'],
+            [__('Programmes'), '/programs', 'programme programmes program programs course courses study hnd degree bachelor'],
+            [__('Faculties and schools'), '/faculties', 'faculty faculties school schools department'],
+            [__('Questions and answers'), '/faq', 'faq question questions help fees'],
+            [__('Documents'), '/downloads', 'document documents download downloads calendar guide form'],
+            [__('Life on campus'), '/campus-life', 'campus life hostel chaplaincy clubs services'],
+            [__('Pictures'), '/gallery', 'picture pictures photo photos gallery'],
+            [__('About'), '/about', 'about history vision mission leadership contact'],
+            [__('Research'), '/projects', 'research project projects'],
+            [__('Student portal'), '/student/login', 'student portal login results fees sign'],
+            [__('Staff portal'), '/admin/login', 'staff portal login lecturer sign'],
+        ];
+        $typed = mb_strtolower(trim($request->query('q')));
+        foreach ($pages as [$title, $to, $means]) {
+            if (str_contains(' ' . $means . ' ' . mb_strtolower($title), ' ' . $typed)) {
+                $add(__('Page'), $title, url($to));
+            }
+        }
+        $found = array_slice($found, 0, 3);
+
+        foreach ($find(Program::where('status', '1')->whereNotNull('slug')->orderBy('title'), 'title', 8) as $p) {
+            $name = $front::programme($p);
+            $add(__('Programme'), $name['name'] . ($name['level'] ? ' (' . $name['level'] . ')' : ''), url('/programs/' . $p->slug));
+        }
+        foreach ($find(Faculty::where('status', '1')->whereNotNull('slug')->orderBy('title')) as $f) {
+            $add(__('Faculty'), $front::tidy($f->title), url('/faculties/' . $f->slug));
+        }
+        foreach ($find(News::where('status', '1')->orderByDesc('date')) as $n) {
+            $add(__('News'), $front::tidy($n->title), route('news.single', ['id' => $n->id, 'slug' => $n->slug]));
+        }
+        foreach ($find(\App\Models\Web\WebEvent::where('status', '1')->orderByDesc('date')) as $e) {
+            $add(__('Event'), $front::tidy($e->title), route('event.single', ['id' => $e->id, 'slug' => $e->slug]));
+        }
+        foreach ($find(Faq::where('status', '1'), 'title', 3) as $q) {
+            $add(__('Question'), $q->title, url('/faq'));
+        }
+
+        return response()->json(array_slice($found, 0, 20));
     }
 
     /**
@@ -181,7 +260,7 @@ class HomeController extends Controller
     public function faculties()
     {
         $data['faculties'] = Faculty::where('status', '1')
-                            ->withCount('programs')
+                            ->withCount(['programs' => fn ($q) => $q->where('status', '1')])
                             ->orderBy('title', 'asc')
                             ->get();
 
@@ -195,7 +274,7 @@ class HomeController extends Controller
     {
         $data['faculty'] = Faculty::where('slug', $slug)
                             ->where('status', '1')
-                            ->with('programs')
+                            ->with(['programs' => fn ($q) => $q->where('status', '1')->orderBy('title')])
                             ->firstOrFail();
 
         return view('web2.faculty-single', $data);

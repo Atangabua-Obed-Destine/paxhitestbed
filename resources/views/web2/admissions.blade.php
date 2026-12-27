@@ -11,24 +11,7 @@
 @section('content')
 
 {{-- HERO --}}
-<section class="relative min-h-[360px] lg:min-h-[400px] flex items-end overflow-hidden bg-primary-900">
-    <div class="absolute inset-0 opacity-10">
-        <svg class="absolute top-10 right-10 w-72 h-72 text-white" fill="currentColor" viewBox="0 0 512 512"><path d="M233.4 105.4c12.5-12.5 32.8-12.5 45.3 0l192 192c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L256 173.3 86.6 342.6c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3l192-192z"/></svg>
-    </div>
-    <div class="section-container relative z-10 pb-12 pt-32">
-        <nav class="text-sm text-white/50 mb-5" data-aos="fade-up">
-            <a href="{{ url('/') }}" class="hover:text-accent-400 transition-colors">Home</a>
-            <span class="mx-2">/</span>
-            <span class="text-white/80">Admissions</span>
-        </nav>
-        <h1 class="text-3xl md:text-4xl lg:text-5xl font-heading font-bold text-white" data-aos="fade-up" data-aos-delay="100">
-            Admissions
-        </h1>
-        <p class="mt-4 text-lg text-white/70 max-w-2xl" data-aos="fade-up" data-aos-delay="150">
-            Your future begins here. Explore important dates, requirements, and everything you need to apply.
-        </p>
-    </div>
-</section>
+@include('web2.partials.opening', ['title' => __('Admissions'), 'lead' => __('Dates, requirements, forms and answers: everything you need to apply.')])
 
 {{-- QUICK-ACTION BAR --}}
 <section class="bg-white border-b border-surface-100 sticky top-[60px] z-30 shadow-sm" style="top: calc(60px + var(--notice-h, 0px))">
@@ -38,7 +21,7 @@
             <a href="#requirements" class="flex items-center gap-2 px-4 py-2 rounded-full bg-surface-50 text-surface-600 hover:bg-primary-50 whitespace-nowrap transition-colors"><i class="fas fa-list-check"></i> Requirements</a>
             <a href="#downloads" class="flex items-center gap-2 px-4 py-2 rounded-full bg-surface-50 text-surface-600 hover:bg-primary-50 whitespace-nowrap transition-colors"><i class="fas fa-download"></i> Downloads</a>
             <a href="#faq" class="flex items-center gap-2 px-4 py-2 rounded-full bg-surface-50 text-surface-600 hover:bg-primary-50 whitespace-nowrap transition-colors"><i class="fas fa-circle-question"></i> FAQ</a>
-            <a href="{{ url('/application') }}" class="flex items-center gap-2 px-4 py-2 rounded-full bg-accent-500 text-white hover:bg-accent-600 whitespace-nowrap transition-colors ml-auto"><i class="fas fa-pen-to-square"></i> Apply Online</a>
+            <a href="{{ \App\Support\Front::applyUrl() }}" class="flex items-center gap-2 px-4 py-2 rounded-full bg-accent-500 text-white hover:bg-accent-600 whitespace-nowrap transition-colors ml-auto"><i class="fas fa-pen-to-square"></i> {{ \App\Models\ApplicationSetting::status() ? __('Apply now') : __('How to apply') }}</a>
         </div>
     </div>
 </section>
@@ -98,7 +81,7 @@
                 <i class="fas fa-list-ol"></i> Application Guide
             </span>
             <h2 class="text-3xl md:text-4xl font-heading font-bold text-surface-800">How to Apply</h2>
-            <p class="mt-3 text-surface-500 max-w-xl mx-auto">Follow these simple steps to complete your application to {{ institution_name() }}.</p>
+            <p class="mt-3 text-surface-500 max-w-xl mx-auto">Follow these simple steps to complete your application to {{ \App\Support\Front::tidy(institution_name()) }}.</p>
         </div>
 
         <div class="max-w-3xl mx-auto relative">
@@ -107,7 +90,7 @@
 
             @php
                 $steps = [
-                    ['icon' => 'fa-magnifying-glass', 'title' => 'Explore Programs', 'desc' => 'Browse our academic programs to find the right fit for your career goals and interests.'],
+                    ['icon' => 'fa-magnifying-glass', 'title' => 'Choose your programme', 'desc' => 'Browse our programmes to find the right fit for your career goals and interests.'],
                     ['icon' => 'fa-file-lines', 'title' => 'Gather Documents', 'desc' => 'Prepare your academic transcripts, birth certificate, passport photos, and any other required documents.'],
                     ['icon' => 'fa-pen-to-square', 'title' => 'Complete Application', 'desc' => 'Fill out the online application form or download and submit the paper form at our admissions office.'],
                     ['icon' => 'fa-money-bill-wave', 'title' => 'Pay Application Fee', 'desc' => 'Submit the non-refundable application processing fee via bank transfer or mobile money.'],
@@ -133,8 +116,8 @@
         </div>
 
         <div class="text-center mt-12" data-aos="fade-up">
-            <a href="{{ url('/application') }}" class="btn-primary">
-                <i class="fas fa-pen-to-square mr-2"></i> Start Your Application
+            <a href="{{ \App\Support\Front::applyUrl() }}" class="btn-primary">
+                <i class="fas fa-pen-to-square mr-2"></i> {{ \App\Models\ApplicationSetting::status() ? __('Apply now') : __('How to apply') }}
             </a>
         </div>
     </div>
@@ -157,13 +140,13 @@
             <div class="group bg-surface-50 hover:bg-white rounded-xl border border-surface-100 hover:border-primary-200 hover:shadow-md p-5 transition-all"
                  data-aos="fade-up" data-aos-delay="{{ $idx * 60 }}">
                 <div class="flex items-start gap-4">
-                    <div class="w-12 h-12 rounded-lg {{ $resource->file_type == 'pdf' ? 'bg-red-50 text-red-500' : ($resource->file_type == 'doc' || $resource->file_type == 'docx' ? 'bg-blue-50 text-blue-500' : 'bg-surface-100 text-surface-500') }} flex items-center justify-center flex-shrink-0">
-                        <i class="fas {{ $resource->file_type == 'pdf' ? 'fa-file-pdf' : ($resource->file_type == 'doc' || $resource->file_type == 'docx' ? 'fa-file-word' : 'fa-file') }} text-xl"></i>
+                    <div class="w-12 h-12 rounded-lg {{ strtolower($resource->file_kind) == 'pdf' ? 'bg-red-50 text-red-500' : (strtolower($resource->file_kind) == 'doc' || strtolower($resource->file_kind) == 'docx' ? 'bg-blue-50 text-blue-500' : 'bg-surface-100 text-surface-500') }} flex items-center justify-center flex-shrink-0">
+                        <i class="fas {{ strtolower($resource->file_kind) == 'pdf' ? 'fa-file-pdf' : (strtolower($resource->file_kind) == 'doc' || strtolower($resource->file_kind) == 'docx' ? 'fa-file-word' : 'fa-file') }} text-xl"></i>
                     </div>
                     <div class="flex-1 min-w-0">
-                        <h4 class="font-semibold text-surface-800 text-sm group-hover:text-primary-500 transition-colors truncate">{{ $resource->title }}</h4>
+                        <h4 class="font-semibold text-surface-800 text-sm group-hover:text-primary-500 transition-colors truncate">{{ \App\Support\Front::tidy($resource->title) }}</h4>
                         <p class="text-xs text-surface-400 mt-1">
-                            {{ strtoupper($resource->file_type ?? 'FILE') }}
+                            {{ $resource->file_kind }}
                             @if($resource->formatted_file_size) &middot; {{ $resource->formatted_file_size }} @endif
                         </p>
                         @if($resource->description)
@@ -237,8 +220,8 @@
             Take the first step towards a transformative education rooted in faith and excellence.
         </p>
         <div class="flex flex-wrap justify-center gap-4" data-aos="fade-up" data-aos-delay="150">
-            <a href="{{ url('/application') }}" class="btn-accent"><i class="fas fa-pen-to-square mr-2"></i> Apply Now</a>
-            <a href="{{ url('/programs') }}" class="border-2 border-white/30 text-white hover:bg-white/10 px-6 py-3 rounded-lg font-medium transition-colors"><i class="fas fa-book-open mr-2"></i> Browse Programs</a>
+            <a href="{{ \App\Support\Front::applyUrl() }}" class="btn-accent"><i class="fas fa-pen-to-square mr-2"></i> {{ \App\Models\ApplicationSetting::status() ? __('Apply now') : __('How to apply') }}</a>
+            <a href="{{ url('/programs') }}" class="border-2 border-white/30 text-white hover:bg-white/10 px-6 py-3 rounded-lg font-medium transition-colors"><i class="fas fa-book-open mr-2"></i> Browse Programmes</a>
         </div>
     </div>
 </section>

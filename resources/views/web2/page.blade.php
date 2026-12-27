@@ -1,6 +1,6 @@
 {{--
     ================================================================
-    CMS PAGE TEMPLATE — {{ institution_name() }}
+    CMS PAGE TEMPLATE — {{ \App\Support\Front::tidy(institution_name()) }}
     Generic page rendered from the Page model (admin CMS)
     ================================================================
 --}}
@@ -12,22 +12,7 @@
 @section('content')
 
 {{-- HERO --}}
-<section class="relative min-h-[320px] flex items-end overflow-hidden bg-primary-900">
-    @if(upload_or('pages', $page->attach))
-    <img src="{{ upload_or('pages', $page->attach) }}" alt="{{ $page->title }}" class="absolute inset-0 w-full h-full object-cover opacity-30">
-    @endif
-    <div class="absolute inset-0 bg-gradient-to-t from-primary-900/95 via-primary-900/70 to-primary-900/40"></div>
-    <div class="section-container relative z-10 pb-12 pt-32">
-        <nav class="text-sm text-white/50 mb-5" data-aos="fade-up">
-            <a href="{{ url('/') }}" class="hover:text-accent-400 transition-colors">Home</a>
-            <span class="mx-2">/</span>
-            <span class="text-white/80">{{ $page->title }}</span>
-        </nav>
-        <h1 class="text-3xl md:text-4xl lg:text-5xl font-heading font-bold text-white" data-aos="fade-up" data-aos-delay="100">
-            {{ $page->title }}
-        </h1>
-    </div>
-</section>
+@include('web2.partials.opening', ['title' => \App\Support\Front::tidy($page->title), 'long' => mb_strlen($page->title) > 40])
 
 {{-- CONTENT --}}
 <section class="py-12 lg:py-16 bg-white">

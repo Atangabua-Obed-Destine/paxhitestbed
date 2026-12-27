@@ -1,6 +1,6 @@
 {{--
     ================================================================
-    PROJECT DETAIL — {{ institution_name() }}
+    PROJECT DETAIL — {{ \App\Support\Front::tidy(institution_name()) }}
     ================================================================
 --}}
 @extends('web2.layouts.master')
@@ -11,46 +11,11 @@
 @section('content')
 
 {{-- HERO --}}
-<section class="relative min-h-[380px] lg:min-h-[420px] flex items-end overflow-hidden">
-    @if(upload_or('projects', $project->attach))
-    <img src="{{ upload_or('projects', $project->attach) }}" alt="{{ $project->title }}" class="absolute inset-0 w-full h-full object-cover">
-    @endif
-    <div class="absolute inset-0 bg-gradient-to-t from-primary-900/95 via-primary-900/60 to-primary-900/30"></div>
-    <div class="section-container relative z-10 pb-12 pt-32">
-        <nav class="text-sm text-white/50 mb-5" data-aos="fade-up">
-            <a href="{{ url('/') }}" class="hover:text-accent-400 transition-colors">Home</a>
-            <span class="mx-2">/</span>
-            <a href="{{ url('/projects') }}" class="hover:text-accent-400 transition-colors">Projects</a>
-            <span class="mx-2">/</span>
-            <span class="text-white/80">{{ Str::limit($project->title, 50) }}</span>
-        </nav>
-        <div class="flex flex-wrap gap-2 mb-4" data-aos="fade-up" data-aos-delay="50">
-            @if($project->status)
-            <span class="px-3 py-1 rounded-full text-xs font-bold capitalize {{ $project->status == 'ongoing' ? 'bg-green-500/20 text-green-300' : ($project->status == 'completed' ? 'bg-blue-500/20 text-blue-300' : 'bg-amber-500/20 text-amber-300') }}">{{ $project->status }}</span>
-            @endif
-            @if($project->featured)
-            <span class="px-3 py-1 rounded-full text-xs font-bold bg-accent-500/20 text-accent-300"><i class="fas fa-star mr-1"></i>Featured</span>
-            @endif
-            @if($project->theme)
-            <span class="px-3 py-1 rounded-full text-xs font-bold bg-white/15 text-white/80">{{ $project->theme }}</span>
-            @endif
-        </div>
-        <h1 class="text-2xl md:text-3xl lg:text-4xl font-heading font-bold text-white leading-tight max-w-4xl" data-aos="fade-up" data-aos-delay="100">
-            {{ $project->title }}
-        </h1>
-        <div class="flex flex-wrap gap-5 mt-5 text-sm text-white/60" data-aos="fade-up" data-aos-delay="150">
-            @if($project->lead_researcher)
-            <span class="flex items-center gap-2"><i class="fas fa-user-tie text-accent-400"></i>{{ $project->lead_researcher }}</span>
-            @endif
-            @if($project->faculty)
-            <span class="flex items-center gap-2"><i class="fas fa-building-columns text-accent-400"></i>{{ $project->faculty->title }}</span>
-            @endif
-            @if($project->start_date)
-            <span class="flex items-center gap-2"><i class="fas fa-calendar-alt text-accent-400"></i>{{ \Carbon\Carbon::parse($project->start_date)->format('M Y') }}{{ $project->end_date ? ' — ' . \Carbon\Carbon::parse($project->end_date)->format('M Y') : ' — Present' }}</span>
-            @endif
-        </div>
-    </div>
-</section>
+@include('web2.partials.opening', [
+    'title' => \App\Support\Front::tidy($project->title), 'long' => true, 'crumbs' => [[__('Research and projects'), url('/projects')]],
+    'facts' => [$project->status ? ucfirst($project->status) : null, $project->theme, $project->lead_researcher, $project->faculty ? \App\Support\Front::tidy($project->faculty->title) : null,
+        $project->start_date ? \Carbon\Carbon::parse($project->start_date)->translatedFormat('F Y') . ($project->end_date ? ' – ' . \Carbon\Carbon::parse($project->end_date)->translatedFormat('F Y') : '') : null],
+])
 
 {{-- CONTENT --}}
 <section class="py-12 lg:py-16 bg-white">
@@ -107,7 +72,7 @@
                         @if($project->faculty)
                         <div class="px-6 py-3 flex justify-between text-sm">
                             <span class="text-surface-500">Faculty</span>
-                            <a href="{{ url('/faculties/'.$project->faculty->slug) }}" class="font-semibold text-primary-500 hover:text-accent-500 transition-colors">{{ $project->faculty->title }}</a>
+                            <a href="{{ url('/faculties/'.$project->faculty->slug) }}" class="font-semibold text-primary-500 hover:text-accent-500 transition-colors">{{ \App\Support\Front::tidy($project->faculty->title) }}</a>
                         </div>
                         @endif
                         @if($project->theme)

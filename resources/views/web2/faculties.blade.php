@@ -1,6 +1,6 @@
 {{--
     ================================================================
-    FACULTIES LISTING — {{ institution_name() }}
+    FACULTIES LISTING — {{ \App\Support\Front::tidy(institution_name()) }}
     ================================================================
 --}}
 @extends('web2.layouts.master')
@@ -11,21 +11,7 @@
 @section('content')
 
 {{-- PAGE HERO --}}
-<section class="page-hero">
-    <div class="section-container relative z-10 text-center">
-        <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/10 backdrop-blur border border-white/20 text-white/80 text-xs font-medium mb-5" data-aos="fade-down">
-            <i class="fas fa-university text-accent-400"></i>
-            {{ $faculties->count() }} Facult{{ $faculties->count() != 1 ? 'ies' : 'y' }}
-        </div>
-        <h1 class="text-4xl md:text-5xl lg:text-6xl font-heading font-bold text-white mb-4" data-aos="fade-up">Our Faculties</h1>
-        <p class="text-lg text-white/70 max-w-2xl mx-auto" data-aos="fade-up" data-aos-delay="100">Each faculty brings together passionate educators and cutting-edge programs to shape future leaders.</p>
-        <nav class="mt-6 text-sm text-white/50" aria-label="Breadcrumb" data-aos="fade-up" data-aos-delay="150">
-            <a href="{{ url('/') }}" class="hover:text-accent-400 transition-colors">Home</a>
-            <span class="mx-2">/</span>
-            <span class="text-white/80">Faculties</span>
-        </nav>
-    </div>
-</section>
+@include('web2.partials.opening', ['title' => __('Faculties and schools'), 'lead' => __('Each brings together the teachers and the programmes of one field.'), 'facts' => [trans_choice('{1} :n faculty|[2,*] :n faculties and schools', $faculties->count(), ['n' => $faculties->count()])]])
 
 {{-- FACULTIES GRID --}}
 <section class="py-16 lg:py-24 bg-surface-50">
@@ -50,16 +36,16 @@
                     <div class="absolute inset-0 bg-gradient-to-t from-primary-900/80 via-primary-900/20 to-transparent"></div>
 
                     {{-- Program count badge --}}
-                    <div class="absolute top-4 right-4">
+                    @if($faculty->programs_count)<div class="absolute top-4 right-4">
                         <span class="badge badge-accent text-xs flex items-center gap-1">
                             <i class="fas fa-book"></i>
-                            {{ $faculty->programs_count ?? 0 }} Program{{ ($faculty->programs_count ?? 0) != 1 ? 's' : '' }}
-                        </span>
-                    </div>
+                            {{ trans_choice('{1} :n programme|[2,*] :n programmes', $faculty->programs_count, ['n' => $faculty->programs_count]) }}
+</span>
+                    </div>@endif
 
                     {{-- Title on image --}}
                     <div class="absolute bottom-0 left-0 right-0 p-6">
-                        <h3 class="text-xl lg:text-2xl font-heading font-bold text-white leading-tight">{{ $faculty->title }}</h3>
+                        <h3 class="text-xl lg:text-2xl font-heading font-bold text-white leading-tight">{{ \App\Support\Front::tidy($faculty->title) }}</h3>
                     </div>
                 </div>
 

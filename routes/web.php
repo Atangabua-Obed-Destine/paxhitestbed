@@ -30,6 +30,8 @@ Route::middleware(['XSS'])->namespace('Web')->group(function () {
     // Programs Route
     Route::get('/programs', 'HomeController@programs')->name('programs');
     Route::get('/programs/{slug}', 'HomeController@programDetail')->name('program.single');
+    // The search in the website's header (resources/js/web/app.js, liveSearch)
+    Route::get('/api/search', 'HomeController@search')->middleware('throttle:60,1,web-search')->name('web.search');
     // Faculties Route
     Route::get('/faculties', 'HomeController@faculties')->name('faculties');
     Route::get('/faculties/{slug}', 'HomeController@facultyDetail')->name('faculty.single');

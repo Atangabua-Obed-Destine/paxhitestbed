@@ -81,6 +81,12 @@ class Resource extends Model
         return asset('uploads/resources/' . $this->file_path);
     }
 
+    /** PDF, DOCX…: what the file is, from its name. The type kept with it can be "application/pdf". */
+    public function getFileKindAttribute(): string
+    {
+        return strtoupper(mb_substr(pathinfo((string) $this->file_path, PATHINFO_EXTENSION), 0, 4)) ?: 'FILE';
+    }
+
     /**
      * Get icon class based on file type.
      */

@@ -11,22 +11,7 @@
 @section('content')
 
 {{-- HERO --}}
-<section class="relative min-h-[340px] flex items-end overflow-hidden bg-primary-900">
-    <div class="absolute inset-0 opacity-[0.04]" style="background-image:url('data:image/svg+xml,%3Csvg width=60 height=60 viewBox=%220 0 60 60%22 xmlns=%22http://www.w3.org/2000/svg%22%3E%3Cg fill=%22none%22 fill-rule=%22evenodd%22%3E%3Cg fill=%22%23ffffff%22 fill-opacity=%221%22%3E%3Cpath d=%22M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z%22/%3E%3C/g%3E%3C/g%3E%3C/svg%3E')"></div>
-    <div class="section-container relative z-10 pb-12 pt-32">
-        <nav class="text-sm text-white/50 mb-5" data-aos="fade-up">
-            <a href="{{ url('/') }}" class="hover:text-accent-400 transition-colors">Home</a>
-            <span class="mx-2">/</span>
-            <span class="text-white/80">Projects</span>
-        </nav>
-        <h1 class="text-3xl md:text-4xl lg:text-5xl font-heading font-bold text-white" data-aos="fade-up" data-aos-delay="100">
-            Research & Projects
-        </h1>
-        <p class="mt-4 text-lg text-white/70 max-w-2xl" data-aos="fade-up" data-aos-delay="150">
-            Academic research and community-driven projects that make a real-world difference.
-        </p>
-    </div>
-</section>
+@include('web2.partials.opening', ['title' => __('Research and projects'), 'lead' => __('Research and community projects led by our teachers and students.')])
 
 {{-- FILTER BAR --}}
 <section class="bg-white border-b border-surface-100 sticky top-[60px] z-30 shadow-sm" style="top: calc(60px + var(--notice-h, 0px))">
@@ -36,7 +21,7 @@
             <select name="faculty" onchange="this.form.submit()" class="text-sm border border-surface-200 rounded-lg px-3 py-2 bg-white text-surface-700 focus:ring-2 focus:ring-primary-300 focus:border-primary-400 outline-none">
                 <option value="">All Faculties</option>
                 @foreach($faculties as $f)
-                <option value="{{ $f->id }}" {{ request('faculty') == $f->id ? 'selected' : '' }}>{{ $f->title }}</option>
+                <option value="{{ $f->id }}" {{ request('faculty') == $f->id ? 'selected' : '' }}>{{ \App\Support\Front::tidy($f->title) }}</option>
                 @endforeach
             </select>
             {{-- Theme --}}
@@ -95,14 +80,14 @@
                     @if($project->theme)
                     <span class="text-xs font-semibold uppercase tracking-wider text-secondary-500 mb-2 block">{{ $project->theme }}</span>
                     @endif
-                    <h3 class="font-heading font-bold text-surface-800 group-hover:text-primary-500 transition-colors leading-snug mb-2">{{ Str::limit($project->title, 80) }}</h3>
+                    <h3 class="font-heading font-bold text-surface-800 group-hover:text-primary-500 transition-colors leading-snug mb-2">{{ Str::limit(\App\Support\Front::tidy($project->title), 80) }}</h3>
                     <p class="text-sm text-surface-500 line-clamp-2 mb-3">{{ excerpt($project->description, 120) }}</p>
                     <div class="flex flex-wrap gap-3 text-xs text-surface-400">
                         @if($project->lead_researcher)
                         <span><i class="fas fa-user-tie mr-1 text-primary-400"></i>{{ $project->lead_researcher }}</span>
                         @endif
                         @if($project->faculty)
-                        <span><i class="fas fa-building-columns mr-1 text-primary-400"></i>{{ Str::limit($project->faculty->title, 30) }}</span>
+                        <span><i class="fas fa-building-columns mr-1 text-primary-400"></i>{{ Str::limit(\App\Support\Front::tidy($project->faculty->title), 30) }}</span>
                         @endif
                     </div>
                     <span class="inline-flex items-center gap-1.5 text-sm font-medium text-primary-500 mt-4 group-hover:gap-2.5 transition-all">View Project <i class="fas fa-arrow-right text-xs"></i></span>

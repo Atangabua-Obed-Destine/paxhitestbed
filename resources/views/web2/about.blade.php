@@ -1,6 +1,6 @@
 {{--
     ================================================================
-    ABOUT US — {{ institution_name() }}
+    ABOUT US — {{ \App\Support\Front::tidy(institution_name()) }}
     ================================================================
     Sections:
     1. Page Hero
@@ -21,23 +21,7 @@
 {{-- ================================================================
      PAGE HERO
      ================================================================ --}}
-<section class="page-hero">
-    <div class="section-container relative z-10 text-center">
-        @if(site_subtitle() !== '')
-        <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/10 backdrop-blur border border-white/20 text-white/80 text-xs font-medium mb-5" data-aos="fade-down">
-            <i class="fas fa-cross text-accent-400 text-[10px]"></i>
-            {{ site_subtitle() }}
-        </div>
-        @endif
-        <h1 class="text-4xl md:text-5xl lg:text-6xl font-heading font-bold text-white mb-4" data-aos="fade-up">About {{ institution_code() }}</h1>
-        <p class="text-lg text-white/70 max-w-2xl mx-auto" data-aos="fade-up" data-aos-delay="100">Rooted in faith. Committed to excellence. Dedicated to transforming lives through Catholic higher education.</p>
-        <nav class="mt-6 text-sm text-white/50" aria-label="Breadcrumb" data-aos="fade-up" data-aos-delay="150">
-            <a href="{{ url('/') }}" class="hover:text-accent-400 transition-colors">Home</a>
-            <span class="mx-2">/</span>
-            <span class="text-white/80">About</span>
-        </nav>
-    </div>
-</section>
+@include('web2.partials.opening', ['title' => __('About :name', ['name' => \App\Support\Front::tidy(institution_name())]), 'lead' => __('Rooted in faith. Committed to excellence. Dedicated to transforming lives through Catholic higher education.')])
 
 
 {{-- ================================================================
@@ -110,8 +94,8 @@
                     <div class="w-14 h-14 rounded-xl bg-white/15 flex items-center justify-center mb-5 group-hover:bg-accent-500 transition-colors">
                         <i class="{{ $about->mission_icon ?? 'fas fa-bullseye' }} text-2xl text-accent-400 group-hover:text-white transition-colors"></i>
                     </div>
-                    <h3 class="text-2xl font-heading font-bold mb-4 text-white">{{ $about->mission_title }}</h3>
-                    <p class="text-white/80 leading-relaxed text-base">{{ $about->mission_desc }}</p>
+                    <h3 class="text-2xl font-heading font-bold mb-4 text-white">{{ \App\Support\Front::tidy($about->mission_title) }}</h3>
+                    <p class="text-white/80 leading-relaxed text-base">{{ excerpt($about->mission_desc, 3000) }}</p>
                 </div>
             </div>
             @endif
@@ -125,8 +109,8 @@
                     <div class="w-14 h-14 rounded-xl bg-white/15 flex items-center justify-center mb-5 group-hover:bg-accent-500 transition-colors">
                         <i class="{{ $about->vision_icon ?? 'fas fa-eye' }} text-2xl text-accent-400 group-hover:text-white transition-colors"></i>
                     </div>
-                    <h3 class="text-2xl font-heading font-bold mb-4 text-white">{{ $about->vision_title }}</h3>
-                    <p class="text-white/80 leading-relaxed text-base">{{ $about->vision_desc }}</p>
+                    <h3 class="text-2xl font-heading font-bold mb-4 text-white">{{ \App\Support\Front::tidy($about->vision_title) }}</h3>
+                    <p class="text-white/80 leading-relaxed text-base">{{ excerpt($about->vision_desc, 3000) }}</p>
                 </div>
             </div>
             @endif
@@ -158,7 +142,7 @@
                 <div class="w-[calc(50%-2rem)] {{ $i % 2 === 0 ? 'text-right pr-8' : 'text-left pl-8' }}">
                     <div class="bg-white rounded-2xl p-6 shadow-sm border border-surface-100 hover:shadow-md transition-shadow inline-block {{ $i % 2 === 0 ? 'ml-auto' : '' }}">
                         <span class="inline-block px-3 py-1 bg-accent-50 text-accent-600 rounded-lg text-sm font-bold mb-2">{{ $item->year }}</span>
-                        <h4 class="font-heading font-bold text-surface-800 text-lg mb-2">{{ $item->title }}</h4>
+                        <h4 class="font-heading font-bold text-surface-800 text-lg mb-2">{{ \App\Support\Front::tidy($item->title) }}</h4>
                         <p class="text-surface-500 text-sm leading-relaxed">{{ $item->description }}</p>
                     </div>
                 </div>
@@ -178,7 +162,7 @@
                 <div class="absolute -left-5 w-4 h-4 rounded-full bg-accent-500 border-3 border-white shadow"></div>
                 <div class="bg-white rounded-xl p-5 shadow-sm border border-surface-100">
                     <span class="inline-block px-2.5 py-0.5 bg-accent-50 text-accent-600 rounded text-xs font-bold mb-2">{{ $item->year }}</span>
-                    <h4 class="font-heading font-bold text-surface-800 text-base mb-1">{{ $item->title }}</h4>
+                    <h4 class="font-heading font-bold text-surface-800 text-base mb-1">{{ \App\Support\Front::tidy($item->title) }}</h4>
                     <p class="text-surface-500 text-sm">{{ $item->description }}</p>
                 </div>
             </div>
@@ -231,8 +215,8 @@
                         </div>
                     </div>
                 </div>
-                <h4 class="font-heading font-bold text-surface-800 text-base mb-1">{{ $member->name }}</h4>
-                <p class="text-sm text-accent-500 font-medium">{{ $member->designation }}</p>
+                <h4 class="font-heading font-bold text-surface-800 text-base mb-1">{{ \App\Support\Front::tidy($member->name) }}</h4>
+                <p class="text-sm text-accent-500 font-medium">{{ \App\Support\Front::tidy($member->designation) }}</p>
             </div>
             @endforeach
         </div>
@@ -285,7 +269,7 @@
         <p class="text-white/60 max-w-xl mx-auto mb-8">Take the first step towards a transformative education grounded in Catholic values and academic excellence.</p>
         <div class="flex flex-wrap justify-center gap-4">
             <a href="{{ url('/admissions') }}" class="btn-accent !px-8 !py-3.5">Admissions <i class="fas fa-arrow-right ml-2"></i></a>
-            <a href="{{ url('/programs') }}" class="bg-white/10 backdrop-blur border border-white/20 text-white hover:bg-white/20 rounded-xl px-8 py-3.5 font-semibold transition-colors">Explore Programs</a>
+            <a href="{{ url('/programs') }}" class="bg-white/10 backdrop-blur border border-white/20 text-white hover:bg-white/20 rounded-xl px-8 py-3.5 font-semibold transition-colors">Explore Programmes</a>
         </div>
     </div>
 </section>

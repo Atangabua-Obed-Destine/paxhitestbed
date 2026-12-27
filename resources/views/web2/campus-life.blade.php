@@ -1,6 +1,6 @@
 {{--
     ================================================================
-    CAMPUS LIFE — {{ institution_name() }}
+    CAMPUS LIFE — {{ \App\Support\Front::tidy(institution_name()) }}
     ================================================================
 --}}
 @extends('web2.layouts.master')
@@ -11,22 +11,7 @@
 @section('content')
 
 {{-- HERO --}}
-<section class="relative min-h-[380px] lg:min-h-[420px] flex items-end overflow-hidden bg-primary-900">
-    <div class="absolute inset-0 opacity-[0.06]" style="background-image:url('data:image/svg+xml,%3Csvg width=60 height=60 viewBox=%220 0 60 60%22 xmlns=%22http://www.w3.org/2000/svg%22%3E%3Cg fill=%22none%22 fill-rule=%22evenodd%22%3E%3Cg fill=%22%23ffffff%22 fill-opacity=%221%22%3E%3Cpath d=%22M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z%22/%3E%3C/g%3E%3C/g%3E%3C/svg%3E')"></div>
-    <div class="section-container relative z-10 pb-12 pt-32">
-        <nav class="text-sm text-white/50 mb-5" data-aos="fade-up">
-            <a href="{{ url('/') }}" class="hover:text-accent-400 transition-colors">Home</a>
-            <span class="mx-2">/</span>
-            <span class="text-white/80">Campus Life</span>
-        </nav>
-        <h1 class="text-3xl md:text-4xl lg:text-5xl font-heading font-bold text-white" data-aos="fade-up" data-aos-delay="100">
-            Campus Life
-        </h1>
-        <p class="mt-4 text-lg text-white/70 max-w-2xl" data-aos="fade-up" data-aos-delay="150">
-            More than just academics — discover the vibrant community, support systems, and faith-filled experiences that define life at {{ institution_code() }}.
-        </p>
-    </div>
-</section>
+@include('web2.partials.opening', ['title' => __('Life on campus'), 'lead' => __('The community, the support and the life of faith that come with your studies.')])
 
 {{-- HIGHLIGHTS --}}
 <section class="py-16 lg:py-20 bg-white">
@@ -120,12 +105,12 @@
             <a href="{{ route('resource.download', $resource) }}"
                class="group flex items-center gap-4 bg-surface-50 hover:bg-white rounded-xl border border-surface-100 hover:border-primary-200 hover:shadow-md p-5 transition-all"
                data-aos="fade-up" data-aos-delay="{{ $idx * 60 }}">
-                <div class="w-12 h-12 rounded-lg {{ $resource->file_type == 'pdf' ? 'bg-red-50 text-red-500' : 'bg-blue-50 text-blue-500' }} flex items-center justify-center flex-shrink-0">
-                    <i class="fas {{ $resource->file_type == 'pdf' ? 'fa-file-pdf' : 'fa-file-alt' }} text-xl"></i>
+                <div class="w-12 h-12 rounded-lg {{ strtolower($resource->file_kind) == 'pdf' ? 'bg-red-50 text-red-500' : 'bg-blue-50 text-blue-500' }} flex items-center justify-center flex-shrink-0">
+                    <i class="fas {{ strtolower($resource->file_kind) == 'pdf' ? 'fa-file-pdf' : 'fa-file-alt' }} text-xl"></i>
                 </div>
                 <div class="min-w-0 flex-1">
-                    <h4 class="font-semibold text-surface-800 text-sm group-hover:text-primary-500 transition-colors truncate">{{ $resource->title }}</h4>
-                    <p class="text-xs text-surface-400 mt-0.5">{{ strtoupper($resource->file_type ?? 'FILE') }} @if($resource->formatted_file_size) &middot; {{ $resource->formatted_file_size }} @endif</p>
+                    <h4 class="font-semibold text-surface-800 text-sm group-hover:text-primary-500 transition-colors truncate">{{ \App\Support\Front::tidy($resource->title) }}</h4>
+                    <p class="text-xs text-surface-400 mt-0.5">{{ $resource->file_kind }} @if($resource->formatted_file_size) &middot; {{ $resource->formatted_file_size }} @endif</p>
                 </div>
                 <i class="fas fa-download text-surface-300 group-hover:text-primary-400 transition-colors flex-shrink-0"></i>
             </a>
@@ -149,10 +134,10 @@
     <div class="section-container text-center relative z-10">
         <h2 class="text-3xl font-heading font-bold text-white mb-4" data-aos="fade-up">Come Experience {{ institution_code() }}</h2>
         <p class="text-lg text-white/70 max-w-xl mx-auto mb-8" data-aos="fade-up" data-aos-delay="100">
-            Visit our campus and see for yourself what makes {{ institution_name() }} a special place to study and grow.
+            Visit our campus and see for yourself what makes {{ \App\Support\Front::tidy(institution_name()) }} a special place to study and grow.
         </p>
         <div class="flex flex-wrap justify-center gap-4" data-aos="fade-up" data-aos-delay="150">
-            <a href="{{ url('/application') }}" class="btn-accent"><i class="fas fa-pen-to-square mr-2"></i> Apply Now</a>
+            <a href="{{ \App\Support\Front::applyUrl() }}" class="btn-accent"><i class="fas fa-pen-to-square mr-2"></i> {{ \App\Models\ApplicationSetting::status() ? __('Apply now') : __('How to apply') }}</a>
             <a href="{{ url('/about') }}" class="border-2 border-white/30 text-white hover:bg-white/10 px-6 py-3 rounded-lg font-medium transition-colors">Learn More About Us</a>
         </div>
     </div>
