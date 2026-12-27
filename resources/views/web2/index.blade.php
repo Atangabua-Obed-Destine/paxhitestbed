@@ -95,6 +95,9 @@
 <section class="hero-shell relative h-[85vh] min-h-[600px] max-h-[900px] bg-primary-900 overflow-hidden">
     <div class="swiper hero-swiper absolute inset-0 w-full h-full">
         <div class="swiper-wrapper">
+            @if(\App\Support\Festive::on())
+            <div class="swiper-slide" data-swiper-autoplay="12000">@include('partials.festive.scene', ['size' => 'stage'])</div>
+            @endif
             @forelse($sliders as $slider)
             <div class="swiper-slide relative">
                 {{-- Background Image.

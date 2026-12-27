@@ -17,6 +17,8 @@
                     
                     <h1 class="welcome-title">Welcome to {{ $setting->title ?? 'PAX Higher Institute' }}</h1>
                     <p class="welcome-subtitle">Student Portal Access</p>
+
+                    @include('partials.festive.scene', ['size' => 'note'])
                     
                     <div class="info-features">
                         <div class="feature-item" data-aos="fade-up" data-aos-delay="100">
@@ -80,6 +82,9 @@
             <!-- Right Side - Login Form -->
             <div class="col-lg-6 login-form-panel" data-aos="fade-left">
                 <div class="form-container">
+                    {{-- A phone has no left side, so the greeting stands here. --}}
+                    <div class="d-lg-none mb-4">@include('partials.festive.scene', ['size' => 'note', 'place' => '-phone'])</div>
+
                     <!-- Mobile Logo -->
                     <div class="mobile-logo d-lg-none mb-4">
                         @if(isset($setting))

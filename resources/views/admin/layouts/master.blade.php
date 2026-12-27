@@ -79,6 +79,7 @@
 
     <!-- [ Header ] start -->
     <header class="navbar pcoded-header navbar-expand-lg navbar-light headerpos-fixed header-lightblue">
+        @include('partials.festive.lights', ['at' => 'top'])
         <div class="m-header">
             <a class="mobile-menu" id="mobile-collapse1" href="#!"><span></span></a>
             @if(isset($setting))

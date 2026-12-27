@@ -48,6 +48,8 @@
                 <p class="sl-lede">{{ __('Teaching, results, fees and administration, for the people who run the institution.') }}</p>
             </div>
 
+            @include('partials.festive.scene', ['size' => 'note'])
+
             <ul class="sl-features rise rise-3">
                 @foreach($features as [$icon, $title, $text])
                     <li>

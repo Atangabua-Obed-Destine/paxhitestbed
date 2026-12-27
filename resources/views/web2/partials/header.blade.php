@@ -87,6 +87,7 @@
         style="top: var(--notice-h, 0px)"
         id="main-header"
 >
+    @include('partials.festive.lights', ['at' => 'foot'])
     <div class="section-container">
         <div class="flex items-center justify-between">
 
