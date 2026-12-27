@@ -23,6 +23,10 @@ use Illuminate\Support\Facades\DB;
  * Periods are by entry date. Cash is class 5, less 59 (provisions on it).
  * The year-end closing is left out: it moves no cash, and counted it would
  * turn the year's result into a movement of equity.
+ * Opening entries are left out of the movements too: they write down what the
+ * school already had, so their cash is cash at the start, whatever day they
+ * carry. Counted as movements, an old bus became a purchase and the opening
+ * equity became part of the year's result.
  */
 class CashFlowService
 {
@@ -81,10 +85,13 @@ class CashFlowService
         $startDate = $startDate ? Carbon::parse($startDate) : Carbon::parse($fiscalYear->start_date);
         $endDate = $endDate ? Carbon::parse($endDate) : Carbon::parse($fiscalYear->end_date);
 
+        $opening = $this->openingEntries($startDate->toDateString(), $endDate->toDateString());
+        $isOpening = $opening ? 'je.id IN (' . implode(',', $opening) . ')' : '1 = 0';
+
         $rows = DB::select("
             SELECT a.account_code AS code, a.normal_balance, a.opening_balance,
-                   COALESCE(SUM(CASE WHEN je.entry_date < ? THEN l.debit - l.credit END), 0) AS before_start,
-                   COALESCE(SUM(CASE WHEN je.entry_date >= ? THEN l.debit - l.credit END), 0) AS movement
+                   COALESCE(SUM(CASE WHEN je.entry_date < ? OR $isOpening THEN l.debit - l.credit END), 0) AS before_start,
+                   COALESCE(SUM(CASE WHEN je.entry_date >= ? AND NOT ($isOpening) THEN l.debit - l.credit END), 0) AS movement
             FROM chart_of_accounts a
             LEFT JOIN journal_entry_lines l ON l.account_id = a.id
             LEFT JOIN journal_entries je ON je.id = l.journal_entry_id
@@ -149,6 +156,14 @@ class CashFlowService
             'financing_activities' => $section(self::CATEGORY_FINANCING, 'Cash flows from financing activities'),
         ];
 
+        // Of the cash at the start, what came from opening balances dated in
+        // this period: the period before does not end with it.
+        $statement['opening_entries_cash'] = $opening ? round((float) DB::table('journal_entry_lines as l')
+            ->join('chart_of_accounts as a', 'a.id', '=', 'l.account_id')
+            ->whereIn('l.journal_entry_id', $opening)
+            ->where('a.account_code', 'like', '5%')->where('a.account_code', 'not like', '59%')
+            ->sum(DB::raw('l.debit - l.credit')), 2) : 0.0;
+
         $statement['net_operating'] = $statement['operating_activities']['total'];
         $statement['net_investing'] = $statement['investing_activities']['total'];
         $statement['net_financing'] = $statement['financing_activities']['total'];
@@ -159,6 +174,26 @@ class CashFlowService
         $statement['is_balanced'] = abs($statement['difference']) < 0.01;
 
         return $statement;
+    }
+
+    /**
+     * Posted opening entries dated in the period (a reversal keeps the type of
+     * what it reverses, so the two cancel). One that carries income or
+     * expenses is no opening balance, whatever it was called: it stays a
+     * movement, or the result here would not be the income statement's.
+     *
+     * @return array<int, int>
+     */
+    private function openingEntries(string $from, string $to): array
+    {
+        return DB::table('journal_entries as e')
+            ->where('e.journal_type', 'opening')->where('e.is_posted', 1)->whereNull('e.deleted_at')
+            ->whereDate('e.entry_date', '>=', $from)->whereDate('e.entry_date', '<=', $to)
+            ->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('journal_entry_lines as l')
+                ->join('chart_of_accounts as a', 'a.id', '=', 'l.account_id')
+                ->whereColumn('l.journal_entry_id', 'e.id')
+                ->whereRaw("LEFT(a.account_code, 1) IN ('6', '7', '8')"))
+            ->pluck('e.id')->map(fn ($id) => (int) $id)->all();
     }
 
     /**

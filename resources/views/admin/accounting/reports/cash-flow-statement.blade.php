@@ -206,6 +206,12 @@
                                                 {{ format_amount($statement['beginning_cash_balance'] ?? 0) }} {{ __('XAF') }}
                                             </td>
                                         </tr>
+                                        @if(abs($statement['opening_entries_cash'] ?? 0) >= 0.01)
+                                        <tr class="text-muted small">
+                                            <td class="pl-4">{{ __('Of which entered as opening balances') }}</td>
+                                            <td class="text-right">{{ format_amount($statement['opening_entries_cash']) }} {{ __('XAF') }}</td>
+                                        </tr>
+                                        @endif
                                         <tr class="border-top font-weight-bold" style="font-size: 1.1em;">
                                             <td>{{ __('Cash at End of Period') }}</td>
                                             <td class="text-right text-primary">
