@@ -173,12 +173,8 @@
                                 <!-- Opening Balance -->
                                 <div class="col-md-6">
                                     <div class="form-group">
-                                        <label for="opening_balance">{{ __('opening_balance') }} (FCFA)</label>
-                                        <input type="number" step="0.01" class="form-control @error('opening_balance') is-invalid @enderror" 
-                                               id="opening_balance" name="opening_balance" value="{{ old('opening_balance', $account->opening_balance) }}">
-                                        @error('opening_balance')
-                                        <span class="invalid-feedback">{{ $message }}</span>
-                                        @enderror
+                                        <label>{{ __('opening_balance') }}</label>
+                                        <p class="text-muted mb-0">{{ __('Opening figures are entered as a journal entry of type Opening, so that both sides of the books balance.') }} <a href="{{ route('admin.journal-entries.create') }}">{{ __('Add a journal entry') }}</a></p>
                                     </div>
                                 </div>
 

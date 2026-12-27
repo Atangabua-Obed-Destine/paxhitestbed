@@ -106,6 +106,12 @@ class AccountMappingController extends Controller
             'mappings.*.description' => 'nullable|string',
         ]);
 
+        foreach ($request->mappings as $row) {
+            if ($no = app(\App\Services\Accounting\AccountRules::class)->bookingRefusal((string) $row['mapping_type'], $row['debit_account_id'], $row['credit_account_id'])) {
+                return response()->json(['success' => false, 'message' => $no], 422);
+            }
+        }
+
         DB::beginTransaction();
 
         try {
@@ -361,6 +367,10 @@ class AccountMappingController extends Controller
             }],
             'description' => 'nullable|string',
         ]);
+
+        if ($no = app(\App\Services\Accounting\AccountRules::class)->bookingRefusal((string) $request->transaction_type, $request->debit_account_id, $request->credit_account_id)) {
+            return response()->json(['success' => false, 'message' => $no], 422);
+        }
 
         DB::beginTransaction();
 

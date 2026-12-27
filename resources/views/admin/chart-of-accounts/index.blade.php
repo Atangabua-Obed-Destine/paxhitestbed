@@ -58,11 +58,11 @@
                             <div class="col-md-3">
                                 <div class="small-box">
                                     <div class="inner">
-                                        <h3>{{ format_amount($statistics['total_balance']) }} FCFA</h3>
-                                        <p>{{ __('total_balance') }}</p>
+                                        <h3>{{ $statistics['in_use'] }}</h3>
+                                        <p>{{ __('Accounts with entries') }}</p>
                                     </div>
                                     <div class="icon">
-                                        <i class="fas fa-coins"></i>
+                                        <i class="fas fa-pen"></i>
                                     </div>
                                 </div>
                             </div>

@@ -46,7 +46,7 @@
                                         <label for="is_progressive" class="form-label">{{ __('field_calculation_type') }} <span>*</span></label>
                                         <select class="form-control" name="is_progressive" id="is_progressive" required>
                                             <option value="1" {{ old('is_progressive', 1) == 1 ? 'selected' : '' }}>{{ __('progressive_tax') }}</option>
-                                            <option value="0" {{ old('is_progressive') == 0 ? 'selected' : '' }}>{{ __('flat_rate_tax') }}</option>
+                                            <option value="0" {{ old('is_progressive', 1) == 0 ? 'selected' : '' }}>{{ __('flat_rate_tax') }}</option>
                                         </select>
                                         <small class="form-text text-muted">{{ __('calculation_type_help') }}</small>
                                     </div>

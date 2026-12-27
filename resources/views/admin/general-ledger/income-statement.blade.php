@@ -16,7 +16,7 @@
                                     @if($startDate)
                                         {{ \Carbon\Carbon::parse($startDate)->format('d M Y') }} - {{ \Carbon\Carbon::parse($endDate)->format('d M Y') }}
                                     @else
-                                        {{ __('up_to') }} {{ \Carbon\Carbon::parse($endDate)->format('d M Y') }}
+                                        {{ __('All years together') }}, {{ __('up_to') }} {{ \Carbon\Carbon::parse($endDate)->format('d M Y') }}
                                     @endif
                                 </small>
                             </div>
@@ -28,10 +28,10 @@
                                     <i class="fas fa-print"></i> {{ __('print') }}
                                 </button>
                                 @can('income-statement-export')
-                                <a href="{{ route('admin.general-ledger.income-statement-pdf', request()->all()) }}" class="btn btn-danger btn-sm" target="_blank">
+                                <a href="{{ route('admin.general-ledger.income-statement-pdf', ['start_date' => $startDate ?? '', 'end_date' => $endDate]) }}" class="btn btn-danger btn-sm" target="_blank">
                                     <i class="fas fa-file-pdf"></i> {{ __('export_pdf') }}
                                 </a>
-                                <a href="{{ route('admin.general-ledger.income-statement-excel', request()->all()) }}" class="btn btn-success btn-sm">
+                                <a href="{{ route('admin.general-ledger.income-statement-excel', ['start_date' => $startDate ?? '', 'end_date' => $endDate]) }}" class="btn btn-success btn-sm">
                                     <i class="fas fa-file-excel"></i> {{ __('export_excel') }}
                                 </a>
                                 @endcan
@@ -43,6 +43,14 @@
                         <!-- Filters -->
                         <div class="row mb-4 no-print">
                             <div class="col-md-12">
+                                <div class="mb-3">
+                                    @foreach($fiscalYears as $year)
+                                    @php $yearStart = $year->start_date->toDateString(); @endphp
+                                    @continue($yearStart > date('Y-m-d'))
+                                    <a class="btn btn-sm {{ $startDate === $yearStart ? 'btn-primary' : 'btn-outline-primary' }}" href="{{ route('admin.general-ledger.income-statement', ['start_date' => $yearStart, 'end_date' => min(date('Y-m-d'), $year->end_date->toDateString()), 'use_journal_entries' => $useJournalEntries ? 1 : 0]) }}">{{ $year->name }}</a>
+                                    @endforeach
+                                    <a class="btn btn-sm {{ $startDate ? 'btn-outline-primary' : 'btn-primary' }}" href="{{ route('admin.general-ledger.income-statement', ['start_date' => '', 'end_date' => date('Y-m-d'), 'use_journal_entries' => $useJournalEntries ? 1 : 0]) }}">{{ __('All years together') }}</a>
+                                </div>
                                 <form action="{{ route('admin.general-ledger.income-statement') }}" method="GET" class="form-inline">
                                     <div class="form-group mr-3">
                                         <label for="start_date" class="mr-2">{{ __('start_date') }}:</label>
