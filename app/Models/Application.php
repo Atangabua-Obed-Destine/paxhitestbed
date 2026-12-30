@@ -305,6 +305,8 @@ class Application extends Authenticatable
         }
         $this->save();
 
+        app(\App\Services\WhatsApp\News::class)->application($this, $update);
+
         return $update;
     }
 

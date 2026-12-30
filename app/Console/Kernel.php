@@ -136,6 +136,11 @@ class Kernel extends ConsoleKernel
         $schedule->command('equipment:remind')
                 ->everyFiveMinutes()
                 ->withoutOverlapping();
+
+        // Automatic WhatsApp messages; a no-op until a school connects its number.
+        $schedule->command('whatsapp:work')
+                ->everyTwoMinutes()
+                ->withoutOverlapping();
     }
 
     /**

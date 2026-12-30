@@ -82,12 +82,12 @@ class ReferenceSheet implements FromArray, WithTitle, WithStyles, WithEvents
             ['CO#', 'Carry-Over Courses', 'Number of courses currently classified as carry-over'],
             ['COCR', 'Carry-Over Credits', 'Total credit value of courses currently classified as carry-over'],
             ['QP', 'Quality Points', 'Sum of (Grade Point × Credit Value) for all courses'],
-            ['GPA', 'Grade Point Average', 'QP ÷ TCR — weighted average of grade points'],
+            ['GPA', 'Grade Point Average', 'QP ÷ credits of the courses with a result, as on the transcript'],
             ['CV', 'Credit Value', 'Credit hours/value assigned to a course'],
             ['VAL', 'Validated', 'Course has been passed in this or a later attempt'],
             ['RES', 'Scheduled Resit', 'Failed course has been scheduled into a resit semester'],
-            ['CO', 'Carry Over', 'Failed course remains to be retaken outside the current semester offering'],
-            ['PND', 'Pending Resit Decision', 'Failed course is still in the unresolved resit workflow'],
+            ['CO', 'Carry Over', 'Failed, not passed since, and no resit still to be sat: it has to be taken again'],
+            ['PND', 'Pending Resit Decision', 'A resit was asked for and is not decided or planned yet'],
         ];
         foreach ($abbrevs as $a) {
             $rows[] = $a;

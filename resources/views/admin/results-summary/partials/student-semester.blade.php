@@ -148,7 +148,7 @@
                                     <tr class="{{ $rowClass }}">
                                         <td class="text-center sticky-col" style="left: 0; background: #fff;">{{ $student['sn'] }}</td>
                                         <td class="text-center sticky-col" style="left: 40px; background: #fff; font-size: 0.8em;">{{ $student['matricule'] }}</td>
-                                        <td class="sticky-col" style="left: 140px; background: #fff; white-space: nowrap;">{{ Str::limit($student['name'], 25) }}</td>
+                                        <td class="sticky-col" style="left: 140px; background: #fff; white-space: nowrap;">{{ \App\Services\Academic\Performance::name($student['name'], $student['student_id'], $selected_program, $selected_session, $semester->id, 25) }}</td>
                                         @foreach($subjects as $subject)
                                             @php
                                                 $course = $student['courses'][$subject->id] ?? null;

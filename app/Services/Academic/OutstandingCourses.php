@@ -58,6 +58,12 @@ class OutstandingCourses
         return (float) (optional($subject)->passing_marks ?: 50);
     }
 
+    /** Is this mark a result yet? */
+    public function counts($mark, bool $draft = false): bool
+    {
+        return $mark->workflow_state === SubjectMarking::STATE_PUBLISHED || ($draft && $mark->total_marks !== null);
+    }
+
     /**
      * Everything this student has not validated on this programme, whether or
      * not a resit is pending on it.
@@ -98,12 +104,26 @@ class OutstandingCourses
             return collect();
         }
 
+        return $this->settle((int) $student->id, $programId, $enrollments);
+    }
+
+    /**
+     * The rule itself, on enrolments already loaded with semester, session and
+     * subjectMarks.subject: one student, one programme, oldest first. A screen
+     * showing many students loads them together and asks here for each.
+     *
+     * @param  Collection|null $requests the resit requests of these enrolments, when already loaded
+     * @param  bool $draft count marks not yet published as results (a preview before publishing)
+     * @return Collection<int, array> keyed by subject id
+     */
+    public function settle(int $studentId, int $programId, Collection $enrollments, ?Collection $requests = null, bool $draft = false): Collection
+    {
         $validated = [];
         $failures = [];
 
         foreach ($enrollments as $enrollment) {
             foreach ($enrollment->subjectMarks ?? [] as $mark) {
-                if (!$mark->subject || $mark->workflow_state !== SubjectMarking::STATE_PUBLISHED) {
+                if (!$mark->subject || !$this->counts($mark, $draft)) {
                     continue;
                 }
 
@@ -126,11 +146,11 @@ class OutstandingCourses
         }
 
         // A course credited from a transfer student's previous school is not owed.
-        foreach (app(TransferCredits::class)->validatedSubjectIds((int) $student->id, $programId) as $creditedId) {
+        foreach (app(TransferCredits::class)->validatedSubjectIds($studentId, $programId) as $creditedId) {
             $validated[$creditedId] = true;
         }
 
-        $pending = $this->pendingResitSubjects($student, $enrollments);
+        $pending = $this->pendingResitSubjects($enrollments, $requests);
         $rows = collect();
 
         foreach ($failures as $subjectId => $attempts) {
@@ -195,12 +215,14 @@ class OutstandingCourses
      *
      * @return array<int, ResitRequest>
      */
-    protected function pendingResitSubjects(Student $student, Collection $enrollments): array
+    protected function pendingResitSubjects(Collection $enrollments, ?Collection $requests = null): array
     {
-        $requests = ResitRequest::whereIn('student_enroll_id', $enrollments->pluck('id'))
-            ->whereIn('workflow_state', self::OPEN_STATES)
-            ->orderBy('id')
-            ->get();
+        $requests = $requests
+            ? $requests->whereIn('workflow_state', self::OPEN_STATES)->sortBy('id')
+            : ResitRequest::whereIn('student_enroll_id', $enrollments->pluck('id'))
+                ->whereIn('workflow_state', self::OPEN_STATES)
+                ->orderBy('id')
+                ->get();
 
         if ($requests->isEmpty()) {
             return [];
@@ -244,6 +266,11 @@ class OutstandingCourses
         if (!$sitting) {
             // Nowhere to sit it yet, so it is still to come.
             return true;
+        }
+
+        if ($sitting->relationLoaded('subjectMarks')) {
+            return !$sitting->subjectMarks->contains(fn ($mark) => (int) $mark->subject_id === (int) $request->subject_id
+                && $mark->workflow_state === SubjectMarking::STATE_PUBLISHED);
         }
 
         $sat = SubjectMarking::where('student_enroll_id', $sitting->id)

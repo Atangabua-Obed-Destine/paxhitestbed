@@ -143,6 +143,10 @@ class ResitRequest extends Model
             if ($resitRequest->workflow_state === self::STATE_DECLINED) {
                 return;
             }
+            // Nor when the school raises the resit itself: that screen promises no fee
+            if ($resitRequest->payment_status === self::PAYMENT_WAIVED) {
+                return;
+            }
             app(ResitFeeService::class)->ensureFee($resitRequest);
         });
     }

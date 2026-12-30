@@ -82,7 +82,7 @@
                                         <select class="form-control @error('generate_periods') is-invalid @enderror" 
                                                 id="generate_periods" name="generate_periods">
                                             <option value="1" {{ old('generate_periods', 1) == 1 ? 'selected' : '' }}>{{ __('yes') }}</option>
-                                            <option value="0" {{ old('generate_periods') == 0 ? 'selected' : '' }}>{{ __('no') }}</option>
+                                            <option value="0" {{ old('generate_periods', 1) == 0 ? 'selected' : '' }}>{{ __('no') }}</option>
                                         </select>
                                         @error('generate_periods')
                                         <span class="invalid-feedback">{{ $message }}</span>

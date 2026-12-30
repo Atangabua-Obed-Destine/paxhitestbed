@@ -54,7 +54,7 @@ class ChartOfAccountController extends Controller
             'total_accounts' => ChartOfAccount::count(),
             'active_accounts' => ChartOfAccount::where('is_active', true)->count(),
             'detail_accounts' => ChartOfAccount::where('account_category', 'detail')->count(),
-            'total_balance' => ChartOfAccount::where('account_category', 'detail')->sum('current_balance'),
+            'in_use' => ChartOfAccount::whereExists(fn ($q) => $q->select(DB::raw(1))->from('journal_entry_lines as l')->whereColumn('l.account_id', 'chart_of_accounts.id'))->count(),
         ];
         
         return view('admin.chart-of-accounts.index', $data);
@@ -122,8 +122,12 @@ class ChartOfAccountController extends Controller
             'normal_balance' => 'required|in:debit,credit',
             'parent_id' => 'nullable|exists:chart_of_accounts,id',
             'description' => 'nullable|string',
-            'opening_balance' => 'nullable|numeric|min:0',
         ]);
+
+        if ($no = app(\App\Services\Accounting\AccountRules::class)->shapeRefusal((string) $request->account_code, (int) $request->class_number, (string) $request->account_type)) {
+            Toastr::error($no, __('msg_error'));
+            return redirect()->back()->withInput();
+        }
 
         try {
             DB::beginTransaction();
@@ -137,8 +141,10 @@ class ChartOfAccountController extends Controller
                 'class_number' => $request->class_number,
                 'account_type' => $request->account_type,
                 'account_category' => $request->account_category,
-                'opening_balance' => $request->opening_balance ?? 0,
-                'current_balance' => $request->opening_balance ?? 0,
+                // An amount typed here had no other side, so the trial balance
+                // stopped balancing. Opening figures are a journal entry.
+                'opening_balance' => 0,
+                'current_balance' => 0,
                 'normal_balance' => $request->normal_balance,
                 'is_active' => (int) $request->input('is_active', 1) === 1 ? 1 : 0,
                 'display_order' => $request->display_order ?? 0,
@@ -220,6 +226,16 @@ class ChartOfAccountController extends Controller
             'parent_id' => 'nullable|exists:chart_of_accounts,id',
             'description' => 'nullable|string',
         ]);
+
+        $rules = app(\App\Services\Accounting\AccountRules::class);
+        $no = $rules->changeRefusal($account, $request->only(['account_code', 'class_number', 'account_type', 'account_category', 'normal_balance']));
+        if (!$no && $account->is_active && (int) $request->input('is_active', 1) !== 1) {
+            $no = $rules->switchOffRefusal($account);
+        }
+        if ($no) {
+            Toastr::error($no, __('msg_error'));
+            return redirect()->back()->withInput();
+        }
 
         try {
             DB::beginTransaction();
@@ -307,6 +323,10 @@ class ChartOfAccountController extends Controller
                 ]);
             }
             
+            if ($account->is_active && ($no = app(\App\Services\Accounting\AccountRules::class)->switchOffRefusal($account))) {
+                return response()->json(['success' => false, 'message' => $no]);
+            }
+
             $account->is_active = !$account->is_active;
             $account->updated_by = Auth::id();
             $account->save();

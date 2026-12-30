@@ -14,7 +14,6 @@ use App\Models\Notice;
 use App\Models\NoticeCategory;
 use App\Notifications\NoticeNotification;
 use App\Models\Program;
-use App\Models\ResitRequest;
 use App\Models\Section;
 use App\Models\Semester;
 use App\Models\Session;
@@ -26,7 +25,9 @@ use App\Models\SubjectMarkingExamState;
 use App\Notifications\ExamPublishingNotification;
 use App\Services\ResultContributionService;
 use App\Services\Academic\ResultsWaiting;
+use App\Services\Academic\UnfilledMarks;
 use App\Services\StaffAssignmentService;
+use App\Traits\AsksAboutUnfilledMarks;
 use App\Traits\ChoosesSemesters;
 use Flasher\Laravel\Facade\Flasher;
 use Illuminate\Http\Request;
@@ -37,7 +38,7 @@ use Illuminate\Support\Facades\Notification;
 
 class ExamPublishingController extends Controller
 {
-    use ChoosesSemesters;
+    use ChoosesSemesters, AsksAboutUnfilledMarks;
 
     protected $title, $route, $view, $path, $access;
 
@@ -70,8 +71,10 @@ class ExamPublishingController extends Controller
         $this->path = 'exam-publishing';
         $this->access = 'exam-publishing';
 
+        $this->middleware(\App\Services\ResultContributionService::remembering());
         $this->middleware('permission:' . $this->access . '-view', ['only' => ['index', 'downloadPdf', 'downloadMarksPdf', 'exportDraftResultsSummary', 'history']]);
-        $this->middleware('permission:' . $this->access . '-submit', ['only' => ['transition', 'bulkTransition']]);
+        // which of the four a step needs is checked in authorizeTransition: somebody who only publishes has no "submit"
+        $this->middleware('permission:' . implode('|', array_map(fn ($step) => $this->access . '-' . $step, ['submit', 'check', 'approve', 'publish'])), ['only' => ['transition', 'bulkTransition', 'bulkTransitionMulti']]);
     }
 
     /**
@@ -316,6 +319,7 @@ class ExamPublishingController extends Controller
                             'subjects' => $publishingData['subjects'],
                             'subject_states' => $publishingData['subject_states'],
                             'subject_stats' => $publishingData['subject_stats'],
+                            'unfilled' => $publishingData['unfilled'],
                             'total_students' => $publishingData['total_students'],
                             'is_final_exam' => $publishingData['is_final_exam'],
                             'ca_published' => $publishingData['ca_published'] ?? true,
@@ -820,21 +824,9 @@ class ExamPublishingController extends Controller
                 // Check overall course pass/fail (based on total marks and grade)
                 $totalMarks = $subjectMarking ? $subjectMarking->total_marks : null;
                 if ($totalMarks !== null && $totalMarks > 0) {
-                    // Find the grade for this total
-                    $studentGrade = $grades->first(function($g) use ($totalMarks) {
-                        return $totalMarks >= $g->min_mark && $totalMarks <= $g->max_mark;
-                    });
-                    
-                    if ($studentGrade) {
-                        // Check if it's a failing grade (F, or grade point = 0, or remark = FAIL)
-                        $isFailing = strtoupper($studentGrade->remark ?? '') === 'FAIL' 
-                            || in_array(strtoupper($studentGrade->title), ['F', 'FF', 'IC'])
-                            || $studentGrade->point == 0;
-                        $overallPassFail = $isFailing ? 'fail' : 'pass';
-                    } else {
-                        // Fallback: if total marks < 50, consider failed
-                        $overallPassFail = $totalMarks >= 50 ? 'pass' : 'fail';
-                    }
+                    $studentGrade = $grades->first(fn ($g) => round($totalMarks) >= $g->min_mark && round($totalMarks) <= $g->max_mark);
+                    // as the transcript and the carry-over list: a D or D+ is under the pass mark
+                    $overallPassFail = round($totalMarks) >= ((float) $subject->passing_marks ?: 50) ? 'pass' : 'fail';
                 }
 
                 // Prepare course data
@@ -912,6 +904,7 @@ class ExamPublishingController extends Controller
             'students' => $studentData,
             'subject_states' => $subjectStates,
             'subject_stats' => $subjectStats,
+            'unfilled' => $this->unfilledIn(collect($subjectStates)->filter(fn ($st) => ($subjectStats[$st->subject_id]['with_marks'] ?? 0) > 0)->values())->groupBy('subject'),
             'exam_type' => $examType,
             'is_final_exam' => $isFinalExam,
             'ca_exam_types' => $caExamTypes ?? [],
@@ -926,6 +919,7 @@ class ExamPublishingController extends Controller
      */
     public function transition(Request $request, ExamPublishingState $examPublishingState)
     {
+        $this->wayBack($request);
         $request->validate([
             'state' => 'required|string|in:submitted,checked,approved,published',
             'notes' => 'nullable|string|max:500',
@@ -967,8 +961,13 @@ class ExamPublishingController extends Controller
             return redirect()->back();
         }
 
+        $unfilled = $hasMarks ? $this->unfilledIn(collect([$examPublishingState])) : collect();
+        if ($ask = $this->askAboutUnfilled($request, $targetState, $unfilled, (int) $examPublishingState->exam_type_id)) {
+            return $ask;
+        }
+
         try {
-            DB::transaction(function () use ($examPublishingState, $targetState, $request) {
+            DB::transaction(function () use ($examPublishingState, $targetState, $request, $unfilled) {
                 $fromState = $examPublishingState->workflow_state;
                 $userId = Auth::guard('web')->id();
 
@@ -1006,7 +1005,7 @@ class ExamPublishingController extends Controller
                     'to_state' => $targetState,
                     'action' => 'transition',
                     'changed_by' => $userId,
-                    'notes' => $request->input('notes'),
+                    'notes' => $this->unfilledNote($request->input('notes'), $unfilled, $request),
                     'changed_at' => now(),
                 ]);
             });
@@ -1043,6 +1042,7 @@ class ExamPublishingController extends Controller
      */
     public function bulkTransition(Request $request)
     {
+        $this->wayBack($request);
         $request->validate([
             'state' => 'required|string|in:submitted,checked,approved,published',
             'notes' => 'nullable|string|max:500',
@@ -1128,12 +1128,19 @@ class ExamPublishingController extends Controller
             }
         }
 
+        // students without a mark: their names first, and nothing changed until the person has chosen
+        [$unfilled, $states, $ask] = $this->reviewUnfilled($request, $targetState, $states);
+        if ($ask) {
+            return $ask;
+        }
+        $subjectIds = $states->pluck('subject_id')->all();
+
         $successCount = 0;
         $failCount = 0;
         $skippedNoMarks = [];
 
         try {
-            DB::transaction(function () use ($states, $subjectIds, $targetState, $request, &$successCount, &$failCount, &$skippedNoMarks, $sectionId) {
+            DB::transaction(function () use ($states, $subjectIds, $targetState, $request, $unfilled, &$successCount, &$failCount, &$skippedNoMarks, $sectionId) {
                 $userId = Auth::guard('web')->id();
 
                 foreach ($states as $state) {
@@ -1176,7 +1183,7 @@ class ExamPublishingController extends Controller
                         'to_state' => $targetState,
                         'action' => 'bulk_transition',
                         'changed_by' => $userId,
-                        'notes' => $request->input('notes') ?? 'Bulk transition',
+                        'notes' => $this->unfilledNote($request->input('notes') ?? 'Bulk transition', UnfilledMarks::ofClass($unfilled, $state), $request),
                         'changed_at' => now(),
                     ]);
 
@@ -1229,6 +1236,7 @@ class ExamPublishingController extends Controller
      */
     public function bulkTransitionMulti(Request $request)
     {
+        $this->wayBack($request);
         $request->validate([
             'state' => 'required|string|in:submitted,checked,approved,published',
             'notes' => 'nullable|string|max:500',
@@ -1316,11 +1324,16 @@ class ExamPublishingController extends Controller
             }
         }
 
+        [$unfilled, $states, $ask] = $this->reviewUnfilled($request, $targetState, $states);
+        if ($ask) {
+            return $ask;
+        }
+
         $successCount = 0;
         $skippedNoMarks = [];
 
         try {
-            DB::transaction(function () use ($states, $targetState, $request, &$successCount, &$skippedNoMarks) {
+            DB::transaction(function () use ($states, $targetState, $request, $unfilled, &$successCount, &$skippedNoMarks) {
                 $userId = Auth::guard('web')->id();
 
                 foreach ($states as $state) {
@@ -1363,7 +1376,7 @@ class ExamPublishingController extends Controller
                         'to_state' => $targetState,
                         'action' => 'bulk_transition_multi',
                         'changed_by' => $userId,
-                        'notes' => $request->input('notes') ?? 'Multi-program bulk transition',
+                        'notes' => $this->unfilledNote($request->input('notes') ?? 'Multi-program bulk transition', UnfilledMarks::ofClass($unfilled, $state), $request),
                         'changed_at' => now(),
                     ]);
 
@@ -1444,6 +1457,36 @@ class ExamPublishingController extends Controller
         return response()->json($logs);
     }
 
+    /** Students without a mark in the classes of these publishing states (one exam type). */
+    protected function unfilledIn(Collection $states): Collection
+    {
+        $type = ExamType::find(optional($states->first())->exam_type_id);
+
+        return !$type ? collect() : app(UnfilledMarks::class)->in($states->map(fn ($st) => ['program' => $st->program_id, 'session' => $st->session_id,
+            'semester' => $st->semester_id, 'section' => $st->section_id, 'subject' => $st->subject_id]), $type);
+    }
+
+    /**
+     * Several courses at once: [students without a mark, the states to go on with, what to answer instead].
+     * Courses without any mark are skipped further on and are not asked about.
+     */
+    protected function reviewUnfilled(Request $request, string $targetState, Collection $states): array
+    {
+        $begun = $states->filter(fn ($st) => $this->subjectHasMarks($st))->values();
+        $unfilled = $this->unfilledIn($begun);
+        if ($unfilled->isEmpty()) {
+            return [$unfilled, $states, null];
+        }
+        $complete = $begun->filter(fn ($st) => UnfilledMarks::ofClass($unfilled, $st)->isEmpty())->values();
+        if ($request->boolean('unfilled_skip') && $complete->isNotEmpty()) {
+            Flasher::addInfo(__('Left out, because students have no mark: :codes', ['codes' => $unfilled->pluck('code')->unique()->implode(', ')]), __('Information'));
+
+            return [collect(), $complete, null];
+        }
+
+        return [$unfilled, $states, $this->askAboutUnfilled($request, $targetState, $unfilled, (int) $begun->first()->exam_type_id, $begun->count(), $begun->count() - $complete->count())];
+    }
+
     /**
      * Check if a subject has marks entered.
      */
@@ -1519,8 +1562,10 @@ class ExamPublishingController extends Controller
 
         $state->total_students = $enrollIds->count();
         $state->students_with_marks = $exams->whereNotNull('achieve_marks')->count();
-        $state->students_passed = $exams->where('achieve_marks', '>=', 50)->count();
-        $state->students_failed = $exams->where('achieve_marks', '<', 50)->whereNotNull('achieve_marks')->count();
+        // half of what the paper is marked out of: 20 of 30 is a pass
+        $given = $exams->whereNotNull('achieve_marks');
+        $state->students_passed = $given->filter(fn ($exam) => (float) $exam->achieve_marks >= ((float) $exam->marks ?: 100) / 2)->count();
+        $state->students_failed = $given->count() - $state->students_passed;
     }
 
     /**
@@ -2335,188 +2380,6 @@ class ExamPublishingController extends Controller
     }
 
     /**
-     * Build per-course progression labels for each enrollment in the draft preview scope.
-     */
-    private function buildDraftCourseDecisionMetrics(Collection $enrollments): array
-    {
-        if ($enrollments->isEmpty()) {
-            return [];
-        }
-
-        $pairKeys = $enrollments->map(fn($enroll) => $enroll->student_id . ':' . $enroll->program_id)
-            ->unique()
-            ->flip();
-
-        $relatedEnrollments = StudentEnroll::whereIn('student_id', $enrollments->pluck('student_id')->filter()->unique()->values())
-            ->whereIn('program_id', $enrollments->pluck('program_id')->filter()->unique()->values())
-            ->with(['subjectMarks.subject'])
-            ->orderBy('id', 'asc')
-            ->get()
-            ->filter(fn($enroll) => $pairKeys->has($enroll->student_id . ':' . $enroll->program_id))
-            ->values();
-
-        if ($relatedEnrollments->isEmpty()) {
-            return [];
-        }
-
-        $enrollmentsByPair = $relatedEnrollments->groupBy(fn($enroll) => $enroll->student_id . ':' . $enroll->program_id);
-        $requestsByEnrollment = ResitRequest::whereIn('student_enroll_id', $relatedEnrollments->pluck('id')->values())
-            ->orderByDesc('created_at')
-            ->get()
-            ->groupBy('student_enroll_id');
-
-        $metrics = [];
-
-        foreach ($enrollments as $currentEnrollment) {
-            $pairKey = $currentEnrollment->student_id . ':' . $currentEnrollment->program_id;
-            $programEnrollments = $enrollmentsByPair->get($pairKey, collect());
-            $laterEnrollments = $programEnrollments->filter(fn($enroll) => $enroll->id > $currentEnrollment->id)->values();
-
-            $laterPassedSubjects = [];
-            foreach ($laterEnrollments as $laterEnrollment) {
-                foreach ($laterEnrollment->subjectMarks ?? [] as $mark) {
-                    if (!$mark->subject || $mark->total_marks === null) {
-                        continue;
-                    }
-
-                    if (round($mark->total_marks) >= 50) {
-                        $laterPassedSubjects[$mark->subject_id] = true;
-                    }
-                }
-            }
-
-            $enrollmentRequests = $requestsByEnrollment->get($currentEnrollment->id, collect())
-                ->groupBy('subject_id')
-                ->map(fn($group) => $group->first());
-
-            $subjectMetrics = [];
-            foreach (($currentEnrollment->subjectMarks ?? collect()) as $mark) {
-                if (!$mark->subject || $mark->total_marks === null) {
-                    continue;
-                }
-
-                $subjectId = $mark->subject_id;
-                $marksPer = round($mark->total_marks);
-                $request = $enrollmentRequests->get($subjectId);
-
-                if ($marksPer >= 50 || isset($laterPassedSubjects[$subjectId])) {
-                    $subjectMetrics[$subjectId] = ['label' => 'Validated', 'code' => 'VAL', 'class' => 'success'];
-                    continue;
-                }
-
-                // Whether the resit has actually been sat decides the next two
-                // branches. A request stayed 'scheduled' for ever once
-                // scheduled, so without this a resit sat and failed months ago
-                // kept printing as "Scheduled Resit" rather than the carry-over
-                // it is.
-                $satLater = $laterEnrollments->contains(function ($laterEnrollment) use ($subjectId) {
-                    return collect($laterEnrollment->subjectMarks ?? [])->contains(function ($laterMark) use ($subjectId) {
-                        return $laterMark->subject_id == $subjectId
-                            && $laterMark->workflow_state === SubjectMarking::STATE_PUBLISHED;
-                    });
-                });
-
-                if (!$satLater && $request && $request->workflow_state === ResitRequest::STATE_SCHEDULED) {
-                    $subjectMetrics[$subjectId] = ['label' => 'Scheduled Resit', 'code' => 'RES', 'class' => 'primary'];
-                    continue;
-                }
-
-                if (!$satLater && $request && in_array($request->workflow_state, [
-                    ResitRequest::STATE_REQUESTED,
-                    ResitRequest::STATE_AWAITING_PAYMENT,
-                    ResitRequest::STATE_FINANCE_REVIEW,
-                    ResitRequest::STATE_APPROVED,
-                ], true)) {
-                    $subjectMetrics[$subjectId] = ['label' => 'Pending Resit Decision', 'code' => 'PND', 'class' => 'warning'];
-                    continue;
-                }
-
-                $hasLaterAttempt = $laterEnrollments->contains(function ($laterEnrollment) use ($subjectId) {
-                    return collect($laterEnrollment->subjectMarks ?? [])->contains(function ($laterMark) use ($subjectId) {
-                        return $laterMark->subject_id == $subjectId;
-                    });
-                });
-
-                if ($hasLaterAttempt || ($request && in_array($request->workflow_state, [
-                    ResitRequest::STATE_DECLINED,
-                    ResitRequest::STATE_REJECTED,
-                    ResitRequest::STATE_CANCELLED,
-                    // A resit that was sat and failed: spent, and owed again.
-                    ResitRequest::STATE_COMPLETED,
-                ], true))) {
-                    $subjectMetrics[$subjectId] = ['label' => 'Carry Over', 'code' => 'CO', 'class' => 'dark'];
-                    continue;
-                }
-
-                $subjectMetrics[$subjectId] = ['label' => 'Pending Resit Decision', 'code' => 'PND', 'class' => 'warning'];
-            }
-
-            $metrics[$currentEnrollment->id] = $subjectMetrics;
-        }
-
-        return $metrics;
-    }
-
-    /**
-     * Build per-enrollment summary metrics for scheduled resits and carry-over courses.
-     */
-    private function buildDraftProgressionSummaryMetrics(Collection $enrollments): array
-    {
-        if ($enrollments->isEmpty()) {
-            return [];
-        }
-
-        $pairKeys = $enrollments->map(fn($enroll) => $enroll->student_id . ':' . $enroll->program_id)
-            ->unique()
-            ->flip();
-
-        $relatedEnrollments = StudentEnroll::whereIn('student_id', $enrollments->pluck('student_id')->filter()->unique()->values())
-            ->whereIn('program_id', $enrollments->pluck('program_id')->filter()->unique()->values())
-            ->with(['subjectMarks.subject'])
-            ->orderBy('id', 'asc')
-            ->get()
-            ->filter(fn($enroll) => $pairKeys->has($enroll->student_id . ':' . $enroll->program_id))
-            ->values();
-
-        if ($relatedEnrollments->isEmpty()) {
-            return [];
-        }
-
-        $enrollmentMap = $relatedEnrollments->keyBy('id');
-        $resitRequestsByPair = ResitRequest::whereIn('student_enroll_id', $relatedEnrollments->pluck('id')->values())
-            ->with(['subject:id,credit_hour'])
-            ->get()
-            ->groupBy(function ($request) use ($enrollmentMap) {
-                $sourceEnrollment = $enrollmentMap->get($request->student_enroll_id);
-
-                return $sourceEnrollment
-                    ? $sourceEnrollment->student_id . ':' . $sourceEnrollment->program_id
-                    : 'unknown';
-            });
-
-        $metrics = [];
-
-        foreach ($enrollments as $currentEnrollment) {
-            $pairKey = $currentEnrollment->student_id . ':' . $currentEnrollment->program_id;
-            $pairResitRequests = $resitRequestsByPair->get($pairKey, collect());
-            $scheduledResits = $pairResitRequests
-                ->where('student_enroll_id', $currentEnrollment->id)
-                ->where('workflow_state', ResitRequest::STATE_SCHEDULED)
-                ->unique('subject_id')
-                ->values();
-
-            $metrics[$currentEnrollment->id] = [
-                'scheduled_resit_courses' => $scheduledResits->count(),
-                'scheduled_resit_credits' => round($scheduledResits->sum(fn($request) => (float) ($request->subject->credit_hour ?? 0)), 1),
-                'carry_over_courses' => 0,
-                'carry_over_credits' => 0,
-            ];
-        }
-
-        return $metrics;
-    }
-
-    /**
      * Generate draft results preview data (like Student Results Matrix but without publication check).
      * Shows all results regardless of publishing status - used as a draft preview on the publishing page.
      */
@@ -2567,8 +2430,8 @@ class ExamPublishingController extends Controller
             return null;
         }
 
-        $courseDecisionMetrics = $this->buildDraftCourseDecisionMetrics($uniqueEnrollments);
-        $progressionSummaryMetrics = $this->buildDraftProgressionSummaryMetrics($uniqueEnrollments);
+        // what each course would be once these marks are published
+        $courseDecisionMetrics = app(\App\Services\Academic\CourseStates::class)->letters($uniqueEnrollments, true);
 
         // Build student results matrix
         $studentResults = [];
@@ -2610,6 +2473,8 @@ class ExamPublishingController extends Controller
 
             $studentData = [
                 'sn' => $serialNumber++,
+                'student_id' => $enroll->student_id,
+                'program_id' => $enroll->program_id,
                 'matricule' => $enroll->matricule ?? $student->student_id ?? 'N/A',
                 'name' => trim(($student->first_name ?? '') . ' ' . ($student->last_name ?? '')),
                 'section' => $enroll->section->title ?? 'N/A',
@@ -2630,13 +2495,8 @@ class ExamPublishingController extends Controller
 
             $allCoursesPass = true;
             $hasAnyExaminedCourse = false;
+            $gpaCredits = 0; // courses with a result, as the transcript counts them
             $enrollmentDecisionMetrics = $courseDecisionMetrics[$enroll->id] ?? [];
-            $enrollmentProgressionMetrics = $progressionSummaryMetrics[$enroll->id] ?? [
-                'scheduled_resit_courses' => 0,
-                'scheduled_resit_credits' => 0,
-                'carry_over_courses' => 0,
-                'carry_over_credits' => 0,
-            ];
 
             foreach ($subjects as $subject) {
                 $subjectId = $subject->id;
@@ -2794,14 +2654,14 @@ class ExamPublishingController extends Controller
                 $letterGrade = 'F';
                 $gradePoint = 0;
                 foreach ($grades as $grade) {
-                    if ($totalMarks >= $grade->min_mark && $totalMarks <= $grade->max_mark) {
+                    if (round($totalMarks) >= $grade->min_mark && round($totalMarks) <= $grade->max_mark) {
                         $letterGrade = $grade->title;
                         $gradePoint = (float)$grade->point;
                         break;
                     }
                 }
 
-                $passed = $totalMarks >= $passingMark;
+                $passed = round($totalMarks) >= ((float) $subject->passing_marks ?: $passingMark);
 
                 // Determine status:
                 // - ABS: Only when absent is CONFIRMED (marks_locked=1 or attendance_locked=1)
@@ -2838,6 +2698,7 @@ class ExamPublishingController extends Controller
                     }
 
                     $studentData['summary']['total_quality_points'] += ($gradePoint * (float)$subject->credit_hour);
+                    $gpaCredits += (float) $subject->credit_hour;
                 } else {
                     $allCoursesPass = false;
                 }
@@ -2864,6 +2725,7 @@ class ExamPublishingController extends Controller
                     $displayExam = 'N/S';
                     $displayTotal = 'N/S';
                     $displayGrade = 'N/S';
+                    $decision = null;
                 } else {
                     // P or F: Check for partial absence or missing marks
                     // Absent = 0 marks for that component; grade is computed from the total normally
@@ -2877,6 +2739,7 @@ class ExamPublishingController extends Controller
                             $displayTotal = round($totalCA, 2);
                             $displayGrade = 'N/S'; // Can't determine final grade without all marks
                         }
+                        $decision = null; // half a mark decides nothing yet
                     }
 
                     if ($caConfirmedAbsent && !$hasCaMarks) {
@@ -2906,8 +2769,9 @@ class ExamPublishingController extends Controller
                 ];
             }
 
-            $studentData['summary']['scheduled_resit_courses'] = $enrollmentProgressionMetrics['scheduled_resit_courses'] ?? 0;
-            $studentData['summary']['scheduled_resit_credits'] = $enrollmentProgressionMetrics['scheduled_resit_credits'] ?? 0;
+            $scheduled = collect($studentData['courses'])->filter(fn ($course) => ($course['decision']['code'] ?? null) === 'RES');
+            $studentData['summary']['scheduled_resit_courses'] = $scheduled->count();
+            $studentData['summary']['scheduled_resit_credits'] = round($scheduled->sum(fn ($course) => (float) ($course['credit_value'] ?? 0)), 1);
             $studentData['summary']['carry_over_courses'] = collect($studentData['courses'])
                 ->filter(fn($course) => ($course['decision']['code'] ?? null) === 'CO')
                 ->count();
@@ -2916,9 +2780,9 @@ class ExamPublishingController extends Controller
                 ->sum(fn($course) => (float) ($course['credit_value'] ?? 0)), 1);
 
             // Calculate GPA
-            if ($studentData['summary']['total_credits_registered'] > 0) {
+            if ($gpaCredits > 0) {
                 $studentData['summary']['gpa'] = round(
-                    $studentData['summary']['total_quality_points'] / $studentData['summary']['total_credits_registered'],
+                    $studentData['summary']['total_quality_points'] / $gpaCredits,
                     2
                 );
             }

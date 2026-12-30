@@ -7,6 +7,7 @@
 </head>
 
 <body>
+    @include('partials.loading-screen')
 
     <!-- [ Pre-loader ] start -->
     <div class="loader-bg">

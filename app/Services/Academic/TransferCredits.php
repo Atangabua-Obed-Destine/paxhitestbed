@@ -46,6 +46,16 @@ class TransferCredits
         static::$cache = [];
     }
 
+    /** Load many students at once, before a screen asks for each of them. */
+    public function preload(iterable $studentIds): void
+    {
+        $ids = collect($studentIds)->map(fn ($id) => (int) $id)->unique()->reject(fn ($id) => array_key_exists($id, static::$cache))->values();
+        $has = $ids->isEmpty() ? [] : TransferCredit::whereIn('student_id', $ids)->distinct()->pluck('student_id')->map(fn ($id) => (int) $id)->all();
+        foreach ($ids->diff($has) as $id) {
+            static::$cache[$id] = collect(); // nothing credited: no need to ask for each
+        }
+    }
+
     /**
      * Credited rows, with subject and semester loaded.
      *

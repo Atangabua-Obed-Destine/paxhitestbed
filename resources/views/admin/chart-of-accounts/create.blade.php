@@ -157,13 +157,8 @@
                                 <!-- Opening Balance -->
                                 <div class="col-md-6">
                                     <div class="form-group">
-                                        <label for="opening_balance">{{ __('opening_balance') }} (FCFA)</label>
-                                        <input type="number" step="0.01" class="form-control @error('opening_balance') is-invalid @enderror" 
-                                               id="opening_balance" name="opening_balance" value="{{ old('opening_balance', 0) }}" 
-                                               placeholder="0.00">
-                                        @error('opening_balance')
-                                        <span class="invalid-feedback">{{ $message }}</span>
-                                        @enderror
+                                        <label>{{ __('opening_balance') }}</label>
+                                        <p class="text-muted mb-0">{{ __('Opening figures are entered as a journal entry of type Opening, so that both sides of the books balance.') }} <a href="{{ route('admin.journal-entries.create') }}">{{ __('Add a journal entry') }}</a></p>
                                     </div>
                                 </div>
 
@@ -187,7 +182,7 @@
                                         <select class="form-control @error('is_active') is-invalid @enderror" 
                                                 id="is_active" name="is_active">
                                             <option value="1" {{ old('is_active', 1) == 1 ? 'selected' : '' }}>{{ __('active') }}</option>
-                                            <option value="0" {{ old('is_active') == 0 ? 'selected' : '' }}>{{ __('inactive') }}</option>
+                                            <option value="0" {{ old('is_active', 1) == 0 ? 'selected' : '' }}>{{ __('inactive') }}</option>
                                         </select>
                                         @error('is_active')
                                         <span class="invalid-feedback">{{ $message }}</span>

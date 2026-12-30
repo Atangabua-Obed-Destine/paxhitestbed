@@ -21,6 +21,7 @@
                     </div>
                     <div class="page-header-right">
                         <div class="btn-group">
+                            @include('admin.results-summary.partials.performance-button')
                             <a href="{{ route($route.'.index') }}" class="btn btn-secondary">
                                 <i class="fas fa-arrow-left"></i> {{ __('Back to Dashboard') }}
                             </a>
@@ -265,7 +266,7 @@
                                         <td class="text-center">
                                             <strong>{{ $record['matricule'] }}</strong>
                                         </td>
-                                        <td>{{ $record['name'] }}</td>
+                                        <td>{{ \App\Services\Academic\Performance::name($record['name'], $record['student_id'], $record['program_id'], $selected_session, $record['semester_id']) }}</td>
                                         <td class="text-center">
                                             <code>{{ $record['exam_code'] }}</code>
                                         </td>

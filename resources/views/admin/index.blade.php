@@ -228,6 +228,8 @@
     <div class="page-wrapper">
     <div class="et-dash">
 
+        @include('partials.festive.scene', ['size' => 'card', 'who' => $me->first_name])
+
         {{-- ══ Masthead ══ --}}
         <header class="et-mast">
             <div class="et-date" aria-hidden="true">

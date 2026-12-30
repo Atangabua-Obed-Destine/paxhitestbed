@@ -39,6 +39,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(\App\Services\Mailbox\Alerts::class);
         // Results published in a request are announced once, together, at its end.
         $this->app->scoped(\App\Services\Academic\ResultsAnnouncer::class);
+        $this->app->scoped(\App\Services\WhatsApp\News::class);
     }
 
     /**

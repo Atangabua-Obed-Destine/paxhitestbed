@@ -1,6 +1,6 @@
 {{--
     ================================================================
-    EVENTS LISTING — {{ institution_name() }}
+    EVENTS LISTING — {{ \App\Support\Front::tidy(institution_name()) }}
     ================================================================
 --}}
 @extends('web2.layouts.master')
@@ -11,22 +11,7 @@
 @section('content')
 
 {{-- HERO --}}
-<section class="relative min-h-[340px] flex items-end overflow-hidden bg-primary-900">
-    <div class="absolute inset-0 opacity-[0.04]" style="background-image:url('data:image/svg+xml,%3Csvg width=60 height=60 viewBox=%220 0 60 60%22 xmlns=%22http://www.w3.org/2000/svg%22%3E%3Cg fill=%22none%22 fill-rule=%22evenodd%22%3E%3Cg fill=%22%23ffffff%22 fill-opacity=%221%22%3E%3Cpath d=%22M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z%22/%3E%3C/g%3E%3C/g%3E%3C/svg%3E')"></div>
-    <div class="section-container relative z-10 pb-12 pt-32">
-        <nav class="text-sm text-white/50 mb-5" data-aos="fade-up">
-            <a href="{{ url('/') }}" class="hover:text-accent-400 transition-colors">Home</a>
-            <span class="mx-2">/</span>
-            <span class="text-white/80">Events</span>
-        </nav>
-        <h1 class="text-3xl md:text-4xl lg:text-5xl font-heading font-bold text-white" data-aos="fade-up" data-aos-delay="100">
-            Events
-        </h1>
-        <p class="mt-4 text-lg text-white/70 max-w-2xl" data-aos="fade-up" data-aos-delay="150">
-            Academic, cultural, and community events that bring our campus to life.
-        </p>
-    </div>
-</section>
+@include('web2.partials.opening', ['title' => __('Events'), 'lead' => __('Academic, cultural and community events on our campus.')])
 
 {{-- EVENTS --}}
 <section class="py-16 lg:py-20 bg-white">
@@ -54,7 +39,7 @@
                 </div>
                 {{-- Content --}}
                 <div class="p-5">
-                    <h3 class="font-heading font-bold text-surface-800 group-hover:text-primary-500 transition-colors leading-snug mb-3">{{ Str::limit($event->title, 80) }}</h3>
+                    <h3 class="font-heading font-bold text-surface-800 group-hover:text-primary-500 transition-colors leading-snug mb-3">{{ Str::limit(\App\Support\Front::tidy($event->title), 80) }}</h3>
                     <div class="space-y-1.5 text-sm text-surface-400">
                         @if($event->date)
                         <p class="flex items-center gap-2"><i class="fas fa-calendar-alt text-primary-400 w-4 text-center"></i>{{ \Carbon\Carbon::parse($event->date)->format('l, F j, Y') }}</p>

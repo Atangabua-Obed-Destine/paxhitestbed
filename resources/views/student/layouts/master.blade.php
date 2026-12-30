@@ -10,6 +10,7 @@
 </head>
 
 <body>
+    @include('partials.loading-screen')
 
     @php
         // Load announcements for student portal
@@ -101,6 +102,7 @@
     @endphp
     <!-- [ Header ] start -->
     <header class="navbar pcoded-header navbar-expand-lg navbar-light headerpos-fixed header-lightblue">
+        @include('partials.festive.lights', ['at' => 'top'])
         <div class="m-header">
             <a class="mobile-menu" id="mobile-collapse1" href="#!"><span></span></a>
             @if(isset($setting))
@@ -1798,8 +1800,6 @@
     @include('common.inc.pwa_install', ['variant' => 'floating'])
 
     @include('components.activity-bubble', ['portal' => 'student'])
-    {{-- Says a click landed, and stops the same form being sent twice. --}}
-    @include('partials.loading-screen')
 
     {{-- Last in the body so it sits above the chat launcher and the install
          card without either of them needing to know about it. --}}

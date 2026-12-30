@@ -25,6 +25,12 @@
                                 {{ trans_choice('{1} 1 course|[2,*] :count courses', $class->courses->count(), ['count' => $class->courses->count()]) }}:
                                 {{ $class->courses->take(8)->implode(', ') }}@if($class->courses->count() > 8) {{ __('and :count more', ['count' => $class->courses->count() - 8]) }}@endif
                             </div>
+                            @if($class->unfilled->isNotEmpty())
+                            <div class="small text-danger text-wrap"><i class="fas fa-exclamation-triangle"></i>
+                                {{ trans_choice('{1} 1 student without a mark|[2,*] :count students without a mark', $u = $class->unfilled->unique('enrol')->count(), ['count' => $u]) }}:
+                                {{ $class->unfilled->take(4)->map(fn ($r) => $r->name . ' (' . $r->code . ')')->implode(', ') }}@if($class->unfilled->count() > 4) {{ __('and :count more', ['count' => $class->unfilled->count() - 4]) }}@endif
+                            </div>
+                            @endif
                         </div>
                         <a href="{{ $class->url }}" class="btn btn-primary btn-sm m-0">
                             {{ ['checked' => __('Check them'), 'approved' => __('Approve them'), 'published' => __('Publish them')][$class->next] }}

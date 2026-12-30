@@ -111,6 +111,23 @@ class ScreenDirectory
                                publishing results approval',
             ],
             [
+                'route' => 'admin.performance.index',
+                'label' => 'Performance',
+                'description' => 'Best students, who needs help, male and female, courses and lecturers.',
+                'permissions' => ['results-summary-view', 'exam-publishing-view', 'senate-deliberation-view', 'exam-marking'],
+                'keywords' => 'performance best student top students ranking position who is first
+                               failing students at risk weak students male female boys girls performance
+                               course performance lecturer performance pass rate average statistics of marks
+                               send marks back suspicious marks analysis',
+            ],
+            [
+                'route' => 'admin.performance.follow-ups',
+                'label' => 'Follow-ups on performance',
+                'description' => 'What was decided about students, courses and lecturers.',
+                'permissions' => ['exam-publishing-view', 'senate-deliberation-view', 'marks-deadline-manage'],
+                'keywords' => 'follow up follow-ups actions on students tutoring counselling meet student',
+            ],
+            [
                 'route' => 'admin.results-summary.index',
                 'label' => 'Results summary',
                 'description' => 'Marksheets and result reports.',

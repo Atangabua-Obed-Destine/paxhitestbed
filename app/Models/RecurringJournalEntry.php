@@ -273,7 +273,7 @@ class RecurringJournalEntry extends Model
 
         $debit = round((float) $this->lines->sum('debit'), 2);
         $credit = round((float) $this->lines->sum('credit'), 2);
-        $types = ['general', 'sales', 'purchase', 'cash', 'bank', 'adjustment', 'opening', 'closing', 'payroll', 'remittance'];
+        $types = ['general', 'sales', 'purchase', 'cash', 'bank', 'adjustment', 'opening', 'payroll', 'remittance'];
 
         $journalEntry = JournalEntry::create([
             'entry_number' => JournalEntry::generateEntryNumber($entryDate),

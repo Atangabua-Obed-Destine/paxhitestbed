@@ -130,6 +130,7 @@
     <thead><tr><th>{{ $nowHead }}</th><th class="num">FCFA</th></tr></thead>
     <tbody>
         <tr class="font-bold"><td>{{ __('Cash at the start') }}</td><td class="num">{{ $fmt($cash['beginning_cash_balance']) }}</td></tr>
+        @if(abs($cash['opening_entries_cash']) >= 0.01)<tr><td>&nbsp;&nbsp;{{ __('Of which entered as opening balances') }}</td><td class="num">{{ $fmt($cash['opening_entries_cash']) }}</td></tr>@endif
         @foreach(['operating_activities', 'investing_activities', 'financing_activities'] as $part)
         <tr class="font-bold"><td colspan="2">{{ $cash[$part]['title'] }}</td></tr>
         @forelse($cash[$part]['items'] as $item)

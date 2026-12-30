@@ -45,6 +45,8 @@ class Kernel extends HttpKernel
             \App\Http\Middleware\Localization::class,
             \App\Http\Middleware\IsUserBanned::class,
             \App\Http\Middleware\UpdateLastSeen::class,
+            // The audit trail: who asked for what, and how it ended.
+            \App\Http\Middleware\RecordAction::class,
             // Actions that post money must come through the review dialog.
             \App\Http\Middleware\RequireReview::class,
             // Tells the loading screen that a file has arrived.

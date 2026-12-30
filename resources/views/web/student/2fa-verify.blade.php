@@ -25,6 +25,7 @@
 </head>
 
 <body>
+    @include('partials.loading-screen')
 	<div class="auth-wrapper">
 		<div class="auth-content text-center">
 			<img src="{{ asset('logo.png') }}" alt="" class="img-fluid mb-4" style="max-width: 150px;">

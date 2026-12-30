@@ -135,7 +135,7 @@ class JournalEntryController extends Controller
                     }
                 }],
             'accounting_period_id' => 'nullable|exists:accounting_periods,id',
-            'journal_type' => 'required|in:general,sales,purchase,cash,bank,adjustment,opening,closing',
+            'journal_type' => 'required|in:general,sales,purchase,cash,bank,adjustment,opening', // "closing" is written by the year-end closing only: typed by hand it left the income statement
             'description' => 'required|string',
             'reference_number' => 'nullable|string|max:255',
             'lines' => 'required|array|min:2',
@@ -320,7 +320,7 @@ class JournalEntryController extends Controller
         $request->validate([
             'entry_date' => 'required|date',
             'accounting_period_id' => 'nullable|exists:accounting_periods,id',
-            'journal_type' => 'required|in:general,sales,purchase,cash,bank,adjustment,opening,closing',
+            'journal_type' => 'required|in:general,sales,purchase,cash,bank,adjustment,opening', // "closing" is written by the year-end closing only: typed by hand it left the income statement
             'description' => 'required|string',
             'reference_number' => 'nullable|string|max:255',
             'lines' => 'required|array|min:2',

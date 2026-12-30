@@ -4,7 +4,7 @@
 @section('page_css')
 <style>
     .senate-tabs .nav-link { font-weight: 600; font-size: 13px; padding: 10px 18px; }
-    .senate-tabs .nav-link.active { background: #2c3e50; color: #fff !important; border-color: #2c3e50; }
+    .nav-tabs.senate-tabs .nav-link.active, .nav-tabs.senate-tabs .nav-link.active i { background: #2c3e50; color: #fff !important; border-color: #2c3e50; }
     .senate-tabs .nav-link i { margin-right: 5px; }
     .kpi-card { border-radius: 8px; transition: transform 0.2s; border: 0; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
     .kpi-card:hover { transform: translateY(-2px); box-shadow: 0 4px 16px rgba(0,0,0,.12); }
@@ -72,6 +72,7 @@
             <a href="{{ route('admin.senate-deliberation.export-results-preview', count($selected_semesters) > 1 ? ['session' => $selected_session, 'semester_type' => $selected_semester_type, 'semester' => $selected_semesters, 'faculty' => $selected_faculty ?? '0'] : ['session' => $selected_session, 'semester' => $selected_semester, 'faculty' => $selected_faculty ?? '0']) }}" class="btn btn-success btn-sm mr-2">
                 <i class="fas fa-file-excel"></i> Export Excel
             </a>
+            <a href="{{ \App\Services\Academic\Performance::url($selected_session, $selected_semesters[0] ?? $selected_semester, null, null) }}" class="btn btn-primary btn-sm mr-2"><i class="fas fa-chart-line"></i> {{ __('Performance') }}</a>
             <button class="btn btn-outline-dark btn-sm" onclick="window.print()">
                 <i class="fas fa-print"></i> Print Report
             </button>

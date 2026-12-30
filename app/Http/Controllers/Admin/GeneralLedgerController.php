@@ -401,8 +401,8 @@ class GeneralLedgerController extends Controller
         $data['title'] = __('income_statement');
         
         // Get date range
-        $startDate = $request->input('start_date');
-        $endDate = $request->input('end_date', date('Y-m-d'));
+        $endDate = $request->input('end_date') ?: date('Y-m-d');
+        $startDate = $this->statementStart($request, $endDate);
         
         // The books (posted journal entries) are the default: they are what the
         // balance sheet and the trial balance read, so the three agree. The
@@ -654,6 +654,21 @@ class GeneralLedgerController extends Controller
         $data['fiscalYears'] = FiscalYear::orderBy('start_date', 'desc')->get();
         
         return view('admin.general-ledger.income-statement', $data);
+    }
+
+    /**
+     * Where an income statement begins: the day asked for; nothing when the
+     * box was emptied (all years together); otherwise the first day of the
+     * fiscal year it ends in. Opened with no dates it added every year since
+     * the books began, and its result was not the balance sheet's.
+     */
+    private function statementStart(Request $request, string $endDate): ?string
+    {
+        if ($request->has('start_date')) {
+            return $request->input('start_date') ?: null;
+        }
+
+        return FiscalYear::forDate($endDate)?->start_date?->toDateString();
     }
 
     /**
@@ -1029,8 +1044,8 @@ class GeneralLedgerController extends Controller
      */
     public function exportIncomeStatementPDF(Request $request)
     {
-        $startDate = $request->input('start_date');
-        $endDate = $request->input('end_date', date('Y-m-d'));
+        $endDate = $request->input('end_date') ?: date('Y-m-d');
+        $startDate = $this->statementStart($request, $endDate);
         
         // Get all income statement data
         $data = $this->getIncomeStatementData($startDate, $endDate);
@@ -1048,8 +1063,8 @@ class GeneralLedgerController extends Controller
      */
     public function exportIncomeStatementExcel(Request $request)
     {
-        $startDate = $request->input('start_date');
-        $endDate = $request->input('end_date', date('Y-m-d'));
+        $endDate = $request->input('end_date') ?: date('Y-m-d');
+        $startDate = $this->statementStart($request, $endDate);
         $d = $this->getIncomeStatementData($startDate, $endDate);
 
         $rows = [['Section', 'Code', 'Account', 'Amount']];

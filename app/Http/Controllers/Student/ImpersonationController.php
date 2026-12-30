@@ -31,6 +31,7 @@ class ImpersonationController extends Controller
         $request->session()->regenerate();
         Auth::guard('student')->loginUsingId($grant['student']);
         $request->session()->put('impersonate_admin_id', $admin->id);
+        app(\App\Services\Audit\Recorder::class)->say('impersonated', Auth::guard('student')->user(), __('A member of staff signed in as this student'), null, null, $admin);
 
         return redirect()->route('student.dashboard.index');
     }

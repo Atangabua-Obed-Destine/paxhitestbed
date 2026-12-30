@@ -318,7 +318,7 @@
                                         @php $sd = $studentDecisions->get($fs->student_enroll_id); @endphp
                                         <tr>
                                             <td class="text-nowrap">{{ $fs->enrollment->matricule ?? $fs->student->student_id ?? '—' }}</td>
-                                            <td>{{ trim(($fs->student->first_name ?? '') . ' ' . ($fs->student->last_name ?? '')) }}</td>
+                                            <td>{{ \App\Services\Academic\Performance::name(trim(($fs->student->first_name ?? '') . ' ' . ($fs->student->last_name ?? '')), $fs->student_id, $fs->program_id, $fs->session_id, $fs->semester_id) }}</td>
                                             <td class="small">{{ $fs->program->title ?? '—' }}</td>
                                             <td class="text-center">{{ number_format((float) $fs->gpa, 2) }}</td>
                                             <td class="text-center">{{ $fs->courses_failed }}</td>

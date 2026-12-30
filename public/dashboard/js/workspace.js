@@ -38,6 +38,7 @@
             // Refresh and print this tab's screen, not the whole window.
             else if ((e.key === 'F5' && !ctl && !e.shiftKey) || (ctl && !e.shiftKey && k === 'r')) { e.preventDefault(); shell.reload(); }
             else if (ctl && !e.shiftKey && k === 'p') { e.preventDefault(); window.print(); }
+            else if (k === 'escape') shell.escape();
         });
         ['pointerdown', 'keydown'].forEach(function (type) { document.addEventListener(type, function () { shell.touch(); }, true); });
         // Shown as soon as it can be used, not when its last picture is in.
@@ -442,12 +443,13 @@
         lifted = [];
     };
 
-    // The page's loading screen (partials/loading-screen) covers the window
-    // while the tab on screen loads, and only then.
+    // The page's loading screen (partials/loading-screen) covers the tab on
+    // screen while it loads; the menus and the other tabs stay usable.
     var showLoading = function () {
         if (!window.appLoading) return;
         // A quiet one shows the waiting inside its own frame.
-        if (active && active.loading && !active.quiet) window.appLoading.show(); else window.appLoading.hide();
+        if (!active || !active.loading || active.quiet) { window.appLoading.hide(); return; }
+        window.appLoading.show(active.sending ? 'form' : 'page', { owner: active.id, area: host, href: active.sending ? null : active.asked });
     };
     var setBusy = function (t, on, quiet) {
         t.loading = on; t.quiet = !!(on && quiet);
@@ -500,7 +502,16 @@
             load(t, t.url);
         }
         show(t); drawTabs(); save();
-        if (t.frame) { try { t.frame.contentWindow.focus(); } catch (e) { /* ignore */ } }
+        if (t.frame) {
+            try {
+                t.frame.contentWindow.focus();
+                // The keys go to the empty tab from here on; Escape still gives up on it.
+                if (t.loading) t.frame.contentWindow.addEventListener('keydown', function (e) { if (e.key === 'Escape') escape(); });
+            } catch (e) { /* ignore */ }
+        }
+    };
+    var escape = function () {
+        if (active.loading && !active.quiet && window.appLoading) window.appLoading.stop();
     };
     var closeTab = function (t, keepActive) {
         var i = open.indexOf(t); if (i < 0) return;
@@ -544,6 +555,7 @@
         if (have) {
             var was = new URL(have.url, location.href).search, want = new URL(href, location.href).search;
             activate(have);
+            if (have.sending) return;       // something was sent on it: wait for its answer
             // The same screen asked for something else (one course, one student): it moves on to that.
             if (want && want !== was) {
                 if (!have.frame) navigateNative(href); else if (mayLeave(have)) { have.goingTo = null; load(have, href); }
@@ -561,7 +573,7 @@
     };
     var navigateNative = function (href) {
         if (!nativeFrame) { location.href = href; return; }
-        native.moving = true;
+        native.moving = true; native.asked = href;
         setBusy(native, true);
         nativeFrame.src = href;
     };
@@ -692,7 +704,7 @@
             t.pending = f;
             try { (t.scroll = t.scroll || [])[t.pos] = t.frame.contentWindow.scrollY; } catch (e) { /* ignore */ }
         } else t.frame = f;
-        t.moving = true; t.sending = false;
+        t.moving = true; t.sending = false; t.asked = href;
         if (how !== 'hush') setBusy(t, true, how === 'inside');
         f.src = href;
     };
@@ -749,6 +761,13 @@
         });
         document.addEventListener('app-loading', function (e) {
             var t = active;
+            if (e.detail.why === 'again') {
+                if (!t.asked) return;
+                if (t.isNative && !t.freed && !t.frame) { navigateNative(t.asked); return; }
+                if (t.frame && t.pos < 0) { t.frame.remove(); t.frame = null; }     // it never showed anything
+                load(t, t.asked); show(t);
+                return;
+            }
             // The answer to a form is still let in; anything else is called off.
             if (e.detail.why === 'stopped' && e.detail.kind === 'form') { setBusy(t, false); return; }
             if (t.loading) stopTab(t);
@@ -804,9 +823,21 @@
             var inChrome = a.closest('.pcoded-navbar, .pcoded-header, #ws-titlebar, #ws-palette, #ws-status');
             if (inChrome || native === home) openUrl(href); else navigateNative(href);
         });
+        var sentHere = function (form, by) {
+            // A search or a filter only goes somewhere; anything else saves.
+            native.asked = window.appLoading ? window.appLoading.address(form, by) : null;
+            native.sending = !native.asked;
+            setBusy(native, true);
+        };
         document.addEventListener('submit', function (e) {
-            if (!e.defaultPrevented && e.target.getAttribute('target') === 'ws-native') { native.sending = true; setBusy(native, true); }
+            if (!e.defaultPrevented && e.target.getAttribute('target') === 'ws-native') sentHere(e.target, e.submitter);
         });
+        // Sent by a script, which fires no submit event.
+        var scripted = HTMLFormElement.prototype.submit;
+        HTMLFormElement.prototype.submit = function () {
+            if (this.getAttribute('target') === 'ws-native' && !this.hasAttribute('data-sending')) sentHere(this, null);
+            scripted.call(this);
+        };
         // The screens in the frames reach the window through this.
         var tabOf = function (win) {
             return all().filter(function (x) { return x.frame && x.frame.contentWindow === win; })[0] || null;
@@ -816,6 +847,7 @@
             tab: function (n) { var t = all()[n - 1]; if (t) activate(t); },
             step: function (d) { if (d < 0) goBack(); else step(d); },
             touch: touch,
+            escape: escape,
             ready: function (win) {
                 var f = Array.prototype.filter.call(host.querySelectorAll('iframe'), function (x) { return x.contentWindow === win; })[0];
                 if (f) frameLoaded(f);

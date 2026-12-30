@@ -14,6 +14,25 @@ class ResultContributionService
     /** @var array<int, string>|null session id => sort key (start date) */
     protected static $order = null;
 
+    /** @var array<int, Collection>|null subject id => its rules, while remembering() */
+    protected static $kept = null;
+
+    /**
+     * Middleware for screens that show whole classes and change no rule: the
+     * rules of a course are read once for the page, not once per student.
+     */
+    public static function remembering(): \Closure
+    {
+        return function ($request, $next) {
+            static::$kept = [];
+            try {
+                return $next($request);
+            } finally {
+                static::$kept = null;
+            }
+        };
+    }
+
     /**
      * Forget what was loaded: after a distribution is saved, or between tests.
      */
@@ -32,6 +51,10 @@ class ResultContributionService
      */
     public static function versions(int $subjectId): Collection
     {
+        if (static::$kept !== null) {
+            return static::$kept[$subjectId] ??= static::versionsMany([$subjectId])[$subjectId];
+        }
+
         // read each time, as before rules had years: a save or a test sees its change at once
         return static::versionsMany([$subjectId])[$subjectId];
     }

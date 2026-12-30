@@ -1,6 +1,6 @@
 {{--
     ================================================================
-    EVENT DETAIL — {{ institution_name() }}
+    EVENT DETAIL — {{ \App\Support\Front::tidy(institution_name()) }}
     ================================================================
 --}}
 @extends('web2.layouts.master')
@@ -11,42 +11,10 @@
 @section('content')
 
 {{-- HERO --}}
-<section class="relative min-h-[380px] lg:min-h-[440px] flex items-end overflow-hidden">
-    @if(upload_or('web-event', $event->attach))
-    <img src="{{ upload_or('web-event', $event->attach) }}" alt="{{ $event->title }}" class="absolute inset-0 w-full h-full object-cover">
-    @endif
-    <div class="absolute inset-0 bg-gradient-to-t from-primary-900/95 via-primary-900/60 to-primary-900/30"></div>
-    <div class="section-container relative z-10 pb-12 pt-32 max-w-4xl mx-auto">
-        <nav class="text-sm text-white/50 mb-5" data-aos="fade-up">
-            <a href="{{ url('/') }}" class="hover:text-accent-400 transition-colors">Home</a>
-            <span class="mx-2">/</span>
-            <a href="{{ url('/events') }}" class="hover:text-accent-400 transition-colors">Events</a>
-            <span class="mx-2">/</span>
-            <span class="text-white/80">{{ Str::limit($event->title, 50) }}</span>
-        </nav>
-        <h1 class="text-2xl md:text-3xl lg:text-4xl font-heading font-bold text-white leading-tight mb-5" data-aos="fade-up" data-aos-delay="100">
-            {{ $event->title }}
-        </h1>
-        {{-- Meta pills --}}
-        <div class="flex flex-wrap gap-3 text-sm" data-aos="fade-up" data-aos-delay="150">
-            @if($event->date)
-            <span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/15 text-white backdrop-blur-sm">
-                <i class="far fa-calendar-alt text-accent-400"></i>{{ \Carbon\Carbon::parse($event->date)->format('l, F j, Y') }}
-            </span>
-            @endif
-            @if($event->time)
-            <span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/15 text-white backdrop-blur-sm">
-                <i class="far fa-clock text-accent-400"></i>{{ $event->time }}
-            </span>
-            @endif
-            @if($event->address)
-            <span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/15 text-white backdrop-blur-sm">
-                <i class="fas fa-map-marker-alt text-accent-400"></i>{{ $event->address }}
-            </span>
-            @endif
-        </div>
-    </div>
-</section>
+@include('web2.partials.opening', [
+    'title' => \App\Support\Front::tidy($event->title), 'long' => true, 'crumbs' => [[__('Events'), url('/event')]],
+    'facts' => [$event->date ? \Carbon\Carbon::parse($event->date)->translatedFormat('l j F Y') : null, $event->time, $event->address],
+])
 
 {{-- CONTENT --}}
 <section class="py-12 lg:py-16 bg-white">
@@ -78,7 +46,7 @@
 
             {{-- Sidebar --}}
             <aside class="lg:col-span-4 space-y-6">
-                <a href="{{ url('/events') }}" class="flex items-center gap-2 text-sm font-medium text-primary-500 hover:text-accent-500 transition-colors mb-4" data-aos="fade-left">
+                <a href="{{ url('/event') }}" class="flex items-center gap-2 text-sm font-medium text-primary-500 hover:text-accent-500 transition-colors mb-4" data-aos="fade-left">
                     <i class="fas fa-arrow-left"></i> All Events
                 </a>
 

@@ -22,9 +22,9 @@ class Anonymiser
 {
     /** Emptied: logs, messages, secrets, pay, and outside people. */
     private const EMPTY = [
-        'audit_logs', 'notifications', 'failed_login_attempts', 'two_factor_codes', 'password_resets', 'personal_access_tokens',
+        'audit_logs', 'audit_seals', 'notifications', 'failed_login_attempts', 'two_factor_codes', 'password_resets', 'personal_access_tokens',
         'failed_jobs', 'jobs', 'ip_whitelists', 'edutrustpay_outbox', 'edutrustpay_settings', 'fapshi_transactions', 'momo_transactions',
-        'mailbox_attachments', 'mailbox_broadcasts', 'mailbox_messages', 'mailbox_participants', 'mailbox_threads', 'whatsapp_messages',
+        'mailbox_attachments', 'mailbox_broadcasts', 'mailbox_messages', 'mailbox_participants', 'mailbox_threads', 'whatsapp_messages', 'whatsapp_accounts', 'whatsapp_consents', 'whatsapp_batches',
         'email_notifies', 's_m_s_notifies', 'phone_logs', 'visitors', 'enquiries', 'complains', 'postal_exchanges', 'meeting_schedules',
         'outside_users', 'student_relatives', 'leaves', 'student_leaves', 'book_requests',
         'class_session_messages', 'class_session_alerts', 'class_session_questions',
@@ -32,7 +32,7 @@ class Anonymiser
         'migration_batches', 'migration_checks', 'migration_signoffs', 'migration_activations', 'ask_questions',
         'payrolls', 'payroll_details', 'payroll_tax_lines', 'payroll_hour_lines', 'tax_remittances',
         'staff_loans', 'staff_tax_exemptions', 'hourly_rates',
-        'student_class_attendances', 'result_access_blocks',
+        'student_class_attendances', 'result_access_blocks', 'performance_follow_ups',
     ];
 
     /** Journal entries that came from pay, removed with it. */

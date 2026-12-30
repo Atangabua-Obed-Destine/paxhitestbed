@@ -96,6 +96,13 @@ class PaymentAccountController extends Controller
             'account_type_id' => 'required|exists:payment_account_types,id',
             'account_number' => 'nullable|string|max:255',
             'opening_balance' => 'required|numeric|min:0',
+            // The day the money was counted, not the day the account is typed:
+            // the cash book showed everything before that day without it.
+            'opening_date' => ['nullable', 'date', 'before_or_equal:today', function ($attribute, $value, $fail) use ($request) {
+                if ((float) $request->input('opening_balance') > 0 && \App\Models\FiscalYear::periodForDate($value)?->is_closed) {
+                    $fail(__('That month is closed. Choose a day in an open month.'));
+                }
+            }],
             'description' => 'nullable|string',
             'chart_of_account_id' => ['nullable', 'integer', function ($attribute, $value, $fail) {
                 if (!app(\App\Services\Accounting\CashAccounts::class)->isCash($value)
@@ -128,7 +135,7 @@ class PaymentAccountController extends Controller
                     'payment_account_id' => $payment_account->id,
                     'transaction_type' => 'credit',
                     'amount' => $opening_balance,
-                    'transaction_date' => now(),
+                    'transaction_date' => $request->filled('opening_date') ? $request->date('opening_date')->toDateString() : now(),
                     'title' => 'Opening Balance',
                     'description' => 'Initial opening balance for account',
                     'balance_after' => $opening_balance,
@@ -139,6 +146,9 @@ class PaymentAccountController extends Controller
             DB::commit();
 
             Toastr::success(__('payment_account_created_successfully'), __('msg_success'));
+            if ($opening_balance > 0) {
+                Toastr::warning(__('The opening balance is in the cash book only. If the books do not have it yet, add a journal entry of type Opening for :amount FCFA.', ['amount' => format_amount($opening_balance)]), $payment_account->title);
+            }
             return redirect()->route('admin.payment-account.index');
 
         } catch (\Exception $e) {

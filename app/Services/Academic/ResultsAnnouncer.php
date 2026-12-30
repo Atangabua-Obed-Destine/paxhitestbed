@@ -29,6 +29,7 @@ use Illuminate\Support\Facades\Notification;
  *
  *  - puts one notice on the portal per exam type and publish time,
  *  - rings the bell of each student, pointing at their Exam Results page,
+ *  - on WhatsApp, where the school uses it, tells those who agreed that they are out,
  *  - emails them which of their courses are out and from when they can see
  *    them, never the marks: those are shown only after signing in.
  *
@@ -110,7 +111,7 @@ class ResultsAnnouncer
      *
      * @return array<int, array{enroll:int, student:int, subject:int, type:int, visible:Carbon, program:int, session:int, semester:int}>
      */
-    protected function published(array $items): array
+    public function published(array $items): array
     {
         $out = [];
         foreach (array_chunk($items, 500) as $chunk) {
@@ -193,6 +194,12 @@ class ResultsAnnouncer
         $notice->students()->attach($students);
 
         Notification::send($students, new NoticeNotification(['id' => $notice->id, 'title' => $title, 'type' => 'exam_results']));
+
+        try {
+            app(\App\Services\WhatsApp\Planner::class)->results($rows, $typeName);
+        } catch (\Throwable $e) {
+            Log::warning('Results: the WhatsApp list could not be made', ['error' => $e->getMessage()]);
+        }
 
         // one email per list of courses: students sharing it get the same one
         $mail = [];

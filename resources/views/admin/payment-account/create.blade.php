@@ -82,7 +82,20 @@
                                         <label for="opening_balance">{{ __('opening_balance') }} <span class="text-danger">*</span></label>
                                         <input type="number" step="0.01" class="form-control @error('opening_balance') is-invalid @enderror" 
                                                id="opening_balance" name="opening_balance" value="{{ old('opening_balance', 0) }}" required>
+                                        <small class="text-muted">{{ __('What was in the account on the day it starts here. Leave 0 if it was empty.') }}</small>
                                         @error('opening_balance')
+                                        <div class="invalid-feedback">{{ $message }}</div>
+                                        @enderror
+                                    </div>
+                                </div>
+
+                                <div class="col-md-6">
+                                    <div class="form-group">
+                                        <label for="opening_date">{{ __('Balance counted on') }}</label>
+                                        <input type="date" class="form-control @error('opening_date') is-invalid @enderror"
+                                               id="opening_date" name="opening_date" value="{{ old('opening_date', date('Y-m-d')) }}" max="{{ date('Y-m-d') }}">
+                                        <small class="text-muted">{{ __('The cash book starts from this day.') }}</small>
+                                        @error('opening_date')
                                         <div class="invalid-feedback">{{ $message }}</div>
                                         @enderror
                                     </div>
@@ -93,7 +106,7 @@
                                         <label for="status">{{ __('status_title') }} <span class="text-danger">*</span></label>
                                         <select class="form-control @error('status') is-invalid @enderror" id="status" name="status" required>
                                             <option value="1" {{ old('status', 1) == 1 ? 'selected' : '' }}>{{ __('active') }}</option>
-                                            <option value="0" {{ old('status') == 0 ? 'selected' : '' }}>{{ __('inactive') }}</option>
+                                            <option value="0" {{ old('status', 1) == 0 ? 'selected' : '' }}>{{ __('inactive') }}</option>
                                         </select>
                                         @error('status')
                                         <div class="invalid-feedback">{{ $message }}</div>

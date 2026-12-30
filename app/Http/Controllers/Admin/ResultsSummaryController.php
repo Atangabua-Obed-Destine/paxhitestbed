@@ -39,6 +39,7 @@ class ResultsSummaryController extends Controller
         $this->path = 'results-summary';
         $this->access = 'results-summary';
 
+        $this->middleware(\App\Services\ResultContributionService::remembering());
         $this->middleware('permission:' . $this->access . '-view', ['only' => ['index', 'departmentReport', 'facultyReport', 'studentResultsSummary']]);
         $this->middleware('permission:' . $this->access . '-export', ['only' => ['exportDepartment', 'exportFaculty', 'exportStudentResultsSummary']]);
         $this->middleware('permission:' . $this->access . '-view|' . $this->access . '-export', ['only' => ['courseMarkSheet', 'exportCourseMarkSheet']]);
@@ -290,7 +291,7 @@ class ResultsSummaryController extends Controller
         $passingMark = 50;
 
         $totalScripts = $markings->count();
-        $passedScripts = $markings->where('total_marks', '>=', $passingMark)->count();
+        $passedScripts = $markings->filter(fn ($m) => round($m->total_marks) >= $passingMark)->count();
         $failedScripts = $totalScripts - $passedScripts;
         $passRate = $totalScripts > 0 ? round(($passedScripts / $totalScripts) * 100, 2) : 0;
         $averageMark = $totalScripts > 0 ? round($markings->avg('total_marks'), 2) : 0;
@@ -303,7 +304,7 @@ class ResultsSummaryController extends Controller
         $gradeDistribution = [];
         foreach ($grades as $grade) {
             $count = $markings->filter(function ($marking) use ($grade) {
-                return $marking->total_marks >= $grade->min_mark && $marking->total_marks <= $grade->max_mark;
+                return round($marking->total_marks) >= $grade->min_mark && round($marking->total_marks) <= $grade->max_mark;
             })->count();
             $gradeDistribution[$grade->title] = $count;
         }
@@ -345,7 +346,7 @@ class ResultsSummaryController extends Controller
         $passingMark = 50;
 
         $totalScripts = $markings->count();
-        $passedScripts = $markings->where('total_marks', '>=', $passingMark)->count();
+        $passedScripts = $markings->filter(fn ($m) => round($m->total_marks) >= $passingMark)->count();
 
         return [
             'faculty_name' => $facultyModel->title,
@@ -394,7 +395,7 @@ class ResultsSummaryController extends Controller
 
             $uniqueCourses = $markings->pluck('subject_id')->unique()->count();
             $totalScripts = $markings->count();
-            $passedScripts = $markings->where('total_marks', '>=', $passingMark)->count();
+            $passedScripts = $markings->filter(fn ($m) => round($m->total_marks) >= $passingMark)->count();
 
             $summaries[] = [
                 'id' => $dept->id,
@@ -447,7 +448,7 @@ class ResultsSummaryController extends Controller
         $distribution = [];
         foreach ($grades as $grade) {
             $count = $markings->filter(function ($marking) use ($grade) {
-                return $marking->total_marks >= $grade->min_mark && $marking->total_marks <= $grade->max_mark;
+                return round($marking->total_marks) >= $grade->min_mark && round($marking->total_marks) <= $grade->max_mark;
             })->count();
             
             $distribution[] = [
@@ -474,7 +475,7 @@ class ResultsSummaryController extends Controller
         $query = SubjectMarking::query()
             ->select('subject_id', 
                 DB::raw('COUNT(*) as total_scripts'),
-                DB::raw("SUM(CASE WHEN total_marks >= {$passingMark} THEN 1 ELSE 0 END) as passed_scripts"),
+                DB::raw("SUM(CASE WHEN ROUND(total_marks) >= {$passingMark} THEN 1 ELSE 0 END) as passed_scripts"),
                 DB::raw('AVG(total_marks) as average_marks'))
             ->whereHas('studentEnroll', function ($q) use ($faculty, $program, $session, $semester) {
                 $q->where('session_id', $session)
@@ -603,14 +604,14 @@ class ResultsSummaryController extends Controller
             $courseCoverage = $this->calculateCourseCoverage($subject->id, $session, $semester, $program);
 
             $candidatesExamined = $markings->count();
-            $passed = $markings->where('total_marks', '>=', $passingMark)->count();
+            $passed = $markings->filter(fn ($m) => round($m->total_marks) >= $passingMark)->count();
             $failed = $candidatesExamined - $passed;
 
             // Calculate grade distribution
             $gradeDistribution = [];
             foreach ($grades as $grade) {
                 $count = $markings->filter(function ($marking) use ($grade) {
-                    return $marking->total_marks >= $grade->min_mark && $marking->total_marks <= $grade->max_mark;
+                    return round($marking->total_marks) >= $grade->min_mark && round($marking->total_marks) <= $grade->max_mark;
                 })->count();
                 $gradeDistribution[$grade->title] = $count;
             }
@@ -625,6 +626,7 @@ class ResultsSummaryController extends Controller
             $subjectTypeCode = $subjectTypeMap[$subject->subject_type] ?? 'N/A';
 
             $results[] = [
+                'subject_id' => $subject->id,
                 'course_code' => $subject->code,
                 'course_title' => $subject->title,
                 'credit_value' => $subject->credit_hour,
@@ -803,7 +805,7 @@ class ResultsSummaryController extends Controller
 
             $uniqueCourses = $markings->pluck('subject_id')->unique()->count();
             $totalScripts = $markings->count();
-            $passedScripts = $markings->where('total_marks', '>=', $passingMark)->count();
+            $passedScripts = $markings->filter(fn ($m) => round($m->total_marks) >= $passingMark)->count();
 
             if ($totalScripts == 0) {
                 continue;
@@ -852,7 +854,7 @@ class ResultsSummaryController extends Controller
 
         $uniqueCourses = $markings->pluck('subject_id')->unique()->count();
         $totalScripts = $markings->count();
-        $passedScripts = $markings->where('total_marks', '>=', $passingMark)->count();
+        $passedScripts = $markings->filter(fn ($m) => round($m->total_marks) >= $passingMark)->count();
 
         return [
             'courses_offered' => $uniqueCourses,
@@ -1076,8 +1078,7 @@ class ResultsSummaryController extends Controller
         // Get grades for calculating letter grades
         $grades = Grade::where('status', '1')->orderBy('min_mark', 'desc')->get();
         
-        // Use 50 as standard passing threshold (C grade minimum)
-        $passingMark = 50;
+        $passingMark = (float) $subjectModel->passing_marks ?: 50;
 
         // Process each student's data - mirroring Subject Marking blade logic
         $studentRecords = [];
@@ -1166,8 +1167,15 @@ class ResultsSummaryController extends Controller
             $assignmentMarks = round($storedAssignment, 2);
             $activityMarks = round($storedActivity, 2);
 
+            // A published result is what the transcript prints, whatever was recorded since.
+            $isPublished = $subjectMark && $subjectMark->workflow_state === SubjectMarking::STATE_PUBLISHED;
+            if ($isPublished) {
+                $attendanceMarks = round($storedAttendance, 2);
+            }
+
             // Total CA = Attendance + Assignments + Activities + CA Exams (non-final)
-            $totalCA = round($attendanceMarks + $assignmentMarks + $activityMarks + $caExamMarks, 2);
+            $totalCA = $isPublished ? round((float) $subjectMark->total_marks - $finalExamMarks, 2)
+                : round($attendanceMarks + $assignmentMarks + $activityMarks + $caExamMarks, 2);
             
             // Final Exam marks
             $examMarks = $finalExamMarks;
@@ -1188,18 +1196,18 @@ class ResultsSummaryController extends Controller
             // Get grade and remark
             $letterGrade = 'F';
             foreach ($grades as $grade) {
-                if ($totalMarks >= $grade->min_mark && $totalMarks <= $grade->max_mark) {
+                if (round($totalMarks) >= $grade->min_mark && round($totalMarks) <= $grade->max_mark) {
                     $letterGrade = $grade->title;
                     break;
                 }
             }
             
-            // Remark is simply based on total marks: 50%+ = Passed, below 50% = Failed
-            $remark = $totalMarks >= 50 ? 'Passed' : 'Failed';
+            // rounded, as the grade beside it and the transcript are
+            $remark = round($totalMarks) >= $passingMark ? 'Passed' : 'Failed';
 
             // Update statistics
             if ($wasExamined) {
-                if ($totalMarks >= $passingMark) {
+                if (round($totalMarks) >= $passingMark) {
                     $statistics['passed']++;
                 } else {
                     $statistics['failed']++;
@@ -1230,6 +1238,9 @@ class ResultsSummaryController extends Controller
 
             $studentRecords[] = [
                 'sn' => $serialNumber,
+                'student_id' => $enroll->student_id,
+                'program_id' => $enroll->program_id,
+                'semester_id' => $enroll->semester_id,
                 'matricule' => $enroll->matricule ?? $student->student_id ?? 'N/A',
                 'name' => trim(($student->first_name ?? '') . ' ' . ($student->last_name ?? '')),
                 'exam_code' => $examCode,
@@ -1634,9 +1645,7 @@ class ResultsSummaryController extends Controller
     private function generateStudentResultsSummary($faculty, $program, $session, $semester, $section)
     {
         $grades = Grade::where('status', '1')->orderBy('min_mark', 'desc')->get();
-        $passingMark = 50;
 
-        // Get all subjects for this program/session
         $subjectsQuery = Subject::where('status', '1');
         $subjectsQuery->whereHas('programs', function ($q) use ($program) {
             $q->where('program_id', $program);
@@ -1662,6 +1671,7 @@ class ResultsSummaryController extends Controller
             'program',
             'semester',
             'section',
+            'subjects',
             'exams' => function ($q) {
                 $q->with(['type', 'subject']);
             },
@@ -1676,6 +1686,11 @@ class ResultsSummaryController extends Controller
         $uniqueEnrollments = $enrollments->groupBy('matricule')->map(function($group) {
             return $group->sortByDesc('id')->first();
         })->values()->sortBy('matricule');
+
+        // A column for each course somebody here takes: one carried over from another
+        // year or brought from the old records too, and none that nobody is on.
+        $taken = $uniqueEnrollments->flatMap(fn ($e) => $e->subjects->concat($e->subjectMarks->pluck('subject'))->concat($e->exams->pluck('subject')))->filter()->unique('id');
+        $subjects = $taken->isEmpty() ? $subjects : $taken->sortBy('code')->values();
 
         // Build student results matrix
         $studentResults = [];
@@ -1719,8 +1734,10 @@ class ResultsSummaryController extends Controller
 
             $overallStats['total_students']++;
 
+            $gpaCredits = 0;
             $studentData = [
                 'sn' => $serialNumber++,
+                'student_id' => $enroll->student_id,
                 'matricule' => $enroll->matricule ?? $student->student_id ?? 'N/A',
                 'name' => trim(($student->first_name ?? '') . ' ' . ($student->last_name ?? '')),
                 'section' => $enroll->section->title ?? 'N/A',
@@ -1743,7 +1760,8 @@ class ResultsSummaryController extends Controller
                 $subjectId = $subject->id;
                 
                 // Check if student is registered for this course
-                $isRegistered = $enroll->exams->where('subject_id', $subjectId)->isNotEmpty();
+                $isRegistered = $enroll->subjects->contains('id', $subjectId) || $enroll->subjectMarks->contains('subject_id', $subjectId)
+                    || $enroll->exams->where('subject_id', $subjectId)->isNotEmpty();
                 
                 if (!$isRegistered) {
                     $studentData['courses'][$subjectId] = [
@@ -1763,23 +1781,6 @@ class ResultsSummaryController extends Controller
 
                 // Get contribution settings for this subject: the student's programme, that year
                 $subjectContributions = \App\Services\ResultContributionService::forEnrollment($enroll, $subjectId);
-                $attendanceContribution = $subjectContributions['attendance'] ?? 0;
-
-                // Get attendance marks
-                $studentAttendance = \App\Models\StudentAttendance::where('student_enroll_id', $enroll->id)
-                    ->where('subject_id', $subjectId)
-                    ->get();
-
-                $present = $studentAttendance->where('attendance', 1)->count();
-                $absent = $studentAttendance->where('attendance', 2)->count();
-                $leave = $studentAttendance->where('attendance', 3)->count();
-                $totalPresent = $present + $leave;
-                $totalAttendanceCount = $totalPresent + $absent;
-
-                $attendanceMarks = 0;
-                if (!empty($totalAttendanceCount) && $attendanceContribution > 0) {
-                    $attendanceMarks = ($attendanceContribution / $totalAttendanceCount) * $totalPresent;
-                }
 
                 // Get stored marks from SubjectMarking
                 $subjectMark = $enroll->subjectMarks->where('subject_id', $subjectId)->first();
@@ -1803,17 +1804,11 @@ class ResultsSummaryController extends Controller
                     continue;
                 }
                 
-                $storedAttendance = $subjectMark ? (float)($subjectMark->attendances ?? 0) : 0;
-                $storedAssignment = $subjectMark ? (float)($subjectMark->assignments ?? 0) : 0;
-                $storedActivity = $subjectMark ? (float)($subjectMark->activities ?? 0) : 0;
-
-                // Use calculated or stored attendance
-                $attendanceMarks = round($attendanceMarks, 2) ?: round($storedAttendance, 2);
-
-                // Calculate CA and Exam marks
-                $caExamMarks = 0;
+                // The published result is shown as it is stored, the one the transcript
+                // prints: the final exam's share of it, and the rest is the CA.
+                $attendanceMarks = round((float) ($subjectMark->attendances ?? 0), 2);
                 $finalExamMarks = 0;
-                $wasExamined = false;
+                $wasExamined = $subjectMark->source === SubjectMarking::SOURCE_MIGRATED;
 
                 foreach ($enroll->exams->where('subject_id', $subjectId) as $exam) {
                     if ($exam->attendance == 1 && $exam->contribution > 0) {
@@ -1824,29 +1819,29 @@ class ResultsSummaryController extends Controller
                             
                             if ($exam->type && $exam->type->is_final) {
                                 $finalExamMarks += $contributedMarks;
-                            } else {
-                                $caExamMarks += $contributedMarks;
                             }
                         }
                     }
                 }
 
-                $totalCA = round($attendanceMarks + $storedAssignment + $storedActivity + $caExamMarks, 2);
+                $totalMarks = round((float) $subjectMark->total_marks, 2);
+                $wasExamined = $wasExamined || $totalMarks > 0;
                 $examMarks = round($finalExamMarks, 2);
-                $totalMarks = round($totalCA + $examMarks, 2);
+                $totalCA = round($totalMarks - $examMarks, 2);
 
                 // Get grade
                 $letterGrade = 'F';
                 $gradePoint = 0;
                 foreach ($grades as $grade) {
-                    if ($totalMarks >= $grade->min_mark && $totalMarks <= $grade->max_mark) {
+                    if (round($totalMarks) >= $grade->min_mark && round($totalMarks) <= $grade->max_mark) {
                         $letterGrade = $grade->title;
                         $gradePoint = (float)$grade->point;
+                        $gpaCredits += (float) $subject->credit_hour; // absent counts as 0, as on the transcript
                         break;
                     }
                 }
 
-                $passed = $totalMarks >= $passingMark;
+                $passed = round($totalMarks) >= ((float) $subject->passing_marks ?: 50);
                 $status = $wasExamined ? ($passed ? 'P' : 'F') : 'ABS';
 
                 // Update stats
@@ -1888,14 +1883,17 @@ class ResultsSummaryController extends Controller
 
                     $studentData['summary']['total_quality_points'] += ($gradePoint * (float)$subject->credit_hour);
                 } else {
+                    $hasAnyExaminedCourse = true;
+                    $studentData['summary']['courses_failed']++;
                     $allCoursesPass = false;
                 }
 
                 $studentData['courses'][$subjectId] = [
                     'registered' => true,
                     'attendance_marks' => round($attendanceMarks, 2),
-                    'ca_marks' => round($totalCA - $attendanceMarks, 2),
-                    'exam_marks' => round($examMarks, 2),
+                    // a result from the old records has no parts
+                    'ca_marks' => $subjectMark->source === SubjectMarking::SOURCE_MIGRATED ? '-' : round($totalCA - $attendanceMarks, 2),
+                    'exam_marks' => $subjectMark->source === SubjectMarking::SOURCE_MIGRATED ? '-' : round($examMarks, 2),
                     'total_marks' => round($totalMarks, 2),
                     'grade' => $letterGrade,
                     'status' => $status,
@@ -1905,9 +1903,9 @@ class ResultsSummaryController extends Controller
             }
 
             // Calculate GPA for student
-            if ($studentData['summary']['total_credits_registered'] > 0) {
+            if ($gpaCredits > 0) {
                 $studentData['summary']['gpa'] = round(
-                    $studentData['summary']['total_quality_points'] / $studentData['summary']['total_credits_registered'], 
+                    $studentData['summary']['total_quality_points'] / $gpaCredits, 
                     2
                 );
             }

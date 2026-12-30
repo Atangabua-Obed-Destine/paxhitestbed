@@ -19,6 +19,8 @@ class PaymentPlanPaymentObserver
      */
     public function created(PaymentPlanPayment $payment): void
     {
+        app(\App\Services\WhatsApp\News::class)->payment($payment);
+
         // Auto-map each payment plan installment payment as a separate transaction
         $installment = $payment->installment;
         $plan = $installment?->paymentPlan;

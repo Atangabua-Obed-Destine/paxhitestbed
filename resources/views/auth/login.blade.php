@@ -48,6 +48,8 @@
                 <p class="sl-lede">{{ __('Teaching, results, fees and administration, for the people who run the institution.') }}</p>
             </div>
 
+            @include('partials.festive.scene', ['size' => 'note'])
+
             <ul class="sl-features rise rise-3">
                 @foreach($features as [$icon, $title, $text])
                     <li>
@@ -188,11 +190,6 @@
             eye.setAttribute('aria-pressed', String(!showing));
             eye.setAttribute('aria-label', showing ? eye.dataset.show : eye.dataset.hide);
             eye.querySelector('[data-slash]').style.display = showing ? 'none' : '';
-        });
-        // One press signs in once: the button waits while the request is on its way.
-        document.getElementById('sl-form').addEventListener('submit', function (e) {
-            var b = e.target.querySelector('.sl-submit');
-            setTimeout(function () { b.disabled = true; }, 0);
         });
     })();
 </script>

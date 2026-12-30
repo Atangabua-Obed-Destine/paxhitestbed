@@ -52,14 +52,16 @@ class PaymentReceiptDecision
     {
         \App\Support\PendingVerifications::forget();
 
-        if ($type === 'fee') {
-            return $this->rejectFeeReceipt($id, $note);
-        }
-        if ($type === 'installment') {
-            return $this->rejectInstallmentReceipt($id, $note);
+        $answer = match ($type) {
+            'fee' => $this->rejectFeeReceipt($id, $note),
+            'installment' => $this->rejectInstallmentReceipt($id, $note),
+            default => $this->rejectMultiPayment($id, $note),
+        };
+        if ($answer['ok']) {
+            app(\App\Services\WhatsApp\News::class)->refused(in_array($type, self::TYPES, true) ? $type : 'multi', $id);
         }
 
-        return $this->rejectMultiPayment($id, $note);
+        return $answer;
     }
 
     protected function answer(bool $ok, string $flash, string $message): array

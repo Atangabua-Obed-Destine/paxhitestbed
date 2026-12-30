@@ -10,6 +10,15 @@ class AuditLog extends Model
 {
     use HasFactory;
 
+    /** A line is written once. The program itself has no way to change or remove one. */
+    protected static function booted(): void
+    {
+        static::creating(fn (self $line) => app(\App\Services\Audit\Recorder::class)->place($line));
+        static::created(fn (self $line) => app(\App\Services\Audit\Recorder::class)->placed($line));
+        static::updating(fn () => throw new \LogicException('A line of the audit trail is never changed.'));
+        static::deleting(fn () => throw new \LogicException('A line of the audit trail is never deleted.'));
+    }
+
     /**
      * The attributes that are mass assignable.
      *
@@ -114,31 +123,18 @@ class AuditLog extends Model
         return end($parts);
     }
 
-    /**
-     * Get changes made (comparison of old and new values).
-     */
-    public function getChangesAttribute()
+    /** @return array<string, array{old:mixed, new:mixed}> the fields that changed */
+    public function differences(): array
     {
-        // Ensure we have arrays
-        $oldValues = is_array($this->old_values) ? $this->old_values : json_decode($this->old_values, true);
-        $newValues = is_array($this->new_values) ? $this->new_values : json_decode($this->new_values, true);
-
-        if (!$oldValues || !$newValues || !is_array($oldValues) || !is_array($newValues)) {
-            return [];
-        }
-
-        $changes = [];
-        foreach ($newValues as $key => $newValue) {
-            $oldValue = $oldValues[$key] ?? null;
-            if ($oldValue != $newValue) {
-                $changes[$key] = [
-                    'old' => $oldValue,
-                    'new' => $newValue,
-                ];
+        $old = \App\Services\Audit\Values::decode($this->old_values);
+        $changed = [];
+        foreach (\App\Services\Audit\Values::decode($this->new_values) as $field => $value) {
+            if (!\App\Services\Audit\Values::same($old[$field] ?? null, $value)) {
+                $changed[$field] = ['old' => $old[$field] ?? null, 'new' => $value];
             }
         }
 
-        return $changes;
+        return $changed;
     }
 
     /**

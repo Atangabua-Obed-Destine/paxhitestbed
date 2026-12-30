@@ -383,6 +383,7 @@ class RightsCatalogue
                 ]],
                 ['Emails', 'email-notify', ['email-notify-create' => 'Send']],
                 ['SMS', 'sms-notify', ['sms-notify-create' => 'Send']],
+                ['WhatsApp', 'whatsapp', ['whatsapp-send' => 'Let lists go, answer replies', 'whatsapp-setting' => 'Connect and set up']],
                 ['Notices', 'notice', []],
                 ['Notice categories', 'notice-category', []],
                 ['Events', 'event', ['event-calendar' => 'See the calendar']],

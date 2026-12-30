@@ -30,6 +30,8 @@ use Illuminate\Support\Str;
 
 class SubjectMarkingController extends Controller
 {
+    use \App\Traits\AsksAboutUnfilledMarks;
+
     protected $title, $route, $view, $path, $access;
     protected AssessmentWeightService $weightService;
     protected SubjectMarkingWorkflowService $workflowService;
@@ -598,8 +600,17 @@ class SubjectMarkingController extends Controller
         ][$state] ?? 'secondary';
     }
 
+    /** Names are only shown to someone who may take this step; for anyone else the step itself is refused further on. */
+    private function mayMove(Request $request): bool
+    {
+        $right = $this->workflowService->getRequiredPermissionFor((string) $request->input('state'));
+
+        return $right !== null && (bool) Auth::guard('web')->user()?->can($right);
+    }
+
     public function transition(Request $request, SubjectMarking $subjectMarking)
     {
+        $this->wayBack($request);
         $request->validate([
             'state' => 'required|string',
             'notes' => 'nullable|string|max:500',
@@ -611,6 +622,16 @@ class SubjectMarkingController extends Controller
         $examTypeId = $request->input('exam_type_id');
         $publishDate = $request->input('publish_date');
         $publishTime = $request->input('publish_time');
+
+        // this student has no mark: say so before the result moves on
+        $enrol = $subjectMarking->studentEnroll;
+        $type = $examTypeId ? ExamType::find($examTypeId) : ExamType::where('status', '1')->orderByDesc('is_final')->first();
+        $unfilled = $enrol && $type && $this->mayMove($request) ? app(\App\Services\Academic\UnfilledMarks::class)->in([['session' => $enrol->session_id, 'subject' => $subjectMarking->subject_id, 'enrol' => $enrol->id]], $type) : collect();
+        $to = Str::lower((string) $request->input('state'));
+        if ($ask = $this->askAboutUnfilled($request, $to, $unfilled, (int) optional($type)->id)) {
+            return $ask;
+        }
+        $notes = $this->unfilledNote($request->input('notes'), $unfilled, $request);
 
         try {
             if ($examTypeId) {
@@ -635,7 +656,7 @@ class SubjectMarkingController extends Controller
                     $examState->save();
                 }
 
-                $this->workflowService->transitionExamState($examState, $request->input('state'), $request->input('notes'));
+                $this->workflowService->transitionExamState($examState, $request->input('state'), $notes);
                 
                 // Reload to see final state after sync
                 $examState->refresh();
@@ -661,7 +682,7 @@ class SubjectMarkingController extends Controller
                     $subjectMarking->save();
                 }
 
-                $this->workflowService->transition($subjectMarking, $request->input('state'), $request->input('notes'));
+                $this->workflowService->transition($subjectMarking, $request->input('state'), $notes);
                 
                 Flasher::addSuccess(__('Overall marking updated successfully'), __('msg_success'));
             }
@@ -1095,13 +1116,14 @@ class SubjectMarkingController extends Controller
      */
     public function bulkTransition(Request $request)
     {
+        $this->wayBack($request);
         // Filter out zero values before validation
         $data = $request->all();
         if (isset($data['section_id']) && $data['section_id'] == '0') {
-            unset($data['section_id']);
+            $data['section_id'] = null;
         }
         if (isset($data['semester_id']) && $data['semester_id'] == '0') {
-            unset($data['semester_id']);
+            $data['semester_id'] = null;
         }
         
         $request->merge($data);
@@ -1145,6 +1167,20 @@ class SubjectMarkingController extends Controller
             $enrollments = $query->get();
             $ownCourse = \Illuminate\Support\Facades\DB::table('exams')->whereIn('student_enroll_id', $enrollments->pluck('id')->all())
                 ->whereIn('subject_id', $courses)->pluck('subject_id', 'student_enroll_id');
+
+            // students without a mark: their names first, and nothing changed until the person has chosen
+            $programmes = $cross ? \App\Services\Academic\CourseGroups::programmesQuery((int) $request->subject_id)->pluck('programs.id')->all() : [(int) $request->program_id];
+            $scopes = [];
+            foreach ($courses as $course) {
+                foreach ($programmes as $programme) {
+                    $scopes[] = ['program' => $programme, 'session' => (int) $request->session_id, 'semester' => $cross ? null : $request->semester_id, 'section' => $cross ? null : $request->section_id, 'subject' => $course];
+                }
+            }
+            $unfilled = $this->mayMove($request) ? app(\App\Services\Academic\UnfilledMarks::class)->in($scopes, ExamType::findOrFail($request->exam_type_id)) : collect();
+            if ($ask = $this->askAboutUnfilled($request, Str::lower($request->state), $unfilled, (int) $request->exam_type_id)) {
+                return $ask;
+            }
+            $unfilled = $unfilled->groupBy('enrol');
 
             $successCount = 0;
             $failCount = 0;
@@ -1192,7 +1228,7 @@ class SubjectMarkingController extends Controller
 
                     // Check if transition is valid
                     if ($this->workflowService->canTransition($currentState, $request->state)) {
-                        $this->workflowService->transitionExamState($examState, $request->state, $request->notes);
+                        $this->workflowService->transitionExamState($examState, $request->state, $this->unfilledNote($request->notes, $unfilled->get($enrollment->id, collect()), $request));
                         $successCount++;
                     } else {
                         // Cannot transition (e.g. trying to Submit but already Approved, or skipping steps)

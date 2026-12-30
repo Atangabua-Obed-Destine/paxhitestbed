@@ -2014,8 +2014,9 @@ class ApplicationController extends Controller
 
         $applicant = Auth::guard('applicant')->user();
 
-        $request->session()->forget('impersonate_applicant_admin_id');
+        // in this order: the audit trail must not take it for the applicant signing out
         Auth::guard('applicant')->logout();
+        $request->session()->forget('impersonate_applicant_admin_id');
 
         if ($applicant) {
             $applicant->customAuditLog(

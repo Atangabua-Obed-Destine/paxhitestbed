@@ -1,6 +1,6 @@
 {{--
     ================================================================
-    FAQ — {{ institution_name() }}
+    FAQ — {{ \App\Support\Front::tidy(institution_name()) }}
     ================================================================
 --}}
 @extends('web2.layouts.master')
@@ -11,22 +11,7 @@
 @section('content')
 
 {{-- HERO --}}
-<section class="relative min-h-[340px] flex items-end overflow-hidden bg-primary-900">
-    <div class="absolute inset-0 opacity-[0.04]" style="background-image:url('data:image/svg+xml,%3Csvg width=60 height=60 viewBox=%220 0 60 60%22 xmlns=%22http://www.w3.org/2000/svg%22%3E%3Cg fill=%22none%22 fill-rule=%22evenodd%22%3E%3Cg fill=%22%23ffffff%22 fill-opacity=%221%22%3E%3Cpath d=%22M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z%22/%3E%3C/g%3E%3C/g%3E%3C/svg%3E')"></div>
-    <div class="section-container relative z-10 pb-12 pt-32">
-        <nav class="text-sm text-white/50 mb-5" data-aos="fade-up">
-            <a href="{{ url('/') }}" class="hover:text-accent-400 transition-colors">Home</a>
-            <span class="mx-2">/</span>
-            <span class="text-white/80">FAQ</span>
-        </nav>
-        <h1 class="text-3xl md:text-4xl lg:text-5xl font-heading font-bold text-white" data-aos="fade-up" data-aos-delay="100">
-            Frequently Asked Questions
-        </h1>
-        <p class="mt-4 text-lg text-white/70 max-w-2xl" data-aos="fade-up" data-aos-delay="150">
-            Got questions? We've got answers. Find everything you need to know about {{ institution_code() }}.
-        </p>
-    </div>
-</section>
+@include('web2.partials.opening', ['title' => __('Questions and answers'), 'lead' => __('What applicants, students and parents ask us most.')])
 
 {{-- FAQ LIST --}}
 <section class="py-16 lg:py-20 bg-white">
@@ -78,11 +63,11 @@
             <h3 class="font-heading font-bold text-surface-800 text-xl mb-2">Still Have Questions?</h3>
             <p class="text-surface-500 mb-5">Our team is here to help. Reach out to us and we'll get back to you as soon as possible.</p>
             <div class="flex flex-wrap justify-center gap-3">
-                @if(isset($setting) && $setting->phone)
-                <a href="tel:{{ $setting->phone }}" class="btn-primary"><i class="fas fa-phone-alt mr-2"></i>Call Us</a>
+                @if(optional(\App\Support\Front::contact())->phone)
+                <a href="tel:{{ \App\Support\Front::contact()->phone }}" class="btn-primary"><i class="fas fa-phone-alt mr-2"></i>Call Us</a>
                 @endif
-                @if(isset($setting) && $setting->email)
-                <a href="mailto:{{ $setting->email }}" class="border-2 border-primary-200 text-primary-600 hover:bg-primary-50 px-5 py-2.5 rounded-lg font-medium transition-colors"><i class="fas fa-envelope mr-2"></i>Email Us</a>
+                @if(optional(\App\Support\Front::contact())->email)
+                <a href="mailto:{{ \App\Support\Front::contact()->email }}" class="border-2 border-primary-200 text-primary-600 hover:bg-primary-50 px-5 py-2.5 rounded-lg font-medium transition-colors"><i class="fas fa-envelope mr-2"></i>Email Us</a>
                 @endif
             </div>
         </div>

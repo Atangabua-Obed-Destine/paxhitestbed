@@ -7,6 +7,7 @@ use App\Models\Application;
 use App\Models\Student;
 use App\Models\WhatsAppMessage;
 use App\Services\WhatsApp\MessageWriter;
+use App\Services\WhatsApp\Texts;
 use App\Support\WhatsAppNumber;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -28,6 +29,7 @@ class WhatsAppController extends Controller
         $made = $this->writer->write($kind, $id);
         $person = $made['person'];
         $before = $this->writer->before($kind, $id);
+        $auto = $this->writer->sentByItself($kind, $person);
         $numbers = $person ? MessageWriter::numbers($person) : [];
 
         return response()->json([
@@ -42,6 +44,9 @@ class WhatsAppController extends Controller
             'before' => $before ? __('Opened in WhatsApp on :date by :name.', [
                 'date' => $before->created_at->format('d M Y H:i'),
                 'name' => trim(optional($before->creator)->first_name . ' ' . optional($before->creator)->last_name) ?: __('Unknown'),
+            ]) : null,
+            'auto' => $auto ? __('The system already sent ":what" on :date (:state).', [
+                'what' => Texts::label($auto->kind), 'date' => $auto->sent_at->format('d M Y H:i'), 'state' => mb_strtolower($auto->statusLabel()),
             ]) : null,
             // The training copy never writes to anybody: its numbers are made
             // up, and one of them could be somebody's.

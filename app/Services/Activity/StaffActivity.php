@@ -14,6 +14,7 @@ use App\Models\Leave;
 use App\Models\MarksDeadline;
 use App\Models\MigrationBatch;
 use App\Models\PaymentPlanAgreement;
+use App\Models\PerformanceFollowUp;
 use App\Models\Payroll;
 use App\Models\PayrollSetting;
 use App\Models\PlatformFeePayment;
@@ -24,6 +25,7 @@ use App\Models\StudentLeave;
 use App\Models\SupplierBill;
 use App\Services\Academic\MarksDeadlines;
 use App\Services\Academic\MarksProgress;
+use App\Services\Academic\MarksReturn;
 use App\Services\Academic\ResultsWaiting;
 use App\Services\Mailbox\Mailbox;
 use App\Support\PendingVerifications;
@@ -44,8 +46,8 @@ class StaffActivity
         $items = [];
 
         foreach ([
-            'mail', 'marksDue', 'marksDeadlines', 'markDistribution', 'applications', 'results', 'migration', 'resits', 'receipts', 'platformFees',
-            'paymentPlans', 'leave', 'payroll', 'journal', 'supplierBills', 'equipment', 'library',
+            'mail', 'marksDue', 'marksDeadlines', 'markDistribution', 'applications', 'results', 'followUps', 'migration', 'resits', 'receipts', 'platformFees',
+            'auditSeals', 'whatsapp', 'paymentPlans', 'leave', 'payroll', 'journal', 'supplierBills', 'equipment', 'library',
             'teaching', 'clockIn',
         ] as $source) {
             try {
@@ -232,13 +234,46 @@ class StaffActivity
         foreach (app(ResultsWaiting::class)->forUser($user)->groupBy('step') as $step => $classes) {
             $n = $classes->sum(fn ($c) => $c->courses->count());
             $first = $classes->first();
+            $none = $classes->flatMap->unfilled->unique('enrol')->count();
             // one class: straight to it, its courses ticked; several: the list of them
             $items[] = Activity::item('results_' . $step, 'now', 'fa-file-signature', '#0e7490',
                 trans_choice('{1} 1 course result|[2,*] :count course results', $n, ['count' => $n]) . ' ' . ResultsWaiting::label($step),
-                $classes->count() === 1
+                ($none ? trans_choice('{1} 1 student has no mark|[2,*] :count students have no mark', $none, ['count' => $none]) . ' · ' : '') . ($classes->count() === 1
                     ? $first->program->title . ' · ' . $first->semester->title . ' · ' . $first->type->title
-                    : __('In :count classes', ['count' => $classes->count()]),
+                    : __('In :count classes', ['count' => $classes->count()])),
                 __('Open'), $classes->count() === 1 ? $first->url : route('admin.exam-publishing.index') . '#waiting', $n, __('Results to sign'));
+        }
+        // the lecturers have finished: the marks can go to the check
+        $ready = app(ResultsWaiting::class)->toSubmit($user);
+        if ($n = $ready->sum(fn ($c) => $c->courses->count())) {
+            $first = $ready->first();
+            $items[] = Activity::item('results_ready', 'now', 'fa-paper-plane', '#0e7490',
+                trans_choice('{1} 1 course has all its marks in|[2,*] :count courses have all their marks in', $n, ['count' => $n]),
+                __('Look at them, then submit them for the check') . ' · ' . $first->program->title . ($ready->count() > 1 ? '…' : ''),
+                __('Open'), $first->url, $n, __('Marks ready to submit'));
+        }
+
+        return $items;
+    }
+
+    /** Marks sent back to this person, and what they were asked to do about a student, a course or a lecturer. */
+    protected function followUps(User $user): array
+    {
+        $items = [];
+        $mine = PerformanceFollowUp::with('subject')->where('assigned_to', $user->id)->where('status', PerformanceFollowUp::OPEN)->orderBy('due_on')->get();
+        [$returned, $other] = $mine->partition(fn ($f) => $f->action === PerformanceFollowUp::RETURNED);
+        if ($n = $returned->count()) {
+            $items[] = Activity::item('marks_returned', 'now', 'fa-undo', '#d92d20',
+                trans_choice('{1} Marks sent back to you|[2,*] :count courses with marks sent back to you', $n, ['count' => $n]),
+                $returned->map(fn ($f) => $f->subject?->code)->filter()->take(3)->implode(', ') . ($n === 1 ? ' · ' . \Illuminate\Support\Str::limit((string) $returned->first()->reason, 80) : ''),
+                __('Open'), $n === 1 ? (MarksReturn::sheetFor($returned->first(), $user) ?? route('admin.performance.follow-ups')) : route('admin.performance.follow-ups'), $n, __('Marks sent back'));
+        }
+        if ($n = $other->count()) {
+            $late = $other->filter->isLate()->count();
+            $items[] = Activity::item('performance_follow_ups', $late ? 'now' : 'remind', 'fa-user-check', '#0e7490',
+                trans_choice('{1} 1 follow-up to do|[2,*] :count follow-ups to do', $n, ['count' => $n]),
+                $late ? trans_choice('{1} 1 is late|[2,*] :count are late', $late, ['count' => $late]) : $other->map(fn ($f) => $f->subjectLine())->unique()->take(2)->implode(', ') . ($n > 2 ? '…' : ''),
+                __('Open'), route('admin.performance.follow-ups', ['whose' => 'mine']), $n);
         }
 
         return $items;
@@ -419,6 +454,49 @@ class StaffActivity
         return $n ? [Activity::item('equipment', 'now', 'fa-laptop', '#d92d20',
             trans_choice('{1} 1 item lent is overdue|[2,*] :count items lent are overdue', $n, ['count' => $n]),
             __('Not back by the time agreed'), __('See'), route('admin.equipment.board'), $n)] : [];
+    }
+
+    /** Somebody changed or removed lines of the audit trail from outside the pages. */
+    protected function auditSeals(User $user): array
+    {
+        if (!$user->can('audit-log-view') || !\Illuminate\Support\Facades\Schema::hasTable('audit_seals')) {
+            return [];
+        }
+        $n = \Illuminate\Support\Facades\DB::table('audit_seals')->where('intact', false)->count();
+
+        return $n ? [Activity::item('audit_seals', 'now', 'fa-shield-alt', '#b42318',
+            __('The audit trail was touched'),
+            trans_choice('{1} One day no longer agrees with its seal|[2,*] :count days no longer agree with their seal', $n, ['count' => $n]), __('See'), route('admin.audit-log.index'), $n)] : [];
+    }
+
+    /** Lists of messages nobody has let go yet, and what people wrote back. */
+    protected function whatsapp(User $user): array
+    {
+        $items = [];
+        // A lecturer who has not said yet whether the school may write to them.
+        if (\App\Models\WhatsAppAccount::asks() && \App\Models\WhatsAppAccount::current()->mode('deadline') !== \App\Models\WhatsAppAccount::OFF
+            && \App\Support\WhatsAppNumber::all($user->phone) && !\App\Models\WhatsAppConsent::of($user)
+            && ClassRoutine::where('teacher_id', $user->id)->where('status', '1')->exists()) {
+            $items[] = Activity::item('whatsapp_ask', 'remind', 'fa-comment-dots', '#0f7a3d', __('May the school write to you on WhatsApp?'),
+                __('Short reminders when a marks deadline is near'), __('Answer'), route('admin.profile.whatsapp.mine'), null, null, true);
+        }
+        if (!$user->can('whatsapp-send') || !$user->can('whatsapp-view') || !\Illuminate\Support\Facades\Schema::hasTable('whatsapp_batches')) {
+            return $items;
+        }
+        $lists = \App\Models\WhatsAppBatch::toCheck()->count();
+        if ($lists) {
+            $items[] = Activity::item('whatsapp_lists', 'now', 'fa-list-ul', '#0f7a3d',
+                trans_choice('{1} 1 WhatsApp list to check|[2,*] :count WhatsApp lists to check', $lists, ['count' => $lists]),
+                __('Nothing goes before you let it go'), __('Check'), route('admin.whatsapp-office.index'), $lists);
+        }
+        $replies = \App\Models\WhatsAppMessage::where('direction', 'in')->where('kind', 'reply')->whereNull('seen_at')->count();
+        if ($replies) {
+            $items[] = Activity::item('whatsapp_replies', 'now', 'fa-comment-dots', '#0f7a3d',
+                trans_choice('{1} 1 WhatsApp reply|[2,*] :count WhatsApp replies', $replies, ['count' => $replies]),
+                __('Somebody wrote back to the school\'s number'), __('Read'), route('admin.whatsapp-office.index') . '#replies', $replies);
+        }
+
+        return $items;
     }
 
     protected function library(User $user): array

@@ -14,6 +14,7 @@
 </head>
 
 <body>
+    @include('partials.loading-screen')
 
     @php
         // Load announcements for admin portal
@@ -78,6 +79,7 @@
 
     <!-- [ Header ] start -->
     <header class="navbar pcoded-header navbar-expand-lg navbar-light headerpos-fixed header-lightblue">
+        @include('partials.festive.lights', ['at' => 'top'])
         <div class="m-header">
             <a class="mobile-menu" id="mobile-collapse1" href="#!"><span></span></a>
             @if(isset($setting))
@@ -379,8 +381,6 @@
 
     @include('components.activity-bubble', ['portal' => 'staff'])
     @include('partials.whatsapp-send')
-    {{-- Says a click landed, and stops the same form being sent twice. --}}
-    @include('partials.loading-screen')
 
 </body>
 </html>

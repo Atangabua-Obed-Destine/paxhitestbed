@@ -99,6 +99,9 @@
                     <div class="page-header-right">
                         @if(isset($subjects) && count($subjects) > 0)
                         <div class="btn-group">
+                            <a href="{{ \App\Services\Academic\Performance::url($selected_session, $selected_semester, $selected_program, $selected_type) }}" class="btn btn-primary">
+                                <i class="fas fa-chart-line"></i> {{ __('Performance') }}
+                            </a>
                             <a href="{{ route($route.'.download-pdf', [
                                 'faculty' => $selected_faculty,
                                 'program' => $selected_program,
@@ -573,7 +576,8 @@
                                         <td>
                                             <span class="badge badge-dark">{{ $subject->code }}</span>
                                         </td>
-                                        <td>{{ $subject->title ?? $subject->subject_name }}</td>
+                                        <td><span class="course-title">{{ $subject->title ?? $subject->subject_name }}</span>
+                                            @include('admin.exam-publishing.partials.unfilled', ['gaps' => $unfilled[$subject->id] ?? null])</td>
                                         <td class="text-center">{{ $subject->credit_hour }}</td>
                                         <td class="text-center">{{ $stats['total'] ?? 0 }}</td>
                                         <td class="text-center">
@@ -925,7 +929,7 @@
                                         <tr class="{{ $dRowClass }}">
                                             <td class="text-center" style="position: sticky; left: 0; background: #fff; z-index: 1;">{{ $dStudent['sn'] }}</td>
                                             <td class="text-center" style="position: sticky; left: 35px; background: #fff; z-index: 1; font-size: 0.85em;">{{ $dStudent['matricule'] }}</td>
-                                            <td style="position: sticky; left: 130px; background: #fff; z-index: 1; white-space: nowrap;">{{ Str::limit($dStudent['name'], 22) }}</td>
+                                            <td style="position: sticky; left: 130px; background: #fff; z-index: 1; white-space: nowrap;">{{ \App\Services\Academic\Performance::name($dStudent['name'], $dStudent['student_id'], $dStudent['program_id'], $selected_session, $selected_semester, 22) }}</td>
                                             @foreach($draft_subjects as $dSubject)
                                                 @php
                                                     $dCourse = $dStudent['courses'][$dSubject->id] ?? null;
@@ -1183,6 +1187,7 @@
                     <i class="fas fa-spinner fa-spin fa-2x"></i>
                     <p class="mt-2">Loading history...</p>
                 </div>
+                <div class="table-responsive">
                 <table class="table table-sm" id="historyTable" style="display: none;">
                     <thead>
                         <tr>
@@ -1194,6 +1199,7 @@
                     </thead>
                     <tbody id="historyTableBody"></tbody>
                 </table>
+                </div>
                 <div id="historyEmpty" class="text-center text-muted py-4" style="display: none;">
                     <i class="fas fa-info-circle"></i> No history available.
                 </div>
@@ -2060,14 +2066,11 @@
                     $('#historyEmpty').show();
                 } else {
                     $.each(data, function(index, log) {
-                        $('#historyTableBody').append(
-                            '<tr>' +
-                            '<td>' + log.date + '</td>' +
-                            '<td>' + log.user + '</td>' +
-                            '<td>' + log.action + '</td>' +
-                            '<td>' + (log.note || '-') + '</td>' +
-                            '</tr>'
-                        );
+                        // typed by people: put in as text, never as code
+                        $('#historyTableBody').append($('<tr>').append(
+                            $('<td>').text(log.date), $('<td>').text(log.user), $('<td>').text(log.action),
+                            $('<td>').css({ whiteSpace: 'pre-line', minWidth: '220px' }).text(log.note || '-')
+                        ));
                     });
                     $('#historyTable').show();
                 }
@@ -2112,9 +2115,10 @@
             
             var subjectId = $(this).val();
             var code = $row.find('td:eq(1) .badge').text().trim();
-            var title = $row.find('td:eq(2)').text().trim();
+            var title = $row.find('.course-title').text().trim();
             var students = parseInt($row.find('td:eq(4)').text().trim()) || 0;
             var withMarks = parseInt($row.find('td:eq(5) .badge').text().trim()) || 0;
+            var unfilled = parseInt($row.find('.unfilled-gaps').data('count')) || 0;
             var pass = parseInt($row.find('td:eq(6)').text().trim()) || 0;
             var fail = parseInt($row.find('td:eq(7)').text().trim()) || 0;
             
@@ -2134,6 +2138,7 @@
                 title: title,
                 students: students,
                 withMarks: withMarks,
+                unfilled: unfilled,
                 pass: pass,
                 fail: fail,
                 state: state,
@@ -2258,11 +2263,11 @@
         }
         
         // Check if some courses have fewer marks than students
-        var lowMarksCount = courseData.filter(function(c) { return c.withMarks < c.students && c.students > 0; }).length;
+        var lowMarksCount = courseData.filter(function(c) { return c.unfilled > 0; }).length;
         if (lowMarksCount > 0) {
             $('#bulkWarningsSection').show();
             $('#bulkNoMarksWarning').show();
-            $('#bulkNoMarksMessage').text(lowMarksCount + ' course(s) have students without marks entered.');
+            $('#bulkNoMarksMessage').text(@json(__(':n course(s) have students without a mark. You will see their names on the next screen, before anything is changed.')).replace(':n', lowMarksCount));
         }
         
         // Enable/disable confirm button
@@ -2606,9 +2611,10 @@
             var programId = $(this).data('program-id') + '|' + $(this).data('semester-id');
             var semesterTitle = multiSemesterPage ? ($(this).data('semester-title') || '') : '';
             var subjectCode = $(this).data('subject-code') || $row.find('td:eq(1) .badge').text().trim();
-            var title = $row.find('td:eq(2)').text().trim();
+            var title = $row.find('.course-title').text().trim();
             var students = parseInt($row.find('td:eq(4)').text().trim()) || 0;
             var withMarks = parseInt($row.find('td:eq(5) .badge').text().trim()) || 0;
+            var unfilled = parseInt($row.find('.unfilled-gaps').data('count')) || 0;
             var pass = parseInt($row.find('td:eq(6)').text().trim()) || 0;
             var fail = parseInt($row.find('td:eq(7)').text().trim()) || 0;
 
@@ -2647,6 +2653,7 @@
                 title: title,
                 students: students,
                 withMarks: withMarks,
+                unfilled: unfilled,
                 pass: pass,
                 fail: fail,
                 state: state,
@@ -2819,13 +2826,13 @@
         var lowMarksCount = 0;
         Object.values(programData).forEach(function(prog) {
             prog.courses.forEach(function(c) {
-                if (c.withMarks < c.students && c.students > 0) lowMarksCount++;
+                if (c.unfilled > 0) lowMarksCount++;
             });
         });
         if (lowMarksCount > 0) {
             $('#multiModalWarningsSection').show();
             $('#multiModalNoMarksWarning').show();
-            $('#multiModalNoMarksMessage').text(lowMarksCount + ' course(s) have students without marks entered. These students will not have results after publishing.');
+            $('#multiModalNoMarksMessage').text(@json(__(':n course(s) have students without a mark. You will see their names on the next screen, before anything is changed.')).replace(':n', lowMarksCount));
         }
 
         // Cross-program warning (always shown when > 1 program)

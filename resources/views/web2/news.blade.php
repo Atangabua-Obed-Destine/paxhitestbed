@@ -1,6 +1,6 @@
 {{--
     ================================================================
-    NEWS LISTING — {{ institution_name() }}
+    NEWS LISTING — {{ \App\Support\Front::tidy(institution_name()) }}
     ================================================================
 --}}
 @extends('web2.layouts.master')
@@ -11,22 +11,7 @@
 @section('content')
 
 {{-- HERO --}}
-<section class="relative min-h-[340px] flex items-end overflow-hidden bg-primary-900">
-    <div class="absolute inset-0 opacity-[0.04]" style="background-image:url('data:image/svg+xml,%3Csvg width=60 height=60 viewBox=%220 0 60 60%22 xmlns=%22http://www.w3.org/2000/svg%22%3E%3Cg fill=%22none%22 fill-rule=%22evenodd%22%3E%3Cg fill=%22%23ffffff%22 fill-opacity=%221%22%3E%3Cpath d=%22M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z%22/%3E%3C/g%3E%3C/g%3E%3C/svg%3E')"></div>
-    <div class="section-container relative z-10 pb-12 pt-32">
-        <nav class="text-sm text-white/50 mb-5" data-aos="fade-up">
-            <a href="{{ url('/') }}" class="hover:text-accent-400 transition-colors">Home</a>
-            <span class="mx-2">/</span>
-            <span class="text-white/80">News</span>
-        </nav>
-        <h1 class="text-3xl md:text-4xl lg:text-5xl font-heading font-bold text-white" data-aos="fade-up" data-aos-delay="100">
-            News & Updates
-        </h1>
-        <p class="mt-4 text-lg text-white/70 max-w-2xl" data-aos="fade-up" data-aos-delay="150">
-            The latest from our campus — academic milestones, community events, and institutional highlights.
-        </p>
-    </div>
-</section>
+@include('web2.partials.opening', ['title' => __('News'), 'lead' => __('What is happening on our campus.')])
 
 {{-- NEWS GRID --}}
 <section class="py-16 lg:py-20 bg-white">
@@ -48,7 +33,7 @@
                     <span class="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-accent-500 mb-3">
                         <i class="fas fa-star"></i> Latest
                     </span>
-                    <h2 class="text-2xl lg:text-3xl font-heading font-bold text-surface-800 group-hover:text-primary-500 transition-colors mb-3 leading-tight">{{ $featured->title }}</h2>
+                    <h2 class="text-2xl lg:text-3xl font-heading font-bold text-surface-800 group-hover:text-primary-500 transition-colors mb-3 leading-tight">{{ \App\Support\Front::tidy($featured->title) }}</h2>
                     <p class="text-surface-500 mb-4 line-clamp-3">{{ excerpt($featured->description, 200) }}</p>
                     <div class="flex items-center gap-4 text-sm text-surface-400">
                         @if($featured->date)<span><i class="far fa-calendar mr-1"></i>{{ \Carbon\Carbon::parse($featured->date)->format('M d, Y') }}</span>@endif
@@ -75,7 +60,7 @@
                     @if($news->date)
                     <p class="text-xs font-medium text-accent-500 mb-2">{{ \Carbon\Carbon::parse($news->date)->format('F d, Y') }}</p>
                     @endif
-                    <h3 class="font-heading font-bold text-surface-800 group-hover:text-primary-500 transition-colors leading-snug mb-2">{{ Str::limit($news->title, 80) }}</h3>
+                    <h3 class="font-heading font-bold text-surface-800 group-hover:text-primary-500 transition-colors leading-snug mb-2">{{ Str::limit(\App\Support\Front::tidy($news->title), 80) }}</h3>
                     <p class="text-sm text-surface-500 line-clamp-2">{{ excerpt($news->description, 120) }}</p>
                     <span class="inline-flex items-center gap-1.5 text-sm font-medium text-primary-500 mt-4 group-hover:gap-2.5 transition-all">Read More <i class="fas fa-arrow-right text-xs"></i></span>
                 </div>

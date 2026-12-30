@@ -42,6 +42,7 @@ class FinancialReport
         $income = $this->result($from, $to);
         $incomeBefore = $previous ? $this->result($prevFrom, $prevTo) : null;
         $sheet = $this->statements->balanceSheet($to);
+        $cash = $this->cashFlow->generateCashFlowStatement($year->id, $from, $to);
 
         return [
             'year' => $year,
@@ -56,12 +57,12 @@ class FinancialReport
             'incomeLines' => $this->sideBySide($income, $incomeBefore),
             'sheet' => $sheet,
             'sheetBefore' => $previous ? $this->statements->balanceSheet($prevTo) : null,
-            'cash' => $this->cashFlow->generateCashFlowStatement($year->id, $from, $to),
+            'cash' => $cash,
             'months' => $this->months($from, $to),
             'sources' => $this->sources($from, $to),
             'assets' => $this->assets($to),
             'trial' => $this->trial($from, $to),
-            'notes' => $this->notes($from, $to, $yearEnd, $sheet, $prevTo),
+            'notes' => $this->notes($from, $to, $yearEnd, $sheet, $prevTo, $cash['opening_entries_cash']),
         ];
     }
 
@@ -232,7 +233,7 @@ class FinancialReport
      *
      * @return array<int, array{title: string, text: string}>
      */
-    protected function notes(string $from, string $to, string $yearEnd, array $sheet, ?string $prevTo): array
+    protected function notes(string $from, string $to, string $yearEnd, array $sheet, ?string $prevTo, float $openingCash = 0.0): array
     {
         $d = fn ($date) => Carbon::parse($date)->format('d/m/Y');
         $fcfa = fn ($v) => format_amount($v) . ' FCFA';
@@ -267,7 +268,9 @@ class FinancialReport
             $notes[] = ['title' => __('Fixed assets'), 'text' => __('Equipment and other assets are shown at what they cost. No depreciation has been charged.')];
         }
 
-        $hasOpening = DB::table('chart_of_accounts')->where('opening_balance', '!=', 0)->exists();
+        $hasOpening = DB::table('chart_of_accounts')->where('opening_balance', '!=', 0)->exists()
+            || DB::table('journal_entries')->where('journal_type', 'opening')->where('is_posted', 1)->whereNull('deleted_at')
+                ->whereDate('entry_date', '<=', $to)->exists();
         $owns = fn (string $code) => $sheet['fixedAssets']->contains(fn ($a) => str_starts_with((string) $a->account_code, $code));
         $missing = array_keys(array_filter([
             __('capital') => $sheet['equity']->isEmpty(),
@@ -276,8 +279,15 @@ class FinancialReport
             __('vehicles') => !$owns('245'),
             __('loans') => $sheet['financialDebts']->isEmpty(),
         ]));
-        if (!$hasOpening && $missing) {
-            $notes[] = ['title' => __('Not in these statements'), 'text' => __('No balances from before the system was started have been entered. The balance sheet has no figure for: :list. If the school has any of these, they are not shown here.', ['list' => implode(', ', $missing)])];
+        // One opening entry (a bank balance, say) does not mean all were made,
+        // so what is missing is still named.
+        if ($missing) {
+            $notes[] = ['title' => __('Not in these statements'), 'text' => $hasOpening
+                ? __('The balance sheet has no figure for: :list. If the school has any of these, they are not shown here.', ['list' => implode(', ', $missing)])
+                : __('No balances from before the system was started have been entered. The balance sheet has no figure for: :list. If the school has any of these, they are not shown here.', ['list' => implode(', ', $missing)])];
+        }
+        if (abs($openingCash) >= 0.01) {
+            $notes[] = ['title' => __('Opening balances'), 'text' => __('Cash at the start includes :amount the school already held, entered as opening balances during this period.', ['amount' => $fcfa($openingCash)])];
         }
 
         // Income categories may post to an amount owed: fees collected for

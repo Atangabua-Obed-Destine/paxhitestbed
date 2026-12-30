@@ -30,6 +30,10 @@
         </div>
     </div>
 
+    @if($waApplication = $applications->sortByDesc('id')->first())
+    <div class="col-12" style="margin-bottom:-1rem">@include('partials.whatsapp-consent', ['person' => $waApplication, 'action' => route('application.whatsapp')])</div>
+    @endif
+
     <div class="col-lg-8">
         <div class="portal-card">
             <div class="card-header d-flex flex-column flex-md-row justify-content-between align-items-md-center p-4">

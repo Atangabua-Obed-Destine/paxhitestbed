@@ -1,6 +1,6 @@
 {{--
     ================================================================
-    NEWS DETAIL — {{ institution_name() }}
+    NEWS DETAIL — {{ \App\Support\Front::tidy(institution_name()) }}
     ================================================================
 --}}
 @extends('web2.layouts.master')
@@ -11,29 +11,10 @@
 @section('content')
 
 {{-- HERO BANNER --}}
-<section class="relative min-h-[360px] lg:min-h-[420px] flex items-end overflow-hidden">
-    @if(upload_or('news', $news->attach))
-    <img src="{{ upload_or('news', $news->attach) }}" alt="{{ $news->title }}" class="absolute inset-0 w-full h-full object-cover">
-    @endif
-    <div class="absolute inset-0 bg-gradient-to-t from-primary-900/95 via-primary-900/60 to-primary-900/30"></div>
-    <div class="section-container relative z-10 pb-12 pt-32 max-w-4xl mx-auto">
-        <nav class="text-sm text-white/50 mb-5" data-aos="fade-up">
-            <a href="{{ url('/') }}" class="hover:text-accent-400 transition-colors">Home</a>
-            <span class="mx-2">/</span>
-            <a href="{{ url('/news') }}" class="hover:text-accent-400 transition-colors">News</a>
-            <span class="mx-2">/</span>
-            <span class="text-white/80">{{ Str::limit($news->title, 50) }}</span>
-        </nav>
-        @if($news->date)
-        <p class="text-accent-400 text-sm font-medium mb-3" data-aos="fade-up" data-aos-delay="50">
-            <i class="far fa-calendar-alt mr-1"></i> {{ \Carbon\Carbon::parse($news->date)->format('l, F d, Y') }}
-        </p>
-        @endif
-        <h1 class="text-2xl md:text-3xl lg:text-4xl font-heading font-bold text-white leading-tight" data-aos="fade-up" data-aos-delay="100">
-            {{ $news->title }}
-        </h1>
-    </div>
-</section>
+@include('web2.partials.opening', [
+    'title' => \App\Support\Front::tidy($news->title), 'long' => true, 'crumbs' => [[__('News'), url('/news')]],
+    'facts' => [$news->date ? \Carbon\Carbon::parse($news->date)->translatedFormat('l j F Y') : null],
+])
 
 {{-- CONTENT --}}
 <section class="py-12 lg:py-16 bg-white">

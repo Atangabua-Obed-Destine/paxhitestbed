@@ -28,6 +28,7 @@
 
     </head>
     <body>
+    @include('partials.loading-screen')
 
         <div class="auth-wrapper">
 

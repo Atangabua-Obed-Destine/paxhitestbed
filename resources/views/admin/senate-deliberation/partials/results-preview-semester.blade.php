@@ -931,9 +931,9 @@
                                                         <th class="text-center" style="background:#138496; color:#fff; min-width:40px; font-size:0.75em;" title="Grade Point Average">GPA</th>
                                                         <th class="text-center" style="background:#28a745; color:#fff; min-width:30px; font-size:0.75em;" title="Courses Passed">&#10003;</th>
                                                         <th class="text-center" style="background:#dc3545; color:#fff; min-width:30px; font-size:0.75em;" title="Courses Failed">&#10007;</th>
-                                                        <th class="text-center" style="background:#0d6efd; color:#fff; min-width:34px; font-size:0.75em;" title="Scheduled Resit Courses">R#</th>
+                                                        <th class="text-center" style="background:#0d6efd; color:#fff; min-width:34px; font-size:0.75em;" title="Courses of this semester waiting for a resit, as it stands today">R#</th>
                                                         <th class="text-center" style="background:#0d6efd; color:#fff; min-width:42px; font-size:0.75em;" title="Scheduled Resit Credits">RCR</th>
-                                                        <th class="text-center" style="background:#fd7e14; color:#fff; min-width:38px; font-size:0.75em;" title="Carry-Over Courses">CO#</th>
+                                                        <th class="text-center" style="background:#fd7e14; color:#fff; min-width:38px; font-size:0.75em;" title="Courses of this semester still carried over, as it stands today">CO#</th>
                                                         <th class="text-center" style="background:#fd7e14; color:#fff; min-width:48px; font-size:0.75em;" title="Carry-Over Credits">COCR</th>
                                                     </tr>
                                                 </thead>
@@ -949,7 +949,7 @@
                                                             <strong>{{ $stu['matricule'] }}</strong>
                                                         </td>
                                                         <td style="position:sticky; left:130px; background:{{ $hasFail ? '#fff3cd' : '#fff' }}; z-index:1; white-space:nowrap;" title="{{ $stu['name'] }}">
-                                                            {{ Str::limit($stu['name'], 22) }}
+                                                            {{ \App\Services\Academic\Performance::name($stu['name'], $stu['student_id'], $progMatrix['id'], $selected_session, $semester->id, 22) }}
                                                         </td>
 
                                                         {{-- Per-subject columns --}}
@@ -1143,7 +1143,7 @@
                                                     - = NR
                                                     <i class="fas fa-exclamation-triangle text-warning"></i> = Dist. not set
                                                     <br>
-                                                    VAL = Validated | RES = Scheduled Resit | CO = Carry Over | PND = Pending Resit Decision
+                                                    VAL = Validated (here, in a resit or later) | RES = Scheduled Resit | PND = Resit asked for, not decided | CO = Carry Over (no resit to come)
                                                 </div>
                                             </div>
                                             <div class="mt-1">

@@ -225,7 +225,7 @@
                                     @foreach($top_performing_courses as $course)
                                     <tr>
                                         <td>
-                                            <strong>{{ $course['course_code'] }}</strong>
+                                            <strong>{{ \App\Services\Academic\Performance::courseLink($course['course_code'], $course['subject_id'] ?? null, $selected_session, $semester->id) }}</strong>
                                             <br><small>{{ Str::limit($course['course_title'], 30) }}</small>
                                         </td>
                                         <td class="text-center">{{ $course['total_scripts'] }}</td>
@@ -266,7 +266,7 @@
                                     @foreach($low_performing_courses as $course)
                                     <tr>
                                         <td>
-                                            <strong>{{ $course['course_code'] }}</strong>
+                                            <strong>{{ \App\Services\Academic\Performance::courseLink($course['course_code'], $course['subject_id'] ?? null, $selected_session, $semester->id) }}</strong>
                                             <br><small>{{ Str::limit($course['course_title'], 30) }}</small>
                                         </td>
                                         <td class="text-center">{{ $course['total_scripts'] }}</td>
