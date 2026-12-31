@@ -1338,14 +1338,17 @@
         </li>
         @endcanany
 
-        @canany(['equipment-desk', 'equipment-view', 'equipment-manage'])
-        <li class="nav-item pcoded-hasmenu {{ Request::is('admin/equipment*') ? 'pcoded-trigger active' : '' }}">
+        @canany(['equipment-desk', 'equipment-view', 'equipment-manage', 'supply-view', 'supply-request', 'supply-store', 'supply-approve', 'item-supplier-create', 'item-supplier-view'])
+        <li class="nav-item pcoded-hasmenu {{ Request::is('admin/equipment*') || Request::is('admin/inventory*') ? 'pcoded-trigger active' : '' }}">
             <a href="#!" class="nav-link">
                 <span class="pcoded-micon"><i class="fas fa-boxes"></i></span>
                 <span class="pcoded-mtext">{{ __('Stores and property') }}</span>
             </a>
             <ul class="pcoded-submenu">
+                @canany(['equipment-desk', 'equipment-view', 'equipment-manage', 'supply-view', 'supply-request', 'supply-store', 'supply-approve'])
                 <li class="{{ Request::is('admin/equipment') ? 'active' : '' }}"><a href="{{ route('admin.equipment.home') }}" class="">{{ __('Start here') }}</a></li>
+                @endcanany
+                @canany(['equipment-desk', 'equipment-view', 'equipment-manage'])
                 <li class="{{ Request::is('admin/equipment/items*') || Request::is('admin/equipment/move*') || Request::is('admin/equipment/import*') || Request::is('admin/equipment/history/item*') ? 'active' : '' }}"><a href="{{ route('admin.equipment.items.index') }}" class="">{{ __('Property list') }}</a></li>
                 <li class="{{ Request::is('admin/equipment/places*') ? 'active' : '' }}"><a href="{{ route('admin.equipment.places.index') }}" class="">{{ __('Rooms and labs') }}</a></li>
                 @can('equipment-desk')
@@ -1356,44 +1359,28 @@
                 @can('equipment-manage')
                 <li class="{{ Request::is('admin/equipment/settings*') ? 'active' : '' }}"><a href="{{ route('admin.equipment.settings') }}" class="">{{ __('Desk settings') }}</a></li>
                 @endcan
-                <li class="{{ Request::is('admin/equipment/guide*') ? 'active' : '' }}"><a href="{{ route('admin.equipment.guide') }}" class="">{{ __('Guide') }}</a></li>
-            </ul>
-        </li>
-        @endcanany
-
-        @canany(['item-issue-action', 'item-issue-view', 'item-stock-create', 'item-stock-view', 'item-create', 'item-view', 'item-store-create', 'item-store-view', 'item-supplier-create', 'item-supplier-view', 'item-category-create', 'item-category-view'])
-        <li class="nav-item pcoded-hasmenu {{ Request::is('admin/inventory*') ? 'pcoded-trigger active' : '' }}">
-            <a href="#!" class="nav-link">
-                <span class="pcoded-micon"><i class="fas fa-dolly-flatbed"></i></span>
-                <span class="pcoded-mtext">{{ trans_choice('module_inventory', 2) }}</span>
-            </a>
-            <ul class="pcoded-submenu">
-                @canany(['item-issue-action'])
-                <li class="{{ Request::is('admin/inventory/item-issue/create') ? 'active' : '' }}"><a href="{{ route('admin.item-issue.create') }}" class="">{{ trans_choice('module_item_issue', 1) }}</a></li>
                 @endcanany
-
-                @canany(['item-issue-action', 'item-issue-view'])
-                <li class="{{ Request::is('admin/inventory/item-issue') ? 'active' : '' }}"><a href="{{ route('admin.item-issue.index') }}" class="">{{ trans_choice('module_item_issue_return', 1) }}</a></li>
+                @canany(['supply-view', 'supply-store', 'supply-approve'])
+                <li class="{{ Request::is('admin/equipment/supplies') || Request::is('admin/equipment/supplies/create') || Request::is('admin/equipment/supplies/import*') || Request::is('admin/equipment/supplies/move') || preg_match('#^admin/equipment/supplies/\d+#', Request::path()) ? 'active' : '' }}"><a href="{{ route('admin.equipment.supplies.index') }}" class="">{{ __('Supplies') }}</a></li>
                 @endcanany
-
-                @canany(['item-stock-create', 'item-stock-view'])
-                <li class="{{ Request::is('admin/inventory/item-stock*') ? 'active' : '' }}"><a href="{{ route('admin.item-stock.index') }}" class="">{{ trans_choice('module_item_stock', 2) }}</a></li>
+                @canany(['supply-view', 'supply-request', 'supply-store', 'supply-approve'])
+                <li class="{{ Request::is('admin/equipment/supplies/requests*') ? 'active' : '' }}"><a href="{{ route('admin.equipment.supplies.requests.index') }}" class="">{{ __('Requests for supplies') }}</a></li>
                 @endcanany
-
-                @canany(['item-create', 'item-view'])
-                <li class="{{ Request::is('admin/inventory/item-list*') ? 'active' : '' }}"><a href="{{ route('admin.item-list.index') }}" class="">{{ trans_choice('module_item', 1) }} {{ __('list') }}</a></li>
+                @can('supply-store')
+                <li class="{{ Request::is('admin/equipment/supplies/give') || Request::is('admin/equipment/supplies/slip*') ? 'active' : '' }}"><a href="{{ route('admin.equipment.supplies.give') }}" class="">{{ __('Give out supplies') }}</a></li>
+                @endcan
+                @canany(['supply-store', 'supply-approve'])
+                <li class="{{ Request::is('admin/equipment/supplies/deliveries*') ? 'active' : '' }}"><a href="{{ route('admin.equipment.supplies.deliveries.index') }}" class="">{{ __('Deliveries') }}</a></li>
+                <li class="{{ Request::is('admin/equipment/supplies/counts*') ? 'active' : '' }}"><a href="{{ route('admin.equipment.supplies.counts.index') }}" class="">{{ __('Count the stock') }}</a></li>
                 @endcanany
-
-                @canany(['item-store-create', 'item-store-view'])
-                <li class="{{ Request::is('admin/inventory/item-store*') ? 'active' : '' }}"><a href="{{ route('admin.item-store.index') }}" class="">{{ trans_choice('module_item_store', 2) }}</a></li>
+                @canany(['supply-view', 'supply-store', 'supply-approve'])
+                <li class="{{ Request::is('admin/equipment/supplies/history*') ? 'active' : '' }}"><a href="{{ route('admin.equipment.supplies.history') }}" class="">{{ __('Supplies history') }}</a></li>
                 @endcanany
-
                 @canany(['item-supplier-create', 'item-supplier-view'])
-                <li class="{{ Request::is('admin/inventory/item-supplier*') ? 'active' : '' }}"><a href="{{ route('admin.item-supplier.index') }}" class="">{{ trans_choice('module_item_supplier', 2) }}</a></li>
+                <li class="{{ Request::is('admin/inventory/item-supplier*') ? 'active' : '' }}"><a href="{{ route('admin.item-supplier.index') }}" class="">{{ __('Suppliers') }}</a></li>
                 @endcanany
-                
-                @canany(['item-category-create', 'item-category-view'])
-                <li class="{{ Request::is('admin/inventory/item-category*') ? 'active' : '' }}"><a href="{{ route('admin.item-category.index') }}" class="">{{ trans_choice('module_item_category', 2) }}</a></li>
+                @canany(['equipment-desk', 'equipment-view', 'equipment-manage', 'supply-view', 'supply-request', 'supply-store', 'supply-approve'])
+                <li class="{{ Request::is('admin/equipment/guide*') ? 'active' : '' }}"><a href="{{ route('admin.equipment.guide') }}" class="">{{ __('Guide') }}</a></li>
                 @endcanany
             </ul>
         </li>
@@ -1573,7 +1560,7 @@
         </li>
         @endcanany
 
-        @canany(['student-view', 'user-view', 'report-student-progress', 'report-subject-students', 'report-student-attendance', 'report-subject-attendance', 'report-collected-fees', 'report-student-fees', 'report-salary-paid', 'report-staff-leaves', 'report-income', 'report-expense', 'report-library', 'report-book-return', 'report-inventory', 'report-hostel', 'report-transport'])
+        @canany(['student-view', 'user-view', 'report-student-progress', 'report-subject-students', 'report-student-attendance', 'report-subject-attendance', 'report-collected-fees', 'report-student-fees', 'report-salary-paid', 'report-staff-leaves', 'report-income', 'report-expense', 'report-library', 'report-book-return', 'report-hostel', 'report-transport'])
         <li class="nav-item pcoded-hasmenu {{ Request::is('admin/report*') ? 'pcoded-trigger active' : '' }}">
             <a href="#!" class="nav-link">
                 <span class="pcoded-micon"><i class="fas fa-chart-line"></i></span>
@@ -1636,9 +1623,6 @@
                 <li class="{{ Request::is('admin/report/book-return') ? 'active' : '' }}"><a href="{{ route('admin.report.book-return') }}" class="">{{ trans_choice('module_book_return_due', 1) }}</a></li>
                 @endcan
 
-                @can('report-inventory')
-                <li class="{{ Request::is('admin/report/inventory') ? 'active' : '' }}"><a href="{{ route('admin.report.inventory') }}" class="">{{ trans_choice('module_inventory_history', 1) }}</a></li>
-                @endcan
 
                 @can('report-hostel')
                 <li class="{{ Request::is('admin/report/hostel') ? 'active' : '' }}"><a href="{{ route('admin.report.hostel') }}" class="">{{ trans_choice('module_hostel_members', 1) }}</a></li>

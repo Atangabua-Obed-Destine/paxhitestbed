@@ -8,6 +8,9 @@ use App\Models\Equipment\Loan;
 use App\Models\Equipment\Move;
 use App\Models\Equipment\Place;
 use App\Models\Equipment\Repair;
+use App\Models\Supply\Ask;
+use App\Models\Supply\Count;
+use App\Models\Supply\Supply;
 use App\Support\PropertyGuide;
 use Illuminate\Support\Facades\Auth;
 
@@ -16,11 +19,26 @@ class PropertyController extends Controller
 {
     public function __construct()
     {
-        $this->middleware('permission:equipment-view|equipment-desk|equipment-manage');
+        $this->middleware('permission:equipment-view|equipment-desk|equipment-manage|supply-view|supply-request|supply-store|supply-approve');
     }
 
     public function home()
     {
+        $me = Auth::guard('web')->user();
+        $supplies = [
+            'property' => $me->canAny(['equipment-view', 'equipment-desk', 'equipment-manage']),
+            's' => $me->canAny(['supply-view', 'supply-store', 'supply-approve']) ? SupplyController::numbers() + [
+                'waiting' => Ask::where('state', Ask::WAITING)->count(),
+                'to_give' => Ask::where('state', Ask::APPROVED)->count(),
+                'counts' => Count::where('state', Count::WAITING)->count(),
+            ] : null,
+            'mine' => $me->canAny(['supply-request', 'supply-store', 'supply-approve'])
+                ? Ask::with('lines.supply')->where('asked_by', $me->id)->latest('id')->limit(5)->get() : null,
+        ];
+        if (!$supplies['property']) {
+            return view('admin.equipment.home', $supplies + ['title' => __('Stores and property')]);
+        }
+
         $held = Item::held();
         $numbers = [
             'items' => (clone $held)->count(),
@@ -44,7 +62,11 @@ class PropertyController extends Controller
             ['done' => Loan::exists(), 'topic' => 'lend', 'title' => __('Print the stickers and lend the first item'), 'text' => __('Stick a code on each item. Then scan an ID card and a sticker to sign it out.'), 'to' => route('admin.equipment.items.index'), 'go' => __('Print stickers')],
         ];
 
-        return view('admin.equipment.home', [
+        if ($me->can('supply-store')) {
+            $steps[] = ['done' => Supply::exists(), 'topic' => 'supply-add', 'title' => __('List what is used up: paper, chalk, gloves'), 'text' => __('Say how many are left today. The system then counts for you and warns you in time.'), 'to' => route('admin.equipment.supplies.create'), 'go' => __('Add supplies'), 'also' => [route('admin.equipment.supplies.import'), __('Bring in an Excel list')]];
+        }
+
+        return view('admin.equipment.home', $supplies + [
             'title' => __('Stores and property'),
             'n' => $numbers,
             'steps' => $steps,

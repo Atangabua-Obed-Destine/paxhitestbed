@@ -21,6 +21,7 @@ class Names
         'installment_id' => 'payment_plan_installments', 'plan_id' => 'payment_plans', 'resit_session_id' => 'sessions', 'resit_semester_id' => 'semesters', 'entry_semester_id' => 'semesters',
         'first_program_choice_id' => 'programs', 'second_program_choice_id' => 'programs', 'third_program_choice_id' => 'programs', 'previous_program_id' => 'programs',
         'admission_fee_id' => 'fees', 'room_id' => 'class_rooms', 'permission_id' => 'permissions', 'role_id' => 'roles', 'supplier_id' => 'item_suppliers',
+        'supply_item_id' => 'supply_items', 'place_id' => 'equipment_places', 'to_place_id' => 'equipment_places', 'from_place_id' => 'equipment_places', 'asked_by' => 'users', 'decided_by' => 'users', 'counted_by' => 'users', 'done_by' => 'users', 'undone_by' => 'users',
         'reversal_entry_id' => 'journal_entries', 'reversed_entry_id' => 'journal_entries', 'void_journal_entry_id' => 'journal_entries',
         'student_id' => 'students', 'student_enroll_id' => 'student_enrolls', 'enroll_id' => 'student_enrolls', 'resit_enroll_id' => 'student_enrolls',
         'source_fee_id' => 'fees', 'refund_requested_by' => 'users', 'refund_approved_by' => 'users', 'refund_processed_by' => 'users', 'refund_rejected_by' => 'users',

@@ -7,7 +7,7 @@
         <div class="eq-head">
             <div>
                 <h4 class="eq-title">{{ $title }}</h4>
-                <p class="eq-sub">{{ __('Everything the school owns: where it is, who answers for it, and who has borrowed it.') }}</p>
+                <p class="eq-sub">{{ $property ? __('Everything the school owns: where it is, who answers for it, and who has borrowed it.') : __('The school\'s supplies: ask for what you need, and see what is left.') }}</p>
             </div>
             <div class="eq-head-side">
                 <a class="eq-btn eq-btn-ghost eq-btn-sm" href="{{ route('admin.equipment.guide') }}"><i class="fas fa-lightbulb"></i> {{ __('Guide') }}</a>
@@ -15,6 +15,7 @@
             </div>
         </div>
 
+        @if($property)
         <form method="get" action="{{ route('admin.equipment.items.index') }}" class="eq-filters">
             <input class="eq-input" style="flex:1 1 220px;max-width:460px" type="search" name="q" placeholder="{{ __('Find an item: code, name, serial number or room') }}" aria-label="{{ __('Find an item') }}">
             <button class="eq-btn eq-btn-ghost eq-btn-sm" style="min-height:38px" type="submit">{{ __('Find') }}</button>
@@ -32,6 +33,29 @@
             @if($n['lost'])<a class="eq-tile" href="{{ route('admin.equipment.items.index', ['state' => 'lost']) }}"><b>{{ $n['lost'] }}</b>{{ __('lost') }}</a>@endif
         </div>
 
+        @endif
+
+        @if($s)
+        <h5 class="eq-h">{{ __('Supplies') }}</h5>
+        <div class="eq-tiles">
+            <a class="eq-tile" href="{{ route('admin.equipment.supplies.index') }}"><b>{{ $s['supplies'] }}</b>{{ __('kinds of supplies in the store') }}</a>
+            <a class="eq-tile {{ $s['low'] ? 'warn' : '' }}" href="{{ route('admin.equipment.supplies.index', ['show' => 'low']) }}"><b>{{ $s['low'] }}</b>{{ __('nearly finished or finished') }}</a>
+            <a class="eq-tile {{ $s['waiting'] ? 'warn' : '' }}" href="{{ route('admin.equipment.supplies.requests.index', ['state' => 'waiting']) }}"><b>{{ $s['waiting'] }}</b>{{ __('requests waiting for an answer') }}</a>
+            <a class="eq-tile {{ $s['to_give'] ? 'warn' : '' }}" href="{{ route('admin.equipment.supplies.requests.index', ['state' => 'approved']) }}"><b>{{ $s['to_give'] }}</b>{{ __('approved requests to give') }}</a>
+            @if($s['expiring'])<a class="eq-tile warn" href="{{ route('admin.equipment.supplies.index', ['show' => 'expiring']) }}"><b>{{ $s['expiring'] }}</b>{{ __('expire within 60 days') }}</a>@endif
+            @if($s['expired'])<a class="eq-tile bad" href="{{ route('admin.equipment.supplies.index', ['show' => 'expired']) }}"><b>{{ $s['expired'] }}</b>{{ __('expired, still on the shelf') }}</a>@endif
+            @if($s['counts'])@canany(['supply-store', 'supply-approve'])<a class="eq-tile warn" href="{{ route('admin.equipment.supplies.counts.index') }}"><b>{{ $s['counts'] }}</b>{{ __('counts waiting for approval') }}</a>@endcanany @endif
+        </div>
+        @endif
+        @if($mine && ($mine->isNotEmpty() || !$property))
+        <div class="eq-card" style="margin-bottom:16px">
+            <div class="eq-inline" style="justify-content:space-between"><h5 class="eq-h" style="margin:0">{{ __('My requests for supplies') }}</h5><a class="eq-btn eq-btn-primary eq-btn-sm" href="{{ route('admin.equipment.supplies.requests.create') }}">{{ __('Ask for supplies') }}</a></div>
+            @forelse($mine as $a)<div style="padding:8px 0;border-bottom:1px solid var(--eq-rule);font-size:14px"><a href="{{ route('admin.equipment.supplies.requests.show', $a->id) }}"><b>{{ __('No. :n', ['n' => $a->id]) }}</b></a> {{ $a->lines->take(3)->map(fn ($l) => $l->supply?->name)->implode(', ') }} <span class="eq-pill {{ $a->stateColour() }}">{{ $a->stateLabel() }}</span></div>
+            @empty<div class="eq-empty">{{ __('You have not asked for anything yet.') }}</div>@endforelse
+        </div>
+        @endif
+
+        @if($property)
         @can('equipment-manage')
         @if($left)
         <div class="eq-card" style="margin-bottom:16px">
@@ -78,6 +102,7 @@
                 @endforelse
             </div>
         </div>
+        @endif
     </div>
 </div>
 @endsection

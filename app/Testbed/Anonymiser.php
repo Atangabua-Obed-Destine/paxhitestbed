@@ -426,6 +426,8 @@ class Anonymiser
         foreach ([
             'equipment_items' => ['notes', 'supplier'], 'equipment_places' => ['notes'], 'equipment_moves' => ['reason'],
             'equipment_repairs' => ['sent_to', 'result_note'], 'equipment_loans' => ['purpose_detail', 'return_note', 'follow_up_note'],
+            'supply_items' => ['notes'], 'supply_movements' => ['collected_by', 'reason'], 'supply_requests' => ['decision_note'],
+            'supply_deliveries' => ['reference', 'notes'], 'supply_counts' => ['note', 'decision_note'], 'supply_count_lines' => ['reason'],
         ] as $t => $columns) {
             if (Schema::hasTable($t)) {
                 DB::table($t)->update(array_fill_keys($columns, null));
@@ -433,6 +435,9 @@ class Anonymiser
         }
         if (Schema::hasTable('equipment_repairs')) {
             DB::table('equipment_repairs')->update(['problem' => 'Does not work']);
+        }
+        if (Schema::hasTable('supply_requests')) {
+            DB::table('supply_requests')->update(['purpose' => 'For a class']);
         }
 
         // The files themselves are never copied, so nothing may point at them.

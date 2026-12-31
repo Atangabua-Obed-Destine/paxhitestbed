@@ -38,6 +38,9 @@
             @endforelse
             </tbody>
         </table></div></div>
+        @if($supplies->isNotEmpty())
+        <div class="eq-section"><h5>{{ __('Supplies here') }}</h5><div class="eq-sum">@foreach($supplies as $g)<span><a href="{{ route('admin.equipment.supplies.show', $g->first()->supply_item_id) }}">{{ $g->first()->supply->name }}</a> <b>{{ $g->first()->supply->amount($g->sum('quantity')) }}</b></span>@endforeach</div></div>
+        @endif
     </div>
 </div>
 @endsection

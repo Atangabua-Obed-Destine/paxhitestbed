@@ -364,6 +364,15 @@ class Catalogue
         equipment_repairs|repair|other
         equipment_loans|equipment loan|other
         equipment_desks|lending desk|other
+        supply_items|supply|other
+        supply_stocks|supply in stock|other|r
+        supply_movements|supply movement|other
+        supply_requests|request for supplies|other
+        supply_request_lines|line of a supplies request|other
+        supply_deliveries|supplies delivery|other
+        supply_delivery_lines|line of a delivery|other
+        supply_counts|stock count|other
+        supply_count_lines|line of a stock count|other
         loan_desk_settings|lending desk setting|other
         items|store item|other
         item_categories|store category|other

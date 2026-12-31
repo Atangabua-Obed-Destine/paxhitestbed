@@ -23,6 +23,10 @@ use App\Models\Session;
 use App\Models\StaffAttendance;
 use App\Models\StudentLeave;
 use App\Models\SupplierBill;
+use App\Models\Supply\Ask;
+use App\Models\Supply\Count;
+use App\Models\Supply\Stock;
+use App\Models\Supply\Supply;
 use App\Services\Academic\MarksDeadlines;
 use App\Services\Academic\MarksProgress;
 use App\Services\Academic\MarksReturn;
@@ -47,7 +51,7 @@ class StaffActivity
 
         foreach ([
             'mail', 'marksDue', 'marksDeadlines', 'markDistribution', 'applications', 'results', 'followUps', 'migration', 'resits', 'receipts', 'platformFees',
-            'auditSeals', 'whatsapp', 'paymentPlans', 'leave', 'payroll', 'journal', 'supplierBills', 'equipment', 'library',
+            'auditSeals', 'whatsapp', 'paymentPlans', 'leave', 'payroll', 'journal', 'supplierBills', 'equipment', 'supplies', 'library',
             'teaching', 'clockIn',
         ] as $source) {
             try {
@@ -454,6 +458,38 @@ class StaffActivity
         return $n ? [Activity::item('equipment', 'now', 'fa-laptop', '#d92d20',
             trans_choice('{1} 1 item lent is overdue|[2,*] :count items lent are overdue', $n, ['count' => $n]),
             __('Not back by the time agreed'), __('See'), route('admin.equipment.board'), $n)] : [];
+    }
+
+    /** Requests to answer, to give or to collect, counts to approve, and what runs out or expires. */
+    protected function supplies(User $user): array
+    {
+        $approve = $user->can('supply-approve');
+        $store = $user->can('supply-store');
+        if ((!$approve && !$store && !$user->can('supply-request')) || !\Illuminate\Support\Facades\Schema::hasTable('supply_requests')) {
+            return [];
+        }
+        $items = [];
+        $requests = fn (string $state) => route('admin.equipment.supplies.requests.index', ['state' => $state]);
+        if ($approve) {
+            // Their own is somebody else's to answer.
+            $n = Ask::where('state', Ask::WAITING)->where('asked_by', '<>', $user->id)->count();
+            $n && $items[] = Activity::item('supply_ask', 'now', 'fa-clipboard-list', '#1f5fa8', trans_choice('{1} 1 request for supplies|[2,*] :count requests for supplies', $n, ['count' => $n]), __('Waiting for your answer'), __('Answer'), $requests(Ask::WAITING), $n);
+            $n = Count::where('state', Count::WAITING)->where('counted_by', '<>', $user->id)->count();
+            $n && $items[] = Activity::item('supply_count', 'now', 'fa-tasks', '#9a5b00', trans_choice('{1} 1 stock count to approve|[2,*] :count stock counts to approve', $n, ['count' => $n]), __('The stock changes when you approve'), __('Look'), route('admin.equipment.supplies.counts.index'), $n);
+        }
+        if ($store) {
+            $n = Ask::where('state', Ask::APPROVED)->count();
+            $n && $items[] = Activity::item('supply_give', 'now', 'fa-hand-holding', '#0f7a3d', trans_choice('{1} 1 approved request to give|[2,*] :count approved requests to give', $n, ['count' => $n]), __('Supplies people will collect'), __('Give'), $requests(Ask::APPROVED), $n);
+            $n = Supply::low()->count();
+            $n && $items[] = Activity::item('supply_low', 'remind', 'fa-box-open', '#9a5b00', trans_choice('{1} 1 supply is nearly finished|[2,*] :count supplies are nearly finished', $n, ['count' => $n]), __('Time to buy'), __('See'), route('admin.equipment.supplies.index', ['show' => 'low']), $n);
+            $n = Stock::expired()->distinct()->count('supply_item_id');
+            $n && $items[] = Activity::item('supply_expired', 'remind', 'fa-calendar-times', '#b3261e', trans_choice('{1} 1 supply has expired|[2,*] :count supplies have expired', $n, ['count' => $n]), __('Still on the shelf'), __('See'), route('admin.equipment.supplies.index', ['show' => 'expired']), $n);
+        } else {
+            $n = Ask::where('state', Ask::APPROVED)->where('asked_by', $user->id)->count();
+            $n && $items[] = Activity::item('supply_mine', 'now', 'fa-box-open', '#0f7a3d', __('Your supplies are approved'), __('Collect them at the store'), __('See'), route('admin.equipment.supplies.requests.index', ['state' => Ask::APPROVED, 'mine' => 1]), $n);
+        }
+
+        return $items;
     }
 
     /** Somebody changed or removed lines of the audit trail from outside the pages. */

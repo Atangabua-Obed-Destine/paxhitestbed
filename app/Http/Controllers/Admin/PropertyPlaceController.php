@@ -41,6 +41,7 @@ class PropertyPlaceController extends Controller
         return view('admin.equipment.places.show', [
             'title' => $place->name,
             'place' => $place->load('keeper'),
+            'supplies' => auth('web')->user()->canAny(['supply-view', 'supply-store', 'supply-approve']) ? $place->supplies()->there()->with('supply')->get()->groupBy('supply_item_id')->sortBy(fn ($g) => mb_strtolower($g->first()->supply->name)) : collect(),
             'items' => $place->items()->with(['keeper', 'openLoan', 'openRepair'])->orderBy('category')->orderBy('code')->get(),
         ]);
     }
@@ -82,6 +83,9 @@ class PropertyPlaceController extends Controller
         if (!$data['status'] && ($n = $place->items()->held()->count())) {
             return back()->withInput()->withErrors(['status' => trans_choice('Move its :count item to another room first.|Move its :count items to another room first.', $n, ['count' => $n])]);
         }
+        if (!$data['status'] && $place->supplies()->there()->exists()) {
+            return back()->withInput()->withErrors(['status' => __('Move its supplies to another room first.')]);
+        }
         $place->update($data);
         Flasher::addSuccess(__('msg_updated_successfully'), __('msg_success'));
 
@@ -91,7 +95,8 @@ class PropertyPlaceController extends Controller
     public function destroy(Place $place)
     {
         $used = $place->items()->withTrashed()->exists()
-            || Move::where('from_place_id', $place->id)->orWhere('to_place_id', $place->id)->exists();
+            || Move::where('from_place_id', $place->id)->orWhere('to_place_id', $place->id)->exists()
+            || \App\Models\Supply\Movement::where('place_id', $place->id)->exists() || \App\Models\Supply\Count::where('place_id', $place->id)->exists();
         if ($used) {
             Flasher::addError(__(':room is in the history of some items, so it cannot be removed. Mark it as not in use instead.', ['room' => $place->name]), __('msg_error'));
 

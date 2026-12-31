@@ -20,7 +20,6 @@ use App\Models\Designation;
 use App\Models\Department;
 use App\Models\StatusType;
 use App\Models\LeaveType;
-use App\Models\ItemIssue;
 use App\Models\Semester;
 use App\Models\Session;
 use App\Models\Program;
@@ -35,7 +34,6 @@ use App\Models\Income;
 use App\Models\Hostel;
 use App\Models\Leave;
 use App\Models\Grade;
-use App\Models\Item;
 use App\Models\Book;
 use App\Models\Fee;
 use Carbon\Carbon;
@@ -1288,63 +1286,6 @@ class ReportController extends Controller
      *
      * @return \Illuminate\Http\Response
      */
-    public function inventory(Request $request)
-    {
-        //
-        $data['title'] = trans_choice('module_inventory_history', 1).' '.trans_choice('module_report', 1);
-        $data['route'] = $this->route;
-        $data['view'] = $this->view;
-        $data['access'] = $this->access;
-
-
-        if(!empty($request->item) || $request->item != null){
-            $data['selected_item'] = $item = $request->item;
-        }
-        else{
-            $data['selected_item'] = $item = '0';
-        }
-
-        if(!empty($request->user) || $request->user != null){
-            $data['selected_user'] = $user = $request->user;
-        }
-        else{
-            $data['selected_user'] = $user = '0';
-        }
-
-        if(!empty($request->start_date) || $request->start_date != null){
-            $data['selected_start_date'] = $start_date = $request->start_date;
-        }
-        else{
-            $data['selected_start_date'] = $start_date = date('Y-m-d', strtotime(Carbon::now()->subYear()));
-        }
-
-        if(!empty($request->end_date) || $request->end_date != null){
-            $data['selected_end_date'] = $end_date = $request->end_date;
-        }
-        else{
-            $data['selected_end_date'] = $end_date = date('Y-m-d', strtotime(Carbon::today()));
-        }
-
-
-        $data['items'] = Item::where('status', '1')
-                            ->orderBy('name', 'asc')->get();
-        $data['users'] = User::where('status', '1')
-                            ->orderBy('staff_id', 'asc')->get();
-
-
-        // Search Filter
-        $rows = ItemIssue::whereDate('issue_date', '>=', $start_date)
-                    ->whereDate('issue_date', '<=', $end_date);
-                    if(!empty($request->item) || $request->item != null){
-                        $rows->where('item_id', $item);
-                    }
-                    if(!empty($request->user) || $request->user != null){
-                        $rows->where('user_id', $user);
-                    }
-        $data['rows'] = $rows->orderBy('id', 'desc')->get();
-
-        return view($this->view.'.inventory', $data);
-    }
 
     /**
      * Display a listing of the resource.

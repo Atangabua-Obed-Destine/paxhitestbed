@@ -18,6 +18,8 @@ class PropertyGuide
         $all = ['equipment-view', 'equipment-desk', 'equipment-manage'];
         $manage = ['equipment-manage'];
         $desk = ['equipment-desk'];
+        $store = ['supply-store'];
+        $see = ['supply-view', 'supply-store', 'supply-approve'];
 
         return [
             'find' => [
@@ -131,6 +133,118 @@ class PropertyGuide
                     __('When it is over, press "It is back": say whether it was fixed, and what it cost.'),
                 ],
                 'tip' => __('The repair cost is only a note. Enter the payment under Expenses as usual.'),
+            ],
+            'supplies' => [
+                'title' => __('See what is left in the store'),
+                'asks' => __('Do we still have paper? What is about to expire?'),
+                'rights' => $see, 'to' => 'admin.equipment.supplies.index', 'icon' => 'fa-box-open',
+                'steps' => [
+                    __('Open Supplies. Each line says how many are left and in which room.'),
+                    __('Press one of the boxes at the top to see only what is nearly finished, expiring or expired.'),
+                    __('Press the name of a supply to see who received it, when, and who gave it.'),
+                ],
+                'tip' => __('Supplies are things that are used up, like paper and gloves. Laptops and chairs are in the Property list.'),
+            ],
+            'supply-ask' => [
+                'title' => __('Ask for supplies'),
+                'asks' => __('My class needs 40 pairs of gloves on Monday.'),
+                'rights' => ['supply-request', 'supply-store', 'supply-approve'], 'to' => 'admin.equipment.supplies.requests.create', 'icon' => 'fa-clipboard-list',
+                'steps' => [
+                    __('Choose what you need and how many. Add a line for each thing.'),
+                    __('Say what it is for, for which department, and the day you need it. Then press "Send the request".'),
+                    __('When it is approved, the button at the bottom of your screen tells you. Go and collect it at the store.'),
+                ],
+                'tip' => __('You can cancel your request as long as nothing was given.'),
+            ],
+            'supply-approve' => [
+                'title' => __('Answer a request for supplies'),
+                'asks' => __('Who agrees before the store gives?'),
+                'rights' => ['supply-approve'], 'to' => 'admin.equipment.supplies.requests.index', 'icon' => 'fa-check-circle',
+                'steps' => [
+                    __('Open Requests and press the number of one that is waiting. You see beside each line how many the store has.'),
+                    __('To allow less, change the number. Write 0 to leave a line out.'),
+                    __('Press "Approve", or write why and press "Refuse". The person sees your answer.'),
+                ],
+                'tip' => __('Nobody approves their own request or their own count: somebody else does.'),
+            ],
+            'supply-give' => [
+                'title' => __('Give out supplies'),
+                'asks' => __('Somebody is at the store with an approved request, or needs chalk now.'),
+                'rights' => $store, 'to' => 'admin.equipment.supplies.give', 'icon' => 'fa-hand-holding',
+                'steps' => [
+                    __('For an approved request: open Requests, press its number, choose the room, check the numbers and press "Give out". You can give a part now and the rest later.'),
+                    __('Without a request: open Give out, choose the room, and say if it is for a department, a member of staff or a student. For a student, scan the ID card.'),
+                    __('Write what you give and how many, then press "Give out". You can print the paper for a signature.'),
+                ],
+                'tip' => __('What expires first is taken first. Brought back unused? Open the history and press "Brought back" on that line.'),
+            ],
+            'supply-receive' => [
+                'title' => __('Receive a delivery'),
+                'asks' => __('The supplier brought 50 reams of paper.'),
+                'rights' => $store, 'to' => 'admin.equipment.supplies.deliveries.create', 'icon' => 'fa-truck',
+                'steps' => [
+                    __('Count what came. Choose the room, the supplier and the day.'),
+                    __('Write each supply, how many, the price of one, and the expiry date if there is one. Then press "Put it in stock".'),
+                    __('The accountant can then press "Prepare the bill" on the delivery. It makes a draft bill, to be checked and approved under Supplier bills.'),
+                ],
+                'tip' => __('Paid on the spot in a shop? Enter the payment under Expenses as usual, and prepare no bill, or it counts twice.'),
+            ],
+            'supply-add' => [
+                'title' => __('Add a supply to the list'),
+                'asks' => __('We now also use printer ink.'),
+                'rights' => $store, 'to' => 'admin.equipment.supplies.create', 'icon' => 'fa-plus',
+                'steps' => [
+                    __('Write its name and how it is counted, for example "ream" or "litre".'),
+                    __('Write at how many the system should warn you that it is nearly finished.'),
+                    __('If some are already on the shelf, write how many and in which room. For a new purchase leave it empty and use "Receive a delivery".'),
+                ],
+                'tip' => __('Tick "It has an expiry date" for reagents, medicines and food. The system then asks for the date each time.'),
+            ],
+            'supply-import' => [
+                'title' => __('Bring in a list of supplies from Excel'),
+                'asks' => __('The store keeper already has a list.'),
+                'rights' => $store, 'to' => 'admin.equipment.supplies.import', 'icon' => 'fa-file-excel',
+                'steps' => [
+                    __('Download the empty file. Its second page explains every column.'),
+                    __('Write one supply on each row, with how many are there today and in which room.'),
+                    __('Choose the file and press "Check the file". Nothing is saved yet: you see what will be added and what to correct.'),
+                    __('When it is right, press "Add this list". Everything is added together, or nothing is.'),
+                ],
+                'tip' => __('It is for the first list. Later purchases go through "Receive a delivery".'),
+            ],
+            'supply-move' => [
+                'title' => __('Move supplies to another room'),
+                'asks' => __('The nursing lab keeps its own gloves.'),
+                'rights' => $store, 'to' => 'admin.equipment.supplies.move', 'icon' => 'fa-exchange-alt',
+                'steps' => [
+                    __('Choose the room they leave and the room they go to.'),
+                    __('Write what and how many, then press "Move them".'),
+                    __('Both rooms are changed at the same time, and the history shows it.'),
+                ],
+                'tip' => __('Use this when the school still has them. When they are for using up, give them out instead.'),
+            ],
+            'supply-count' => [
+                'title' => __('Count the stock'),
+                'asks' => __('Is what the system says really on the shelf?'),
+                'rights' => ['supply-store', 'supply-approve'], 'to' => 'admin.equipment.supplies.counts.index', 'icon' => 'fa-tasks',
+                'steps' => [
+                    __('Choose the room and press "Start counting". Print the list if you want to walk with it.'),
+                    __('Write how many you really see on each line, and 0 where there is none. The page does not tell you what the system has, so the count is honest.'),
+                    __('Press "Finished: hand it in". You can also save and go on later.'),
+                    __('Somebody else sees what differs, and approves or refuses. Only then is the stock corrected.'),
+                ],
+                'tip' => __('Something expired or spoilt? Open that supply: a person who approves can press "Throw away" and say why.'),
+            ],
+            'supply-history' => [
+                'title' => __('See everything that came in and went out'),
+                'asks' => __('How much paper did the administration use this term?'),
+                'rights' => $see, 'to' => 'admin.equipment.supplies.history', 'icon' => 'fa-history',
+                'steps' => [
+                    __('Open Supplies history. The newest line is at the top.'),
+                    __('Choose a supply, a department, a room or two dates, then press "Show".'),
+                    __('"Excel file" saves the same lines, to add up or to print.'),
+                ],
+                'tip' => __('A line is never changed. A mistake is put right with a new line, so everybody can see it.'),
             ],
             'accounts' => [
                 'title' => __('Put items in the asset register'),

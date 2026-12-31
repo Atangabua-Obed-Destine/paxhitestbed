@@ -187,11 +187,11 @@
             ['book-request-view', 'admin.book-request.index', trans_choice('module_book_request', 2)],
             ['e-library-view', 'admin.e-library.index', __('E-Library')],
         ]],
-        [trans_choice('module_inventory', 2), 'fa-boxes', [
-            ['item-issue-create', 'admin.item-issue.create', trans_choice('module_issue_item', 1)],
-            ['item-issue-view', 'admin.item-issue.index', trans_choice('module_item_issue', 2)],
-            ['item-view', 'admin.item-list.index', trans_choice('module_item_list', 2)],
-            ['item-view', 'admin.item-stock.index', trans_choice('module_item_stock', 2)],
+        [__('Stores and property'), 'fa-boxes', [
+            ['equipment-view', 'admin.equipment.home', __('Property and labs')],
+            ['supply-request', 'admin.equipment.supplies.requests.create', __('Ask for supplies')],
+            ['supply-store', 'admin.equipment.supplies.give', __('Give out supplies')],
+            ['supply-view', 'admin.equipment.supplies.index', __('Supplies')],
         ]],
         [trans_choice('module_communicate', 2), 'fa-bullhorn', [
             ['email-notify-create', 'admin.email-notify.index', trans_choice('module_email_notify', 2)],

@@ -157,4 +157,27 @@
     .eq-guide ol { margin: 0 0 10px; padding-left: 20px; display: grid; gap: 6px; font-size: 14.5px; }
     .eq-guide .tip { margin: 0 0 14px; padding: 9px 11px; border-radius: 8px; background: var(--eq-tint); font-size: 13.5px; }
     .eq-guide .eq-btn { margin-top: auto; align-self: flex-start; }
+
+    /* Lines of a supplies form */
+    .eq-line { display: grid; grid-template-columns: minmax(0, 1fr) 120px 40px; gap: 8px; align-items: start; padding: 6px 0; }
+    .eq-lines[data-mode="found"] .eq-line { grid-template-columns: minmax(0, 1fr) 110px 165px 40px; }
+    .eq-lines[data-mode="receive"] .eq-line { grid-template-columns: minmax(0, 1fr) 100px 165px 120px 40px; }
+    .eq-line-head { padding: 0; font-size: 12.5px; font-weight: 600; color: var(--eq-muted); }
+    .eq-line-note { display: block; min-height: 18px; margin-top: 2px; font-size: 12.5px; color: var(--eq-muted); }
+    .eq-line-note.bad { color: var(--eq-bad); font-weight: 600; }
+    .eq-lines .err { display: block; margin-top: 8px; color: var(--eq-bad); font-size: 14px; }
+    .eq .select2-container .select2-selection--single { height: 42px; padding: 0; background: #fff; border: 1px solid #c7d2e1; border-radius: 8px; }
+    .eq .select2-container--default .select2-selection--single .select2-selection__rendered { line-height: 40px; padding: 0 26px 0 11px; color: var(--eq-ink); }
+    .eq .select2-container--default .select2-selection--single .select2-selection__arrow { height: 40px; }
+    .eq-form > *, .eq-form fieldset > * { min-width: 0; }
+    .eq-table .wide { min-width: 240px; }
+    .eq-num { text-align: right !important; white-space: nowrap; }
+    @media (max-width: 767px) {
+        .eq-line-head { display: none !important; }
+        .eq-lines[data-mode] .eq-line { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px; padding: 10px 0; border-bottom: 1px solid var(--eq-rule); }
+        .eq-lines .eq-line > span:first-child { grid-column: 1 / -1; }
+        .eq-lines .eq-line > span:last-child { grid-column: 3; }
+        .eq-lines[data-mode="receive"] .eq-line, .eq-lines[data-mode="found"] .eq-line { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
+        .eq-lines[data-mode="receive"] .eq-line > span:last-child, .eq-lines[data-mode="found"] .eq-line > span:last-child { grid-column: auto; }
+    }
 </style>

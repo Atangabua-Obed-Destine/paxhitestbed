@@ -43,4 +43,10 @@ class Place extends Model
     {
         return $this->hasMany(Item::class, 'place_id');
     }
+
+    /** What is used up and kept here, by quantity. */
+    public function supplies()
+    {
+        return $this->hasMany(\App\Models\Supply\Stock::class, 'place_id');
+    }
 }

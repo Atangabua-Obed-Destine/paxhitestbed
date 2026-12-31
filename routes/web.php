@@ -145,9 +145,6 @@ Route::middleware(['XSS'])->group(function () {
     Route::post('filter-enroll-subject', 'FilterController@filterEnrollSubject')->name('filter-enroll-subject');
     Route::post('filter-student-subject', 'FilterController@filterStudentSubject')->name('filter-student-subject');
     Route::post('filter-techer-subject', 'FilterController@filterTecherSubject')->name('filter-techer-subject');
-    Route::post('filter-item', 'InventoryController@filterItem')->name('filter-item');
-    Route::post('filter-quantity', 'InventoryController@filterQuantity')->name('filter-quantity');
-    Route::post('filter-department', 'InventoryController@filterDepartment')->name('filter-department');
     Route::post('filter-room', 'HostelController@filterRoom')->name('filter-room');
     Route::post('filter-vehicle', 'TransportController@filterVehicle')->name('filter-vehicle');
     
@@ -1276,6 +1273,44 @@ Route::middleware(['auth:web', 'XSS', 'license'])->name('admin.')->namespace('Ad
     Route::get('equipment/import/empty-file', 'PropertyImportController@template')->name('equipment.import.template');
     Route::post('equipment/import/check', 'PropertyImportController@check')->name('equipment.import.check');
     Route::post('equipment/import/save', 'PropertyImportController@save')->name('equipment.import.save');
+    // Supplies: what is used up, counted by quantity
+    Route::prefix('equipment/supplies')->name('equipment.supplies.')->group(function () {
+        Route::get('history', 'SupplyController@history')->name('history');
+        Route::get('export', 'SupplyController@export')->name('export');
+        Route::get('who', 'SupplyController@who')->name('who');
+        Route::get('give', 'SupplyController@giveForm')->name('give');
+        Route::post('give', 'SupplyController@give')->name('give.store');
+        Route::get('move', 'SupplyController@moveForm')->name('move');
+        Route::post('move', 'SupplyController@move')->name('move.store');
+        Route::get('slip/{slip}', 'SupplyController@slip')->name('slip');
+        Route::post('movements/{movement}/bring-back', 'SupplyController@bringBack')->name('bring-back');
+        Route::post('stock/{stock}/throw-away', 'SupplyController@throwAway')->name('throw-away');
+        Route::get('import', 'SupplyImportController@form')->name('import');
+        Route::get('import/empty-file', 'SupplyImportController@template')->name('import.template');
+        Route::post('import/check', 'SupplyImportController@check')->name('import.check');
+        Route::post('import/save', 'SupplyImportController@save')->name('import.save');
+        Route::get('requests', 'SupplyRequestController@index')->name('requests.index');
+        Route::get('requests/new', 'SupplyRequestController@create')->name('requests.create');
+        Route::post('requests', 'SupplyRequestController@store')->name('requests.store');
+        Route::get('requests/{ask}', 'SupplyRequestController@show')->name('requests.show');
+        foreach (['approve', 'refuse', 'give', 'close', 'cancel'] as $do) {
+            Route::post('requests/{ask}/' . $do, 'SupplyRequestController@' . $do)->name('requests.' . $do);
+        }
+        Route::get('deliveries', 'SupplyDeliveryController@index')->name('deliveries.index');
+        Route::get('deliveries/new', 'SupplyDeliveryController@create')->name('deliveries.create');
+        Route::post('deliveries', 'SupplyDeliveryController@store')->name('deliveries.store');
+        Route::get('deliveries/{delivery}', 'SupplyDeliveryController@show')->name('deliveries.show');
+        Route::post('deliveries/{delivery}/undo', 'SupplyDeliveryController@undo')->name('deliveries.undo');
+        Route::post('deliveries/{delivery}/bill', 'SupplyDeliveryController@bill')->name('deliveries.bill');
+        Route::get('counts', 'SupplyCountController@index')->name('counts.index');
+        Route::post('counts', 'SupplyCountController@store')->name('counts.store');
+        Route::get('counts/{count}', 'SupplyCountController@show')->name('counts.show');
+        Route::get('counts/{count}/sheet', 'SupplyCountController@sheet')->name('counts.sheet');
+        Route::put('counts/{count}', 'SupplyCountController@update')->name('counts.update');
+        Route::delete('counts/{count}', 'SupplyCountController@destroy')->name('counts.destroy');
+        Route::post('counts/{count}/decide', 'SupplyCountController@decide')->name('counts.decide');
+    });
+    Route::resource('equipment/supplies', 'SupplyController')->names('equipment.supplies')->parameters(['supplies' => 'supply'])->whereNumber('supply');
     Route::get('equipment/items/export', 'EquipmentItemController@export')->name('equipment.items.export');
     Route::get('equipment/desk', 'EquipmentDeskController@desk')->name('equipment.desk');
     Route::post('equipment/desk/scan', 'EquipmentDeskController@scan')->name('equipment.desk.scan');
@@ -1305,14 +1340,12 @@ Route::middleware(['auth:web', 'XSS', 'license'])->name('admin.')->namespace('Ad
 
 
 
-    // Inventory Routes
-    Route::resource('inventory/item-list', 'ItemController');
-    Route::resource('inventory/item-issue', 'ItemIssueController');
-    Route::post('inventory/item-issue-penalty/{id}', 'ItemIssueController@penalty')->name('item-issue.penalty');
-    Route::resource('inventory/item-stock', 'ItemStockController');
-    Route::resource('inventory/item-store', 'ItemStoreController');
+    // The old Inventory pages: old links and bookmarks go where the work is now.
+    Route::redirect('inventory/item-list', '/admin/equipment/supplies')->name('item-list.index');
+    Route::redirect('inventory/item-stock', '/admin/equipment/supplies/deliveries')->name('item-stock.index');
+    Route::redirect('inventory/item-issue', '/admin/equipment/supplies/history')->name('item-issue.index');
+    Route::redirect('inventory/item-store', '/admin/equipment/places')->name('item-store.index');
     Route::resource('inventory/item-supplier', 'ItemSupplierController');
-    Route::resource('inventory/item-category', 'ItemCategoryController');
 
 
 
@@ -1407,7 +1440,7 @@ Route::middleware(['auth:web', 'XSS', 'license'])->name('admin.')->namespace('Ad
     Route::get('report/expense', 'ReportController@expense')->name('report.expense');
     Route::get('report/library', 'ReportController@library')->name('report.library');
     Route::get('report/book-return', 'ReportController@bookReturn')->name('report.book-return');
-    Route::get('report/inventory', 'ReportController@inventory')->name('report.inventory');
+    Route::redirect('report/inventory', '/admin/equipment/supplies/history')->name('report.inventory');
     Route::get('report/hostel', 'ReportController@hostel')->name('report.hostel');
     Route::get('report/transport', 'ReportController@transport')->name('report.transport');
 

@@ -49,6 +49,11 @@ class RightsCatalogue
         'class-session-list', 'class-session-start', 'class-session-end', 'class-session-logbook',
         'class-session-attendance', 'class-session-messages', 'class-session-delegate',
         'attendance-setting-list', 'student-attendance-create', 'bank-reconciliation-approve', 'bank-reconciliation-view',
+        // The old Inventory pages, replaced by Supplies.
+        'item-view', 'item-create', 'item-edit', 'item-delete', 'item-stock-view', 'item-stock-create',
+        'item-stock-edit', 'item-stock-delete', 'item-store-view', 'item-store-create', 'item-store-edit', 'item-store-delete',
+        'item-category-view', 'item-category-create', 'item-category-edit', 'item-category-delete', 'item-issue-view', 'item-issue-create',
+        'item-issue-edit', 'item-issue-delete', 'item-issue-action', 'report-inventory',
         'View Class Hub engagement reports and statistics', 'Export Class Hub report data to CSV/Excel',
     ];
 
@@ -407,14 +412,11 @@ class RightsCatalogue
                     'equipment-desk' => 'Lend and take back',
                     'equipment-manage' => 'Manage property, rooms, repairs and desks',
                 ]],
-                ['Items given out', 'item-issue', [
-                    'item-issue-action' => 'Give out and take back',
-                    'item-issue-create' => 'Shortcut on the dashboard',
+                ['Supplies', 'supply', [
+                    'supply-request' => 'Ask for supplies',
+                    'supply-store' => 'Keep the store: receive, give out, move, count',
+                    'supply-approve' => 'Approve requests and counts, throw away',
                 ]],
-                ['Item stock', 'item-stock', []],
-                ['Items', 'item', []],
-                ['Item categories', 'item-category', []],
-                ['Stores', 'item-store', []],
                 ['Suppliers', 'item-supplier', []],
                 ['Hostels', 'hostel', []],
                 ['Hostel rooms', 'hostel-room', []],
@@ -463,7 +465,6 @@ class RightsCatalogue
                 ['On services', '', [
                     'report-library' => 'Library history',
                     'report-book-return' => 'Books due back',
-                    'report-inventory' => 'Inventory history',
                     'report-hostel' => 'Hostel members',
                     'report-transport' => 'Transport members',
                 ]],
