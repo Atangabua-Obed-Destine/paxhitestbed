@@ -191,7 +191,7 @@ class FeeDuplicateRepair
 
         // The payment's evidence follows it: $from's receipts if it had any,
         // otherwise a receipt for what was moved.
-        $moved = PaymentReceipt::where('fee_id', $from->id)->update(['fee_id' => $to->id]);
+        $moved = PaymentReceipt::where('fee_id', $from->id)->toBase()->update(['fee_id' => $to->id]); // updated_at stays: on a cancelled receipt it is the day of the cancellation
         if (!$moved) {
             PaymentReceipt::create([
                 'fee_id' => $to->id,

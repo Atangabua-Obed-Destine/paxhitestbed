@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\EdutrustPayOutbox;
+use App\Services\EdutrustPay\LastRuns;
 use App\Services\EdutrustPay\OutboxService;
 use App\Services\EdutrustPay\SettingsResolver;
 use Illuminate\Console\Command;
@@ -13,12 +14,16 @@ use Illuminate\Console\Command;
  * Runs often, does nothing when there is nothing to send, and is safe to run
  * while the network is down. This is the command that turns "a hotspot for
  * thirty seconds a day" into reliable monthly reporting.
+ *
+ * It also prepares again, later the same day, what the night could not, and
+ * makes the daily check-in where the computer is off when that is due.
  */
 class EdutrustPayFlush extends Command
 {
     protected $signature = 'edutrustpay:flush
         {--limit= : Deliver at most this many items}
-        {--retry-failed : Put permanently-failed items back in the queue after the cause has been fixed}';
+        {--retry-failed : Put permanently-failed items back in the queue after the cause has been fixed}
+        {--only-deliver : Do not prepare again what could not be prepared last night}';
 
     protected $description = 'Deliver queued EdutrustPay reports and heartbeats.';
 
@@ -31,13 +36,19 @@ class EdutrustPayFlush extends Command
         }
 
         if ($this->option('retry-failed')) {
-            $count = EdutrustPayOutbox::where('status', EdutrustPayOutbox::FAILED)
-                ->update(['status' => EdutrustPayOutbox::PENDING, 'attempts' => 0, 'next_attempt_at' => null]);
+            $this->info('Requeued '.$outbox->retryProblems().' failed item(s).');
+        }
 
-            $this->info("Requeued $count failed item(s).");
+        if (! $this->option('only-deliver')) {
+            $this->prepareAgain();
         }
 
         $result = $outbox->flush($this->option('limit') ? (int) $this->option('limit') : null);
+
+        // After what was late, so that it tells how that went and what still waits.
+        if (! $this->option('only-deliver') && ! $this->option('limit') && LastRuns::checkInDue()) {
+            $this->call('edutrustpay:heartbeat', ['--send' => true]);
+        }
 
         if ($result['attempted'] === 0) {
             $this->line('Nothing due.');
@@ -50,16 +61,8 @@ class EdutrustPayFlush extends Command
             $result['attempted'], $result['delivered'], $result['deferred'], $result['failed']
         ));
 
-        // A failure that a later version of the same month has since replaced
-        // needs nothing doing: the console already holds the newer one.
-        $stuckQuery = fn () => EdutrustPayOutbox::where('status', EdutrustPayOutbox::FAILED)
-            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('edutrustpay_outbox as later')
-                ->whereColumn('later.kind', 'edutrustpay_outbox.kind')
-                ->whereColumn('later.period', 'edutrustpay_outbox.period')
-                ->whereColumn('later.sequence', '>', 'edutrustpay_outbox.sequence')
-                ->where('later.status', EdutrustPayOutbox::DELIVERED));
-
-        $stuck = $stuckQuery()->count();
+        $problems = $outbox->problems();
+        $stuck = $problems->count();
 
         if ($stuck > 0) {
             // A permanently-failed report is a month the body will never see,
@@ -67,7 +70,7 @@ class EdutrustPayFlush extends Command
             // quiet. It must not sit here unnoticed.
             $this->warn("$stuck item(s) have failed permanently and need attention:");
 
-            foreach ($stuckQuery()->limit(5)->get() as $item) {
+            foreach ($problems->take(5) as $item) {
                 $this->line(sprintf(
                     '  %s seq %d — HTTP %s — %s',
                     $item->period ?? $item->kind,
@@ -79,5 +82,17 @@ class EdutrustPayFlush extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /**
+     * What could not be prepared last night, and a night that was missed: this
+     * runs every hour, so it is the one to try again the same day.
+     */
+    private function prepareAgain(): void
+    {
+        foreach (LastRuns::due() as $job => $run) {
+            $this->line('Trying again: '.LastRuns::name($job).' '.implode(', ', $run['months']));
+            $this->call(LastRuns::JOBS[$job], $run['months'] === [] ? $run['arguments'] : ['period' => $run['months']]);
+        }
     }
 }

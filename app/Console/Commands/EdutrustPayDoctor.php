@@ -2,9 +2,12 @@
 
 namespace App\Console\Commands;
 
+use App\Services\EdutrustPay\ConnectionCheck;
+use App\Services\EdutrustPay\LastRuns;
 use App\Services\EdutrustPay\LedgerSummaryService;
 use App\Services\EdutrustPay\PeriodReportBuilder;
 use App\Services\EdutrustPay\SettingsResolver;
+use App\Services\EdutrustPay\UpdateCheck;
 use Carbon\Carbon;
 use EdutrustPay\Contract\Canonical;
 use EdutrustPay\Contract\Capability;
@@ -18,7 +21,7 @@ use Illuminate\Support\Facades\Http;
  * Checks this institution can report before anyone waits for month end to
  * discover it cannot.
  *
- * Three things get verified, in the order they fail in practice:
+ * Four things get verified, in the order they fail in practice:
  *
  *   1. THE CONTRACT ITSELF. The shared package is re-signed against its
  *      published test vectors here. If this codebase's serialisation has drifted
@@ -31,12 +34,15 @@ use Illuminate\Support\Facades\Http;
  *      computed would otherwise mean either a failed push or, far worse, a zero
  *      standing in for a figure nobody can measure.
  *
- *   3. WHETHER THE ENDPOINT IS THERE. Last, because it is the only one somebody
+ *   3. WHETHER THE LAST UPDATE WAS FINISHED. The copy of the contract in vendor
+ *      and the outbox table are not part of the code, and are easily forgotten.
+ *
+ *   4. WHETHER THE ENDPOINT IS THERE. Last, because it is the only one somebody
  *      can fix by waiting.
  *
- * Written as a command rather than a test on purpose: this repository's test
- * suite does not currently run (14 of its 16 tests error before any of this was
- * added), and a check nobody can execute is not a check.
+ * Written as a command rather than a test on purpose: it checks this very
+ * installation, with its own settings, books and network. How the figures are
+ * worked out is tested by scripts/edutrustpay_*_test.php.
  */
 class EdutrustPayDoctor extends Command
 {
@@ -54,6 +60,8 @@ class EdutrustPayDoctor extends Command
         $this->newLine();
 
         $this->checkContractVectors();
+        $this->checkUpdateFinished();
+        $this->checkNightlyJobs();
         $this->checkConfiguration();
         $this->checkLedger($period);
         $this->checkPayload($builder, $validator, $period);
@@ -106,6 +114,26 @@ class EdutrustPayDoctor extends Command
             : $this->fail('Contract vectors', 'Serialisation has drifted: '.implode(', ', $drifted));
     }
 
+    /** The copy of the contract in vendor, and the outbox table (UpdateCheck). */
+    private function checkUpdateFinished(): void
+    {
+        ($old = app(UpdateCheck::class)->contract()) === null
+            ? $this->pass('Contract copy', 'the one in vendor is the one this system came with')
+            : $this->fail('Contract copy', $old);
+
+        ($behind = app(UpdateCheck::class)->outbox()) === null
+            ? $this->pass('Outbox', 'its table is up to date')
+            : $this->fail('Outbox', $behind);
+    }
+
+    /** Nothing fails without the month in progress, so nothing else would say it. */
+    private function checkNightlyJobs(): void
+    {
+        if ($left = LastRuns::leftOutThisMonth()) {
+            $this->warn2('This month', 'The month in progress is not sent. '.$left);
+        }
+    }
+
     private function checkConfiguration(): void
     {
         $settings = app(SettingsResolver::class)->resolve();
@@ -133,7 +161,7 @@ class EdutrustPayDoctor extends Command
             $this->fail('Capabilities', 'Not recognised by the contract: '.implode(', ', $unknown));
         } else {
             $this->pass('Capabilities', 'declaring '.implode(', ', $declared));
-            $this->note('not declared: '.(implode(', ', array_diff(Capability::all(), $declared)) ?: 'nothing'));
+            $this->note('not declared: '.(implode(', ', PeriodReportBuilder::notSent()) ?: 'nothing'));
         }
 
     }
@@ -143,8 +171,15 @@ class EdutrustPayDoctor extends Command
         try {
             $ledger = new LedgerSummaryService($period);
             $control = $ledger->control();
+            $started = $ledger->hasStarted();
         } catch (\Throwable $e) {
             $this->fail('Ledger', $e->getMessage());
+
+            return;
+        }
+
+        if (! $started) {
+            $this->warn2('Ledger', 'no posted entry by the end of '.$period.', so income, spending and cash are not sent');
 
             return;
         }
@@ -196,6 +231,10 @@ class EdutrustPayDoctor extends Command
             // to be told, and the report is sent regardless.
             $this->note('will raise ['.$warning['code'].'] '.$warning['message']);
         }
+
+        foreach ($builder->remarks($period) as $remark) {
+            $this->note($remark);
+        }
     }
 
     private function checkEndpoint(): void
@@ -225,15 +264,17 @@ class EdutrustPayDoctor extends Command
 
         $remote = (string) $response->json('contract_version');
 
-        $remote === ContractVersion::CURRENT
-            ? $this->pass('Endpoint', 'reachable and speaking contract v'.$remote)
-            : $this->warn2('Endpoint', sprintf(
+        match ($remote) {
+            ContractVersion::CURRENT => $this->pass('Endpoint', 'reachable and speaking contract v'.$remote),
+            '' => $this->warn2('Endpoint', $endpoint.' does not answer as the EdutrustPay console'),
+            default => $this->warn2('Endpoint', sprintf(
                 'speaks contract v%s while this client builds v%s. Upgrade before the versions diverge further.',
                 $remote,
                 ContractVersion::CURRENT
-            ));
+            )),
+        };
 
-        $this->checkCredentials($endpoint);
+        $this->checkCredentials();
     }
 
     /**
@@ -245,11 +286,10 @@ class EdutrustPayDoctor extends Command
      * ago. That is the single most likely real-world failure here, and it is
      * invisible until month end when the reports start bouncing.
      *
-     * A heartbeat is the cheapest way to ask "does this key still work". It
-     * carries no figures, is signed exactly like a report, and doubles as a
-     * useful thing to have sent: it tells the console this institution is alive.
+     * A check-in is the cheapest way to ask (ConnectionCheck), and it names the
+     * school the key belongs to.
      */
-    private function checkCredentials(string $endpoint): void
+    private function checkCredentials(): void
     {
         $settings = app(SettingsResolver::class)->resolve();
 
@@ -257,42 +297,13 @@ class EdutrustPayDoctor extends Command
             return;
         }
 
-        $body = json_encode(['note' => 'Credential check from edutrustpay:doctor.']);
-        $timestamp = gmdate('Y-m-d\TH:i:s\Z');
+        $answer = ConnectionCheck::run($settings, ConnectionCheck::FROM_THE_DOCTOR);
 
-        try {
-            $response = Http::withHeaders([
-                'X-Edutrust-Key-Id' => $settings['key_id'],
-                'X-Edutrust-Timestamp' => $timestamp,
-                'X-Edutrust-Signature' => Signer::signRaw($body, $timestamp, $settings['secret']),
-                'Accept' => 'application/json',
-            ])->withBody($body, 'application/json')->timeout(10)->post($endpoint.'/api/v1/heartbeat');
-        } catch (\Throwable $e) {
-            $this->warn2('Credentials', 'Could not be checked — the endpoint is unreachable.');
-
-            return;
-        }
-
-        if ($response->successful()) {
-            $this->pass('Credentials', 'accepted by the console; a heartbeat was recorded');
-
-            return;
-        }
-
-        if ($response->status() === 401) {
-            // Unknown key and bad signature are answered identically by the
-            // console, on purpose — so say what to check rather than guessing.
-            $this->fail('Credentials', sprintf(
-                'REJECTED (401). The key id or secret is wrong, has been rotated, or has been revoked. '
-                .'Ask the operator to reissue and update EDUTRUSTPAY_KEY_ID and EDUTRUSTPAY_SECRET. '
-                .'Current key id: %s',
-                (string) config('edutrustpay.key_id')
-            ));
-
-            return;
-        }
-
-        $this->warn2('Credentials', 'Unexpected response HTTP '.$response->status().': '.mb_substr((string) $response->body(), 0, 160));
+        match (true) {
+            $answer['ok'] => $this->pass('Credentials', $answer['message']),
+            ! $answer['reached'] => $this->warn2('Credentials', $answer['message']),
+            default => $this->fail('Credentials', $answer['message'].' Current key id: '.$settings['key_id']),
+        };
     }
 
     private function pass(string $label, string $message): void

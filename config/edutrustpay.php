@@ -48,6 +48,7 @@ return [
 
     'timeout' => (int) env('EDUTRUSTPAY_TIMEOUT', 30),
 
+    // For what the console itself fails on. Without an answer from it, an item waits.
     'max_attempts' => (int) env('EDUTRUSTPAY_MAX_ATTEMPTS', 12),
 
     /*
@@ -81,14 +82,15 @@ return [
 
     'capabilities' => [
         'ledger',       // income/expenditure by OHADA group, cash, control totals
-        'receivables',  // Accounting\AgingReportService, class 41
-        'payables',     // Accounting\AgingReportService, class 40
-        'payroll',      // Payroll.total_cost + payroll_tax_lines
+        'receivables',  // what students owe, fee by fee, and other customers (class 41), by age
+        'payables',     // what suppliers are owed, bill by bill, and by hand (class 40), by age
+        'payroll',      // salaries paid for the month, and taxes and insurance not yet paid over
         'integrity',    // ledger hash, reversals, late entries
         'fees_charged', // amounts charged per programme and fee, no student named
         'students',     // student_enrolls, each student once, per programme
         'staff',        // users: staff number, name, department, post. Never pay.
         'fees',         // the year's fees: expected, collected, owed, by programme and fee
+        'enrolment',    // fees billed and collected since the start, and the share taken in cash
 
         /*
          * NOT DECLARED: 'budget'.
@@ -108,11 +110,18 @@ return [
          *
          * Better to report nothing and have the console show "not yet
          * reporting", which is true, than a plausible number that is not.
-         * Declaring this properly needs either a monthly budget here or a
-         * year-to-date budget block in the contract.
+         * The year's budget, line by line, goes on its own as the budget sheet
+         * (edutrustpay:budget-sheet).
          */
         // 'budget',
     ],
+
+    /*
+     * The share of fees taken in cash is worked out from the fees whose way of
+     * paying was recorded. When more than this part of the money has none, the
+     * share would be a guess and is not sent.
+     */
+    'cash_share_max_unknown' => (float) env('EDUTRUSTPAY_CASH_SHARE_MAX_UNKNOWN', 0.2),
 
     /*
     |--------------------------------------------------------------------------

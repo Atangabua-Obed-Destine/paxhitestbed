@@ -3,8 +3,11 @@
 namespace App\Services\EdutrustPay;
 
 use App\Models\EdutrustPayOutbox;
+use Carbon\Carbon;
 use EdutrustPay\Contract\Canonical;
 use EdutrustPay\Contract\Signer;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -25,9 +28,23 @@ use Illuminate\Support\Facades\Log;
  * so rebuilding on retry would produce a different document; worse, if the
  * ledger moved in between, it would be a silent restatement of a month nobody
  * meant to restate.
+ *
+ * And a month may be prepared again while it is on its way. The answer is then
+ * about figures this outbox no longer holds, and is not written on the new ones:
+ * see answered().
  */
 class OutboxService
 {
+    /** What is sent for each month, and who builds it. @var array<string, class-string<MonthlyDocument>> */
+    public const SOURCES = [
+        'report' => PeriodReportBuilder::class,
+        'daybook' => DaybookExporter::class,
+        'budget_sheet' => BudgetSheetExporter::class,
+    ];
+
+    /** What becomes of the reports of a school that is switched off on the console. */
+    public const WAITS_FOR_THAT = 'What there is to send waits here, and goes on its own once that is done.';
+
     /**
      * Store a signed payload for delivery.
      *
@@ -51,44 +68,69 @@ class OutboxService
                 'next_attempt_at' => null,
                 'last_status_code' => null,
                 'last_response' => null,
-            ]
+            ] + (EdutrustPayOutbox::keepsEdition() ? ['edition' => EdutrustPayOutbox::EDITION] : [])
         );
     }
 
     /**
-     * The newest report held for a month, in any state.
+     * The newest document of a kind held for a month, in any state.
+     *
+     * @param  string  $kind  'report', 'daybook' or 'budget_sheet'
      */
-    public function latestFor(string $period): ?EdutrustPayOutbox
+    public function latest(string $kind, string $period): ?EdutrustPayOutbox
     {
         return EdutrustPayOutbox::query()
-            ->where('kind', 'report')
+            ->where('kind', $kind)
             ->where('period', $period)
             ->orderByDesc('sequence')
             ->first();
     }
 
+    /** Everything but the payload, which can be large. */
+    public const LIST_COLUMNS = [
+        'id', 'kind', 'period', 'sequence', 'status', 'attempts', 'next_attempt_at',
+        'delivered_at', 'last_status_code', 'last_response', 'created_at', 'updated_at',
+    ];
+
     /**
-     * The newest daybook held for a month, in any state.
+     * Items the console refused that still matter: those not since replaced by
+     * a later version of the same month that did go through.
+     *
+     * The one rule for this. The delivery, the check-in and the settings page
+     * all ask here, so they never give different numbers.
+     *
+     * @return Collection<int, EdutrustPayOutbox>
      */
-    public function latestDaybookFor(string $period): ?EdutrustPayOutbox
+    public function problems(): Collection
     {
-        return EdutrustPayOutbox::query()
-            ->where('kind', 'daybook')
-            ->where('period', $period)
-            ->orderByDesc('sequence')
-            ->first();
+        $deliveredUpTo = EdutrustPayOutbox::where('status', EdutrustPayOutbox::DELIVERED)
+            ->selectRaw('kind, period, MAX(sequence) as seq')
+            ->groupBy('kind', 'period')
+            ->get()
+            ->mapWithKeys(fn ($row) => [$row->kind.'|'.$row->period => (int) $row->seq]);
+
+        // A check-in has no versions: a failed one is replaced only by a check-in
+        // delivered after it, not by an older one that went through.
+        $lastCheckIn = EdutrustPayOutbox::where('kind', 'heartbeat')->where('status', EdutrustPayOutbox::DELIVERED)->max('delivered_at');
+
+        return EdutrustPayOutbox::where('status', EdutrustPayOutbox::FAILED)
+            ->orderBy('id')
+            ->get(self::LIST_COLUMNS)
+            ->filter(fn ($row) => $row->kind === 'heartbeat'
+                ? ! $lastCheckIn || Carbon::parse($lastCheckIn)->lt($row->updated_at)
+                : ($deliveredUpTo[$row->kind.'|'.$row->period] ?? 0) < $row->sequence)
+            ->values();
     }
 
     /**
-     * The newest budget sheet held for a month, in any state.
+     * Put what the console refused, and still matters, back in the queue. A
+     * refused version that was replaced stays where it is: sent again, it would
+     * only be refused again.
      */
-    public function latestBudgetSheetFor(string $period): ?EdutrustPayOutbox
+    public function retryProblems(): int
     {
-        return EdutrustPayOutbox::query()
-            ->where('kind', 'budget_sheet')
-            ->where('period', $period)
-            ->orderByDesc('sequence')
-            ->first();
+        return EdutrustPayOutbox::whereIn('id', $this->problems()->pluck('id'))
+            ->update(['status' => EdutrustPayOutbox::PENDING, 'attempts' => 0, 'next_attempt_at' => null]);
     }
 
     /**
@@ -103,20 +145,17 @@ class OutboxService
     {
         $current = json_decode($body, true)['current_sequence'] ?? null;
 
-        if (! in_array($item->kind, ['report', 'daybook', 'budget_sheet'], true) || ! is_int($current)) {
+        if (! isset(self::SOURCES[$item->kind]) || ! is_int($current)) {
             return null;
         }
 
         try {
-            if ($item->kind === 'budget_sheet') {
-                $sheet = app(BudgetSheetExporter::class)->document($item->period, $current + 1);
+            $source = app(self::SOURCES[$item->kind]);
+            $document = $source->document($item->period, $current + 1);
 
-                return $sheet ? $this->enqueue($sheet, 'budget_sheet') : null;
-            }
-
-            return $item->kind === 'daybook'
-                ? $this->enqueue(app(DaybookExporter::class)->document($item->period, $current + 1), 'daybook')
-                : $this->enqueue(app(PeriodReportBuilder::class)->build($item->period, $current + 1));
+            // A system set up again from nothing has an empty month where the
+            // console has the real one. What the console has stands.
+            return $document === null || $source->isEmpty($document) ? null : $this->enqueue($document, $item->kind);
         } catch (\Throwable $e) {
             Log::error('EdutrustPay could not refile a conflicting month.', [
                 'period' => $item->period,
@@ -136,22 +175,42 @@ class OutboxService
     {
         $result = ['attempted' => 0, 'delivered' => 0, 'deferred' => 0, 'failed' => 0];
 
-        $due = EdutrustPayOutbox::due()->when($limit, fn ($q) => $q->limit($limit))->get();
+        // One at a time: a year of daybooks is too much to hold at once.
+        $due = EdutrustPayOutbox::due()->when($limit, fn ($q) => $q->limit($limit))->pluck('id');
 
-        foreach ($due as $item) {
+        foreach ($due as $id) {
+            if (! $item = EdutrustPayOutbox::find($id)) {
+                continue;
+            }
+
             $result['attempted']++;
 
             $outcome = $this->deliver($item);
             $result[$outcome]++;
 
-            // One dead network means the rest will fail too. Stop rather than
-            // burning every item's attempt count on the same outage.
-            if ($outcome === 'deferred' && $item->last_status_code === null) {
+            // No network, somebody else answering, a school switched off, or a
+            // console that asks to slow down: the rest will not get through
+            // either. Stop rather than burning every item's attempt count on it.
+            if ($outcome === 'deferred' && ((int) $item->last_status_code < 400 || $item->last_status_code === 429 || $item->isHeldBack())) {
                 break;
             }
         }
 
         return $result;
+    }
+
+    /**
+     * Whether this is the console saying that it holds what was sent: accepted,
+     * or duplicate, the expected outcome of a retry that succeeded the first time
+     * and lost the reply. A check-in is answered with ok.
+     *
+     * The code alone does not say it. The sign-in page of a hotspot answers 200
+     * to everything, and a month counted as delivered there was lost.
+     */
+    public static function received(Response $response, string $kind): bool
+    {
+        return in_array($response->status(), [200, 202], true)
+            && in_array($response->json('status'), $kind === 'heartbeat' ? ['ok'] : ['accepted', 'duplicate'], true);
     }
 
     /**
@@ -201,20 +260,31 @@ class OutboxService
         $status = $response->status();
         $body = (string) $response->body();
 
-        /*
-         * 202 accepted, 200 already had it. Both mean the far end is holding
-         * this month, which is all that matters — a duplicate is the expected
-         * outcome of a retry that succeeded the first time and lost the reply.
-         */
-        if (in_array($status, [200, 202], true)) {
-            $item->forceFill([
+        if (self::received($response, $item->kind)) {
+            $this->answered($item, [
                 'status' => EdutrustPayOutbox::DELIVERED,
                 'delivered_at' => now(),
                 'last_status_code' => $status,
                 'last_response' => mb_substr($body, 0, 2000),
-            ])->save();
+            ]);
 
             return 'delivered';
+        }
+
+        /*
+         * The school is switched off on the console. Nothing is wrong with what
+         * was sent, so it waits, however long that takes, and is due at every
+         * delivery: it goes as soon as the school is switched on again.
+         */
+        if ($response->json('error') === 'institution_inactive') {
+            $this->answered($item, [
+                'attempts' => 0,
+                'next_attempt_at' => null,
+                'last_status_code' => $status,
+                'last_response' => mb_substr($body, 0, 2000),
+            ]);
+
+            return 'deferred';
         }
 
         /*
@@ -223,15 +293,21 @@ class OutboxService
          * conflict. Retrying is pointless and would bury the real problem under
          * attempt counts, so it stops and stays visible.
          *
-         * 409 is the one exception: this month was already filed with different
+         * 409 is one exception: this month was already filed with different
          * figures at the same sequence, so it is refiled at the next sequence.
+         * 408 and 429 are the other: too slow, or too many in one minute. Nothing
+         * is wrong with the payload, so it waits for the next delivery. So it does
+         * when a web page says no: that is something on the way, not the console,
+         * unless it says that the payload is too large (413).
          */
-        if ($status >= 400 && $status < 500) {
-            $item->forceFill([
+        if ($status >= 400 && $status < 500 && ! in_array($status, [408, 429], true) && (is_array($response->json()) || $status === 413)) {
+            if (! $this->answered($item, [
                 'status' => EdutrustPayOutbox::FAILED,
                 'last_status_code' => $status,
                 'last_response' => mb_substr($body, 0, 2000),
-            ])->save();
+            ])) {
+                return 'deferred';
+            }
 
             Log::warning('EdutrustPay rejected a push and it will not be retried.', [
                 'outbox_id' => $item->id,
@@ -247,25 +323,65 @@ class OutboxService
             return 'failed';
         }
 
-        // 5xx or anything else: their problem, probably temporary.
+        // 5xx, or an answer that is not the console's: probably temporary.
         return $this->defer($item, $status, $body);
+    }
+
+    /**
+     * Write down what came of a delivery, if the row still holds what was sent.
+     *
+     * When the month was prepared again meanwhile, the row holds figures that no
+     * console has seen: it stays waiting, as it was queued. The next delivery
+     * sends it, and the console's own answer then makes it the next version.
+     *
+     * @param  array<string, mixed>  $outcome
+     * @return bool whether the row still holds what was sent
+     */
+    private function answered(EdutrustPayOutbox $item, array $outcome): bool
+    {
+        // flush() reads the answer from the item, whatever became of its row.
+        $item->forceFill($outcome);
+
+        $asSent = fn () => EdutrustPayOutbox::whereKey($item->id)->where('payload_hash', $item->payload_hash);
+        $asSent()->update($outcome);
+
+        // Asked again: MySQL counts a row that already said the same as not updated.
+        return $asSent()->exists();
     }
 
     /**
      * Schedule another attempt, or give up once the backoff is exhausted.
      *
+     * Only the console itself can make it give up, by failing on it each time.
+     * While nothing answers, or something on the way does, the console has not
+     * seen it: the try is not counted, and it waits for the next delivery, however
+     * long it takes. The same when the console asks to slow down.
+     *
      * @return 'deferred'|'failed'
      */
     private function defer(EdutrustPayOutbox $item, ?int $status, string $message): string
     {
+        if ($status < 500 || ! is_array(json_decode($message, true))) {
+            $this->answered($item, [
+                'attempts' => max(0, $item->attempts - 1),
+                'next_attempt_at' => null,
+                'last_status_code' => $status,
+                'last_response' => mb_substr($message, 0, 2000),
+            ]);
+
+            return 'deferred';
+        }
+
         $max = (int) config('edutrustpay.max_attempts', 12);
 
         if ($item->attempts >= $max) {
-            $item->forceFill([
+            if (! $this->answered($item, [
                 'status' => EdutrustPayOutbox::FAILED,
                 'last_status_code' => $status,
                 'last_response' => mb_substr($message, 0, 2000),
-            ])->save();
+            ])) {
+                return 'deferred';
+            }
 
             Log::error('EdutrustPay push gave up after repeated failures.', [
                 'outbox_id' => $item->id,
@@ -279,11 +395,11 @@ class OutboxService
         $schedule = (array) config('edutrustpay.backoff_minutes', [1, 5, 15, 60, 240, 720]);
         $minutes = $schedule[min($item->attempts - 1, count($schedule) - 1)] ?? end($schedule);
 
-        $item->forceFill([
+        $this->answered($item, [
             'next_attempt_at' => now()->addMinutes($minutes),
             'last_status_code' => $status,
             'last_response' => mb_substr($message, 0, 2000),
-        ])->save();
+        ]);
 
         return 'deferred';
     }

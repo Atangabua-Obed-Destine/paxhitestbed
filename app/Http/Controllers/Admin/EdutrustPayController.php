@@ -5,14 +5,16 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\EdutrustPayOutbox;
 use App\Models\EdutrustPaySetting;
+use App\Services\EdutrustPay\ConnectionCheck;
+use App\Services\EdutrustPay\LastRuns;
+use App\Services\EdutrustPay\OutboxService;
+use App\Services\EdutrustPay\PeriodReportBuilder;
 use App\Services\EdutrustPay\SchedulerPulse;
 use App\Services\EdutrustPay\SettingsResolver;
-use EdutrustPay\Contract\Capability;
+use App\Services\EdutrustPay\UpdateCheck;
 use EdutrustPay\Contract\ContractVersion;
-use EdutrustPay\Contract\Signer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
-use Illuminate\Support\Facades\Http;
 
 /**
  * The EdutrustPay connection settings screen.
@@ -51,7 +53,7 @@ class EdutrustPayController extends Controller
         $this->middleware('permission:edutrustpay-test', ['only' => ['test', 'sendNow']]);
     }
 
-    public function index(SettingsResolver $resolver)
+    public function index(SettingsResolver $resolver, OutboxService $outbox)
     {
         $data['title'] = $this->title;
         $data['route'] = $this->route;
@@ -64,27 +66,30 @@ class EdutrustPayController extends Controller
         $data['resolved'] = $resolver->resolve();
 
         $data['capabilities'] = (array) config('edutrustpay.capabilities', []);
-        $data['notDeclared'] = array_diff(Capability::all(), $data['capabilities']);
+        $data['notDeclared'] = PeriodReportBuilder::notSent();
         $data['contractVersion'] = ContractVersion::CURRENT;
+
+        $data['forgotten'] = app(UpdateCheck::class)->forgotten();
 
         // Is it sending? The scheduler, the queue and what the console answered.
         $data['reporting'] = $resolver->isReporting();
-        $data['scheduler'] = SchedulerPulse::state();
-        $data['schedulerSeen'] = SchedulerPulse::lastSeen();
+        ['state' => $data['scheduler'], 'by' => $data['schedulerBy'], 'seen' => $data['schedulerSeen']] = SchedulerPulse::reporting();
         $data['schedulerSetup'] = $this->schedulerSetup();
         $data['lastDelivered'] = EdutrustPayOutbox::where('status', EdutrustPayOutbox::DELIVERED)->max('delivered_at');
         $data['waiting'] = EdutrustPayOutbox::where('status', EdutrustPayOutbox::PENDING)->count();
-        $data['problems'] = $this->problems();
-        $data['recent'] = EdutrustPayOutbox::orderByDesc('updated_at')->orderByDesc('id')->limit(8)->get(self::LIST_COLUMNS);
+        // Something did answer, and it did not take it: say what.
+        $data['waitingFor'] = EdutrustPayOutbox::where('status', EdutrustPayOutbox::PENDING)->whereNotNull('last_status_code')
+            ->where('last_status_code', '!=', 429)->orderByDesc('updated_at')->first(OutboxService::LIST_COLUMNS);
+        $data['problems'] = $outbox->problems();
+        $data['recent'] = EdutrustPayOutbox::orderByDesc('updated_at')->orderByDesc('id')->limit(8)->get(OutboxService::LIST_COLUMNS);
+
+        // How each nightly job went, and what could not be prepared.
+        $data['jobs'] = collect(LastRuns::JOBS)->map(fn ($command, $job) => LastRuns::of($job));
+        $data['leftOutThisMonth'] = LastRuns::leftOutThisMonth();
+        $data['remarks'] = $data['jobs']->pluck('remarks')->flatten()->filter()->values()->all();
 
         return view($this->view . '.index', $data);
     }
-
-    /** Everything but the payload, which can be large. */
-    private const LIST_COLUMNS = [
-        'id', 'kind', 'period', 'sequence', 'status', 'attempts', 'next_attempt_at',
-        'delivered_at', 'last_status_code', 'last_response', 'created_at', 'updated_at',
-    ];
 
     /**
      * Send everything now: the same jobs the scheduler runs each night, run on
@@ -95,7 +100,7 @@ class EdutrustPayController extends Controller
      * scheduler: nothing goes out again until someone presses this again, or
      * the scheduler is set up.
      */
-    public function sendNow(SettingsResolver $resolver)
+    public function sendNow(SettingsResolver $resolver, OutboxService $outbox)
     {
         if (! $resolver->isReporting()) {
             return back()->with('error', 'Nothing was sent: reporting is switched off or the connection details are incomplete. Fill them in, tick "Send reports for this institution" and save.');
@@ -108,15 +113,15 @@ class EdutrustPayController extends Controller
         // back-off wait. Items the console refused are tried once more too,
         // unless a later version of the same month has already gone through.
         EdutrustPayOutbox::where('status', EdutrustPayOutbox::PENDING)->update(['next_attempt_at' => null]);
-        EdutrustPayOutbox::whereIn('id', $this->problems()->pluck('id'))
-            ->update(['status' => EdutrustPayOutbox::PENDING, 'attempts' => 0, 'next_attempt_at' => null]);
+        $outbox->retryProblems();
 
+        // The same months the nightly jobs look at.
         $steps = [
-            ['Monthly reports, last 3 months', 'edutrustpay:report', ['--months' => 3]],
-            ['Daybooks, last 3 months', 'edutrustpay:daybook', ['--months' => 3]],
-            ['Budget sheets, last 3 months', 'edutrustpay:budget-sheet', ['--months' => 3]],
+            ['Monthly reports, every month', 'edutrustpay:report', LastRuns::NIGHTLY],
+            ['Daybooks, every month', 'edutrustpay:daybook', LastRuns::NIGHTLY],
+            ['Budget sheets, every month', 'edutrustpay:budget-sheet', LastRuns::NIGHTLY],
             ['Check-in', 'edutrustpay:heartbeat', []],
-            ['Delivery to the console', 'edutrustpay:flush', []],
+            ['Delivery to the console', 'edutrustpay:flush', ['--only-deliver' => true]],
         ];
 
         $results = [];
@@ -138,8 +143,8 @@ class EdutrustPayController extends Controller
         }
 
         $delivered = EdutrustPayOutbox::where('status', EdutrustPayOutbox::DELIVERED)->where('delivered_at', '>=', $started)->get(['kind', 'period']);
-        $waiting = EdutrustPayOutbox::where('status', EdutrustPayOutbox::PENDING)->orderBy('id')->get(self::LIST_COLUMNS);
-        $problems = $this->problems();
+        $waiting = EdutrustPayOutbox::where('status', EdutrustPayOutbox::PENDING)->orderBy('id')->get(OutboxService::LIST_COLUMNS);
+        $problems = $outbox->problems();
 
         // The delivery job itself succeeds when it merely defers; say plainly
         // that nothing got through.
@@ -149,8 +154,12 @@ class EdutrustPayController extends Controller
 
         $stepFailed = collect($results)->contains('ok', false);
 
-        if ($waiting->isNotEmpty()) {
-            $message = 'The console could not be reached: ' . $waiting->count() . ' item(s) are waiting here. ' . self::explain($waiting->first());
+        $slowed = $waiting->contains('last_status_code', 429);
+
+        if ($slowed) {
+            $message = $delivered->count() . ' item(s) were delivered. The console takes so many a minute, so ' . $waiting->count() . ' more are waiting here: they go with the next hourly delivery, or press the button again in a minute.';
+        } elseif ($waiting->isNotEmpty()) {
+            $message = ($waiting->first()->isHeldBack() ? 'The console takes nothing from here now: ' : 'The console could not be reached: ') . $waiting->count() . ' item(s) are waiting here. ' . self::explain($waiting->first());
         } elseif ($problems->isNotEmpty()) {
             $message = 'The console refused ' . $problems->count() . ' item(s): ' . self::explain($problems->first());
         } elseif ($stepFailed) {
@@ -163,36 +172,11 @@ class EdutrustPayController extends Controller
             $message = 'Done. Delivered to the console: ' . ($sent ?: 'nothing new') . '. Months that had not changed since they were last sent were not sent again; the console already has them.';
         }
 
-        $ok = $waiting->isEmpty() && $problems->isEmpty() && ! $stepFailed;
+        $ok = $slowed ? $problems->isEmpty() : $waiting->isEmpty() && $problems->isEmpty() && ! $stepFailed;
 
         return back()
             ->with($ok ? 'success' : 'error', $message)
             ->with('etp_run', ['ok' => $ok, 'message' => $message, 'at' => $started->toDateTimeString(), 'steps' => $results]);
-    }
-
-    /**
-     * Items the console refused that still matter: those not since replaced by
-     * a later version of the same month that did go through.
-     */
-    private function problems()
-    {
-        $deliveredUpTo = EdutrustPayOutbox::where('status', EdutrustPayOutbox::DELIVERED)
-            ->selectRaw('kind, period, MAX(sequence) as seq')
-            ->groupBy('kind', 'period')
-            ->get()
-            ->mapWithKeys(fn ($row) => [$row->kind . '|' . $row->period => (int) $row->seq]);
-
-        // A check-in has no versions: a failed one is replaced only by a check-in
-        // delivered after it, not by an older one that went through.
-        $lastCheckIn = EdutrustPayOutbox::where('kind', 'heartbeat')->where('status', EdutrustPayOutbox::DELIVERED)->max('delivered_at');
-
-        return EdutrustPayOutbox::where('status', EdutrustPayOutbox::FAILED)
-            ->orderBy('id')
-            ->get(self::LIST_COLUMNS)
-            ->filter(fn ($row) => $row->kind === 'heartbeat'
-                ? ! $lastCheckIn || \Carbon\Carbon::parse($lastCheckIn)->lt($row->updated_at)
-                : ($deliveredUpTo[$row->kind . '|' . $row->period] ?? 0) < $row->sequence)
-            ->values();
     }
 
     public static function kindLabel(?string $kind): string
@@ -215,7 +199,7 @@ class EdutrustPayController extends Controller
         }
 
         if ($item->last_status_code === null) {
-            return $item->attempts > 0
+            return $item->last_response !== null
                 ? 'No answer from the console (no internet, or the console address is wrong). It stays here and is tried again on the next delivery, so nothing is lost.'
                 : 'Not tried yet.';
         }
@@ -239,7 +223,9 @@ class EdutrustPayController extends Controller
             }
         }
 
-        if ($item->last_status_code === 401) {
+        if ($item->isHeldBack()) {
+            $said .= ' ' . OutboxService::WAITS_FOR_THAT;
+        } elseif ($item->last_status_code === 401) {
             $said = 'The key id or secret is wrong, or the key was replaced on the console.';
         }
 
@@ -250,7 +236,11 @@ class EdutrustPayController extends Controller
 
             return 'HTTP ' . $item->last_status_code . ': ' . (in_array((int) $item->last_status_code, [404, 405], true)
                 ? 'Nothing at ' . $address . ' answers as the EdutrustPay console: another website replied. Check the Console address below. It must be the console\'s own address, such as https://edutrustpay.innovakickstarter.com, with nothing after it, and the key must have been issued on that same console.'
-                : $address . ' answered with a web page instead of the EdutrustPay console. Check the Console address below.');
+                : $address . ' answered with a web page instead of the EdutrustPay console. If this internet connection asks to sign in first, as a hotspot does, sign in. If not, check the Console address below.');
+        }
+
+        if ((int) $item->last_status_code < 300) {
+            return 'HTTP ' . $item->last_status_code . ': The answer is not one the EdutrustPay console gives. Check the Console address below.';
         }
 
         return 'HTTP ' . $item->last_status_code . ': ' . mb_substr((string) ($said ?: $item->last_response), 0, 300);
@@ -340,11 +330,11 @@ class EdutrustPayController extends Controller
          */
         if (filled($data['secret'] ?? null)) {
             $setting->secret_ciphertext = $data['secret'];
+        }
 
-            // A new secret invalidates whatever the last test proved.
-            $setting->last_tested_at = null;
-            $setting->last_test_ok = null;
-            $setting->last_test_message = null;
+        // The last test was of another key, reference or address.
+        if ($setting->isDirty(['endpoint', 'institution_ref', 'key_id', 'secret_ciphertext'])) {
+            $setting->fill(['last_tested_at' => null, 'last_test_ok' => null, 'last_test_message' => null]);
         }
 
         $setting->save();
@@ -354,17 +344,7 @@ class EdutrustPayController extends Controller
             ->with('success', 'Settings saved. Use "Test connection" to confirm the credentials work.');
     }
 
-    /**
-     * Prove the credentials work, from here, now.
-     *
-     * A heartbeat rather than a report: it carries no figures, is signed exactly
-     * as a report is, and is a useful thing to have sent anyway — it tells the
-     * body this institution is alive.
-     *
-     * This catches the most likely real failure, which is a key rotated on the
-     * platform and never updated here. Nothing else notices until month end,
-     * when the reports start bouncing.
-     */
+    /** Prove the credentials work, from here, now, and say whose they are. */
     public function test(SettingsResolver $resolver)
     {
         $settings = $resolver->resolve();
@@ -373,36 +353,9 @@ class EdutrustPayController extends Controller
             return back()->with('error', 'Nothing to test yet — set the console address, institution reference, key id and secret first.');
         }
 
-        $body = json_encode(['note' => 'Connection test from the institution settings screen.']);
-        $timestamp = gmdate('Y-m-d\TH:i:s\Z');
+        $answer = ConnectionCheck::run($settings, ConnectionCheck::FROM_THE_PAGE);
 
-        try {
-            $response = Http::withHeaders([
-                'X-Edutrust-Key-Id' => $settings['key_id'],
-                'X-Edutrust-Timestamp' => $timestamp,
-                'X-Edutrust-Signature' => Signer::signRaw($body, $timestamp, $settings['secret']),
-                'Accept' => 'application/json',
-            ])->withBody($body, 'application/json')
-                ->timeout(15)
-                ->post(rtrim($settings['endpoint'], '/') . '/api/v1/heartbeat');
-        } catch (\Throwable $e) {
-            return $this->recordTest(false, 'Could not reach ' . $settings['endpoint'] . '. Reports queue locally and retry, so this is not necessarily a problem with the credentials.');
-        }
-
-        if ($response->successful()) {
-            return $this->recordTest(true, 'Accepted by ' . $settings['endpoint'] . '. A heartbeat was recorded against this institution.');
-        }
-
-        if ($response->status() === 401) {
-            /*
-             * The console answers an unknown key and a bad signature
-             * identically, on purpose, so live key ids cannot be enumerated.
-             * Say what to check rather than guessing which it was.
-             */
-            return $this->recordTest(false, 'Rejected. The key id or secret is wrong, or the key has been rotated or revoked on the platform. Ask the operator to reissue and paste the new values here.');
-        }
-
-        return $this->recordTest(false, 'Unexpected response (HTTP ' . $response->status() . ') from ' . $settings['endpoint'] . '.');
+        return $this->recordTest($answer['ok'], $answer['message']);
     }
 
     private function recordTest(bool $ok, string $message)

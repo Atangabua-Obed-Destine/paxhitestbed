@@ -70,31 +70,35 @@ class Kernel extends ConsoleKernel
          * console. Nothing reaches in here: outbound HTTPS only, no inbound
          * endpoint, no tunnel.
          *
-         * Three separate jobs on purpose:
+         * Separate jobs on purpose:
          *
-         *   report     builds last month once the books have had time to settle
+         *   report, daybook and budget-sheet
+         *              look at every month and prepare the ones that changed
          *   flush      delivers whatever is waiting, often, because this site's
-         *              connectivity comes and goes
+         *              connectivity comes and goes, and prepares again what could
+         *              not be prepared in the night
          *   heartbeat  says "still here" on the days there is nothing to send,
          *              without which a quiet month and a dead server look
          *              identical from the console
          *
-         * All three are no-ops unless EDUTRUSTPAY_ENABLED is true, so leaving
+         * All are no-ops unless EDUTRUSTPAY_ENABLED is true, so leaving
          * them scheduled on an unconfigured install costs nothing.
          */
-        // Daily, not monthly: it files any month not yet filed and refiles any
-        // recent month whose books have since changed. Unchanged months are
-        // skipped, so running it often costs nothing.
-        $schedule->command('edutrustpay:report --months=3')
+        // Daily, not monthly: each looks at every month already sent, and at
+        // this school year and the last, and sends again what has changed since.
+        // Unchanged months are skipped. --to-date adds the month in progress, so
+        // the console shows this month's money up to last night, as still open.
+        // What could not be prepared is tried again by the delivery, below.
+        $schedule->command('edutrustpay:report --months=3 --to-date')
                 ->dailyAt('03:00')
                 ->withoutOverlapping();
 
         // Its own job, so a large daybook failing cannot hold the report back.
-        $schedule->command('edutrustpay:daybook --months=3')
+        $schedule->command('edutrustpay:daybook --months=3 --to-date')
                 ->dailyAt('03:15')
                 ->withoutOverlapping();
 
-        $schedule->command('edutrustpay:budget-sheet --months=3')
+        $schedule->command('edutrustpay:budget-sheet --months=3 --to-date')
                 ->dailyAt('03:30')
                 ->withoutOverlapping();
 
