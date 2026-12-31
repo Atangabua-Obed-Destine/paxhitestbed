@@ -304,7 +304,7 @@ class ActionNames
         activity-setting|Assistant setting|settings
         editor|Picture for a text|settings
         notice|Notices|website
-        equipment|Equipment loans|other
+        equipment|Stores and property|other
         library|Library desk|other
         book-list|Books|other
         issue-return|Book loans|other

@@ -157,7 +157,8 @@ class LoanDesk
             'state' => $item->state,
             'state_label' => $item->stateLabel(),
             'desk' => optional($item->desk)->name,
-            'lendable' => $item->state === Item::ACTIVE && !$loan,
+            'lendable' => $item->state === Item::ACTIVE && $item->lendable && !$loan,
+            'for_loan' => (bool) $item->lendable,
             'loan' => $loan ? $this->loan($loan) : null,
         ];
     }
@@ -223,6 +224,9 @@ class LoanDesk
             }
             if ($item->state !== Item::ACTIVE) {
                 throw new DeskRefusal(__(':code is marked ":state", so it cannot be lent.', ['code' => $item->code, 'state' => $item->stateLabel()]));
+            }
+            if (!$item->lendable) {
+                throw new DeskRefusal(__(':code is school property that is not lent out. To allow it, tick "Can be lent" on its page.', ['code' => $item->code]));
             }
             $open = Loan::where('equipment_item_id', $item->id)->open()->lockForUpdate()->first();
             if ($open) {

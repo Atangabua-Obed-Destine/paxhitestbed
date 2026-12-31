@@ -1261,6 +1261,22 @@ Route::middleware(['auth:web', 'XSS', 'license'])->name('admin.')->namespace('Ad
     Route::post('library/scan-desk/return', 'LibraryScanDeskController@returnBook')->name('library.scan-desk.return');
 
     // Equipment loans: projectors, laptops and the like, lent at a desk by ID card
+    Route::get('equipment', 'PropertyController@home')->name('equipment.home');
+    Route::get('equipment/guide', 'PropertyController@guide')->name('equipment.guide');
+    Route::post('equipment/places/from-classrooms', 'PropertyPlaceController@fromClassrooms')->name('equipment.places.from-classrooms');
+    Route::get('equipment/places/{place}/sheet', 'PropertyPlaceController@sheet')->name('equipment.places.sheet');
+    Route::resource('equipment/places', 'PropertyPlaceController')->except(['create'])->names('equipment.places')->parameters(['places' => 'place']);
+    Route::get('equipment/move', 'PropertyMoveController@create')->name('equipment.move');
+    Route::post('equipment/move', 'PropertyMoveController@store')->name('equipment.move.store');
+    Route::get('equipment/repairs', 'PropertyRepairController@index')->name('equipment.repairs.index');
+    Route::get('equipment/repairs/new', 'PropertyRepairController@create')->name('equipment.repairs.create');
+    Route::post('equipment/repairs', 'PropertyRepairController@store')->name('equipment.repairs.store');
+    Route::post('equipment/repairs/{repair}/finish', 'PropertyRepairController@finish')->name('equipment.repairs.finish');
+    Route::get('equipment/import', 'PropertyImportController@form')->name('equipment.import');
+    Route::get('equipment/import/empty-file', 'PropertyImportController@template')->name('equipment.import.template');
+    Route::post('equipment/import/check', 'PropertyImportController@check')->name('equipment.import.check');
+    Route::post('equipment/import/save', 'PropertyImportController@save')->name('equipment.import.save');
+    Route::get('equipment/items/export', 'EquipmentItemController@export')->name('equipment.items.export');
     Route::get('equipment/desk', 'EquipmentDeskController@desk')->name('equipment.desk');
     Route::post('equipment/desk/scan', 'EquipmentDeskController@scan')->name('equipment.desk.scan');
     Route::post('equipment/desk/lend', 'EquipmentDeskController@lend')->name('equipment.desk.lend');

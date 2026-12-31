@@ -422,6 +422,19 @@ class Anonymiser
             }
         }
 
+        // Property: who sold it, who repairs it and what was noted often names a person.
+        foreach ([
+            'equipment_items' => ['notes', 'supplier'], 'equipment_places' => ['notes'], 'equipment_moves' => ['reason'],
+            'equipment_repairs' => ['sent_to', 'result_note'], 'equipment_loans' => ['purpose_detail', 'return_note', 'follow_up_note'],
+        ] as $t => $columns) {
+            if (Schema::hasTable($t)) {
+                DB::table($t)->update(array_fill_keys($columns, null));
+            }
+        }
+        if (Schema::hasTable('equipment_repairs')) {
+            DB::table('equipment_repairs')->update(['problem' => 'Does not work']);
+        }
+
         // The files themselves are never copied, so nothing may point at them.
         foreach ([
             'payment_receipts' => 'receipt_file', 'platform_fee_payments' => 'receipt_path', 'payment_plan_payments' => 'receipt_path',

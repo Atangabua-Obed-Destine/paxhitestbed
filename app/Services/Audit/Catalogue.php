@@ -358,7 +358,10 @@ class Catalogue
         e_books|e-book|other
         e_book_categories|e-book category|other
         e_book_reviews|e-book review|other|r
-        equipment_items|equipment|other
+        equipment_items|property item|other
+        equipment_places|room or lab|other
+        equipment_moves|property move|other
+        equipment_repairs|repair|other
         equipment_loans|equipment loan|other
         equipment_desks|lending desk|other
         loan_desk_settings|lending desk setting|other

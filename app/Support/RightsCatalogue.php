@@ -403,9 +403,9 @@ class RightsCatalogue
             ]],
 
             'campus' => ['Campus services', 'fas fa-building', [
-                ['Equipment loans', 'equipment', [
+                ['Stores and property', 'equipment', [
                     'equipment-desk' => 'Lend and take back',
-                    'equipment-manage' => 'Manage equipment and desks',
+                    'equipment-manage' => 'Manage property, rooms, repairs and desks',
                 ]],
                 ['Items given out', 'item-issue', [
                     'item-issue-action' => 'Give out and take back',

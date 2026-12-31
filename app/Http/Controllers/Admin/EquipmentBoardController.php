@@ -37,7 +37,7 @@ class EquipmentBoardController extends Controller
             ->when($deskId, fn ($q) => $q->where('desk_id', $deskId))
             ->orderByDesc('returned_at')->get();
 
-        $items = Item::where('state', Item::ACTIVE)->when($deskId, fn ($q) => $q->where('desk_id', $deskId));
+        $items = Item::where('state', Item::ACTIVE)->where('lendable', true)->when($deskId, fn ($q) => $q->where('desk_id', $deskId));
         $itemCount = (clone $items)->count();
         $outIds = Loan::open()->pluck('equipment_item_id')->all();
         $onShelf = (clone $items)->whereNotIn('id', $outIds)->count();
@@ -69,7 +69,10 @@ class EquipmentBoardController extends Controller
         $loans = Loan::with('desk', 'lender', 'receiver')->where('equipment_item_id', $item->id)->orderByDesc('lent_at')->get();
 
         return view('admin.equipment.history', [
-            'title' => __('History of :code', ['code' => $item->code]),
+            'title' => $item->code . ' ' . $item->name,
+            'property' => $item->load('place.keeper', 'keeper', 'fixedAsset', 'openRepair', 'openLoan'),
+            'moves' => $item->moves()->with('fromPlace', 'toPlace', 'fromKeeper', 'toKeeper', 'mover')->orderByDesc('id')->get(),
+            'repairs' => $item->repairs()->with('opener', 'closer')->orderByDesc('id')->get(),
             'subject' => ['kind' => 'item', 'item' => $item, 'card' => $this->desk->item($item)],
             'rows' => $this->historyRows($loans),
         ]);

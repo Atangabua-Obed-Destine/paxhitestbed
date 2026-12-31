@@ -6,7 +6,7 @@
     <div class="page-wrapper">
         <div class="eq-head">
             <div>
-                <h4 class="eq-title">{{ __('Equipment desk') }}</h4>
+                <h4 class="eq-title">{{ __('Lend and take back') }}</h4>
                 <p class="eq-sub">{{ __('Scan the borrower\'s ID card and the item\'s sticker, in any order. Scan an item that is out to check it in.') }}</p>
             </div>
             <div class="eq-head-side">
@@ -22,11 +22,12 @@
                 @endif
                 @canany(['equipment-view', 'equipment-desk', 'equipment-manage'])
                 <a class="eq-btn eq-btn-ghost eq-btn-sm" href="{{ route('admin.equipment.board') }}">{{ __('Out right now') }}</a>
-                <a class="eq-btn eq-btn-ghost eq-btn-sm" href="{{ route('admin.equipment.items.index') }}">{{ __('Equipment list') }}</a>
+                <a class="eq-btn eq-btn-ghost eq-btn-sm" href="{{ route('admin.equipment.items.index') }}">{{ __('Property list') }}</a>
                 @endcanany
             </div>
         </div>
 
+        @include('admin.equipment._guide', ['topic' => 'lend'])
         <div class="eq-desk">
             <section class="eq-card" aria-label="{{ __('Scanner') }}">
                 <div id="eq-reader" class="eq-reader" hidden></div>
@@ -140,6 +141,7 @@
         'lendTo' => __('Lend :code to :name'),
         'checkIn' => __('Check in :code'),
         'notLendable' => __(':code is marked ":state", so it cannot be lent.'),
+        'notLent' => __(':code is school property that is not lent out. To allow it, tick "Can be lent" on its page.'),
         'notForStudents' => __(':code is not marked for students. A member of staff has to borrow it.'),
         'history' => __('History'),
         'camOn' => __('Use the camera'),
@@ -216,7 +218,8 @@
         if (lending) {
             const problems = [];
             if (it.state !== 'active') problems.push(fill(T.notLendable, { code: it.code, state: it.state_label }));
-            if (p && p.type === 'student' && !it.students) problems.push(fill(T.notForStudents, { code: it.code }));
+            else if (!it.for_loan) problems.push(fill(T.notLent, { code: it.code }));
+            else if (p && p.type === 'student' && !it.students) problems.push(fill(T.notForStudents, { code: it.code }));
             const btn = $('eq-lend-btn');
             btn.disabled = !p || problems.length > 0 || (p.blockers || []).length > 0;
             btn.textContent = p ? fill(T.lendTo, { code: it.code, name: p.name }) : T.scanPerson;

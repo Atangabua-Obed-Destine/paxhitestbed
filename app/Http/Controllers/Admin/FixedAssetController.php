@@ -92,10 +92,12 @@ class FixedAssetController extends Controller
         try {
             $categories = FixedAssetCategory::active()->orderBy('name')->get();
             $departments = \App\Models\Department::orderBy('title')->get();
-            $users = \App\User::orderBy('name')->get();
+            $users = \App\User::orderBy('first_name')->orderBy('last_name')->get();
             $fiscalYears = FiscalYear::orderBy('start_date', 'desc')->get();
 
-            return view('admin.accounting.fixed-assets.create', compact('categories', 'departments', 'users', 'fiscalYears'));
+            $property = $this->propertyFor(request());
+
+            return view('admin.accounting.fixed-assets.create', compact('categories', 'departments', 'users', 'fiscalYears', 'property'));
         } catch (Exception $e) {
             Log::error('Error loading asset create form', ['exception' => $e->getMessage()]);
             return back()->with('error', __('error_loading_form'));
@@ -107,6 +109,7 @@ class FixedAssetController extends Controller
      */
     public function store(Request $request)
     {
+        $this->asTheFormSendsIt($request);
         $request->validate([
             'name' => 'required|string|max:255',
             'category_id' => 'required|exists:fixed_asset_categories,id',
@@ -152,6 +155,12 @@ class FixedAssetController extends Controller
                 $this->createPurchaseJournalEntry($asset);
             }
 
+            // Opened from the property list: these items now belong to this entry.
+            if ($ids = $this->propertyIds($request)) {
+                \App\Models\Equipment\Item::whereIn('id', $ids)->whereNull('fixed_asset_id')
+                    ->update(['fixed_asset_id' => $asset->id, 'updated_by' => auth()->id()]);
+            }
+
             DB::commit();
             return redirect()->route('admin.fixed-assets.show', $asset)
                 ->with('success', __('asset_created_successfully'));
@@ -188,7 +197,7 @@ class FixedAssetController extends Controller
         try {
             $categories = FixedAssetCategory::active()->orderBy('name')->get();
             $departments = \App\Models\Department::orderBy('title')->get();
-            $users = \App\User::orderBy('name')->get();
+            $users = \App\User::orderBy('first_name')->orderBy('last_name')->get();
 
             return view('admin.accounting.fixed-assets.edit', compact('fixedAsset', 'categories', 'departments', 'users'));
         } catch (Exception $e) {
@@ -202,6 +211,7 @@ class FixedAssetController extends Controller
      */
     public function update(Request $request, FixedAsset $fixedAsset)
     {
+        $this->asTheFormSendsIt($request);
         $request->validate([
             'name' => 'required|string|max:255',
             'category_id' => 'required|exists:fixed_asset_categories,id',
@@ -214,15 +224,11 @@ class FixedAssetController extends Controller
                 'description' => $request->description,
                 'category_id' => $request->category_id,
                 'serial_number' => $request->serial_number,
-                'model' => $request->model,
-                'manufacturer' => $request->manufacturer,
                 'location' => $request->location,
-                'department_id' => $request->department_id,
-                'custodian_id' => $request->custodian_id,
                 'warranty_expiry' => $request->warranty_expiry,
-                'notes' => $request->notes,
                 'updated_by' => auth()->id(),
-            ]);
+                // Not on the form: kept as they are unless something sends them.
+            ] + $request->only(['model', 'manufacturer', 'department_id', 'custodian_id', 'notes']));
 
             return redirect()->route('admin.fixed-assets.show', $fixedAsset)
                 ->with('success', __('asset_updated_successfully'));
@@ -487,5 +493,64 @@ class FixedAssetController extends Controller
         $asset->update(['purchase_journal_entry_id' => $journalEntry->id]);
 
         return $journalEntry;
+    }
+
+    /** The screens ask for years and a warranty date; the register keeps months. */
+    protected function asTheFormSendsIt(Request $request): void
+    {
+        if (!$request->filled('useful_life_months') && is_numeric($request->input('useful_life_years'))) {
+            $request->merge(['useful_life_months' => (int) round($request->input('useful_life_years') * 12)]);
+        }
+        if (!$request->filled('depreciation_start_date')) {
+            $request->merge(['depreciation_start_date' => $request->input('acquisition_date')]);
+        }
+        if (!$request->filled('warranty_expiry') && $request->filled('warranty_expiry_date')) {
+            $request->merge(['warranty_expiry' => $request->input('warranty_expiry_date')]);
+        }
+        if (!$request->filled('notes') && $request->isMethod('post')) {
+            $notes = collect([
+                $request->filled('vendor') ? __('Bought from: :name', ['name' => $request->input('vendor')]) : null,
+                $request->filled('insurance_policy_number') ? __('Insurance policy: :number', ['number' => $request->input('insurance_policy_number')]) : null,
+                (float) $request->input('insurance_value') > 0 ? __('Insured for: :amount', ['amount' => number_format((float) $request->input('insurance_value'))]) : null,
+            ])->filter()->implode("\n");
+            $request->merge(['notes' => $notes ?: null]);
+        }
+    }
+
+    protected function propertyIds(Request $request): array
+    {
+        if (!$request->user('web')?->can('equipment-manage')) {
+            return [];
+        }
+
+        return collect(explode(',', (string) $request->input('property')))->map(fn ($v) => (int) $v)->filter()->unique()->take(2000)->values()->all();
+    }
+
+    /** What the property list already knows about these items, to start the form with. */
+    protected function propertyFor(Request $request): ?array
+    {
+        $ids = $this->propertyIds($request);
+        $items = $ids ? \App\Models\Equipment\Item::with('place')->whereIn('id', $ids)->whereNull('fixed_asset_id')->orderBy('code')->get() : collect();
+        if ($items->isEmpty()) {
+            return null;
+        }
+        $names = $items->pluck('name')->unique();
+        $one = fn (string $key) => $items->pluck($key)->unique()->count() === 1 ? $items->first()->{$key} : null;
+        $bought = $items->pluck('bought_on')->filter()->min();
+
+        return [
+            'ids' => $items->pluck('id')->implode(','),
+            'codes' => $items->count() > 6 ? $items->first()->code . ' ... ' . $items->last()->code : $items->pluck('code')->implode(', '),
+            'count' => $items->count(),
+            'no_cost' => $items->whereNull('cost')->count(),
+            'name' => $names->take(3)->implode(', ') . ($items->count() > 1 ? ' x ' . $items->count() : ''),
+            'serial_number' => $items->count() === 1 ? $items->first()->serial_number : null,
+            'location' => $items->pluck('place_id')->unique()->count() === 1 ? optional($items->first()->place)->name : null,
+            'acquisition_date' => $bought ? $bought->format('Y-m-d') : null,
+            'acquisition_cost' => (int) round((float) $items->sum('cost')) ?: null,
+            'vendor' => $one('supplier'),
+            'warranty_expiry_date' => optional($items->pluck('warranty_until')->filter()->min())->format('Y-m-d'),
+            'description' => __('Property codes: :codes', ['codes' => $items->pluck('code')->implode(', ')]),
+        ];
     }
 }

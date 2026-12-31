@@ -24,8 +24,9 @@
             </div>
         </div>
 
+        @include('admin.equipment._guide', ['topic' => 'late'])
         <div class="eq-sum">
-            <span><b>{{ $summary['items'] }}</b> {{ trans_choice('item|items', $summary['items']) }}</span>
+            <span><b>{{ $summary['items'] }}</b> {{ trans_choice('item to lend|items to lend', $summary['items']) }}</span>
             <span><b>{{ $summary['out'] }}</b> {{ __('out') }}</span>
             <span class="{{ $summary['overdue'] ? 'late' : '' }}"><b>{{ $summary['overdue'] }}</b> {{ __('overdue') }}</span>
             <span><b>{{ $summary['shelf'] }}</b> {{ __('on the shelf') }}</span>

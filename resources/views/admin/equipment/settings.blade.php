@@ -11,6 +11,7 @@
             </div>
         </div>
 
+        @include('admin.equipment._guide', ['topic' => 'desks'])
         <div class="eq-grid2" style="align-items:start">
             <div class="eq-card">
                 <form method="post" action="{{ route('admin.equipment.settings.update') }}" class="eq-form">

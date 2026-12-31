@@ -33,13 +33,21 @@
                     <form action="{{ route('admin.fixed-assets.store') }}" method="POST">
                         @csrf
                         <div class="card-body">
+                            @if($property)
+                            <input type="hidden" name="property" value="{{ old('property', $property['ids']) }}">
+                            <div class="alert alert-info">
+                                {{ trans_choice('This entry will cover :count item from the property list: :codes.|This entry will cover :count items from the property list: :codes.', $property['count'], ['count' => $property['count'], 'codes' => $property['codes']]) }}
+                                @if($property['no_cost']) <b>{{ trans_choice(':count of them has no cost written down, so check the total.|:count of them have no cost written down, so check the total.', $property['no_cost'], ['count' => $property['no_cost']]) }}</b> @endif
+                                {{ __('Saving does not record a payment. If the purchase was entered as an expense, ask the accountant first: the cost would be counted twice.') }}
+                            </div>
+                            @endif
                             <div class="row">
                                 <!-- Basic Information -->
                                 <div class="col-md-6">
                                     <div class="form-group">
                                         <label for="name">{{ __('asset_name') }} <span class="text-danger">*</span></label>
                                         <input type="text" class="form-control @error('name') is-invalid @enderror" 
-                                               id="name" name="name" value="{{ old('name') }}" required>
+                                               id="name" name="name" value="{{ old('name', $property['name'] ?? null) }}" required>
                                         @error('name')
                                         <span class="invalid-feedback">{{ $message }}</span>
                                         @enderror
@@ -81,7 +89,7 @@
                                     <div class="form-group">
                                         <label for="serial_number">{{ __('serial_number') }}</label>
                                         <input type="text" class="form-control @error('serial_number') is-invalid @enderror" 
-                                               id="serial_number" name="serial_number" value="{{ old('serial_number') }}">
+                                               id="serial_number" name="serial_number" value="{{ old('serial_number', $property['serial_number'] ?? null) }}">
                                         @error('serial_number')
                                         <span class="invalid-feedback">{{ $message }}</span>
                                         @enderror
@@ -92,7 +100,7 @@
                                     <div class="form-group">
                                         <label for="location">{{ __('location') }}</label>
                                         <input type="text" class="form-control @error('location') is-invalid @enderror" 
-                                               id="location" name="location" value="{{ old('location') }}">
+                                               id="location" name="location" value="{{ old('location', $property['location'] ?? null) }}">
                                         @error('location')
                                         <span class="invalid-feedback">{{ $message }}</span>
                                         @enderror
@@ -109,7 +117,7 @@
                                     <div class="form-group">
                                         <label for="acquisition_date">{{ __('acquisition_date') }} <span class="text-danger">*</span></label>
                                         <input type="date" class="form-control @error('acquisition_date') is-invalid @enderror" 
-                                               id="acquisition_date" name="acquisition_date" value="{{ old('acquisition_date', date('Y-m-d')) }}" required>
+                                               id="acquisition_date" name="acquisition_date" value="{{ old('acquisition_date', $property['acquisition_date'] ?? date('Y-m-d')) }}" required>
                                         @error('acquisition_date')
                                         <span class="invalid-feedback">{{ $message }}</span>
                                         @enderror
@@ -120,7 +128,7 @@
                                     <div class="form-group">
                                         <label for="acquisition_cost">{{ __('acquisition_cost') }} (FCFA) <span class="text-danger">*</span></label>
                                         <input type="number" class="form-control @error('acquisition_cost') is-invalid @enderror" 
-                                               id="acquisition_cost" name="acquisition_cost" value="{{ old('acquisition_cost') }}" required min="0" step="1">
+                                               id="acquisition_cost" name="acquisition_cost" value="{{ old('acquisition_cost', $property['acquisition_cost'] ?? null) }}" required min="0" step="1">
                                         @error('acquisition_cost')
                                         <span class="invalid-feedback">{{ $message }}</span>
                                         @enderror
@@ -156,8 +164,6 @@
                                                 id="depreciation_method" name="depreciation_method" required>
                                             <option value="straight_line" {{ old('depreciation_method') == 'straight_line' ? 'selected' : '' }}>{{ __('straight_line') }}</option>
                                             <option value="declining_balance" {{ old('depreciation_method') == 'declining_balance' ? 'selected' : '' }}>{{ __('declining_balance') }}</option>
-                                            <option value="sum_of_years" {{ old('depreciation_method') == 'sum_of_years' ? 'selected' : '' }}>{{ __('sum_of_years') }}</option>
-                                            <option value="units_of_production" {{ old('depreciation_method') == 'units_of_production' ? 'selected' : '' }}>{{ __('units_of_production') }}</option>
                                         </select>
                                         @error('depreciation_method')
                                         <span class="invalid-feedback">{{ $message }}</span>
@@ -181,7 +187,7 @@
                                     <div class="form-group">
                                         <label for="vendor">{{ __('vendor') }}</label>
                                         <input type="text" class="form-control @error('vendor') is-invalid @enderror" 
-                                               id="vendor" name="vendor" value="{{ old('vendor') }}">
+                                               id="vendor" name="vendor" value="{{ old('vendor', $property['vendor'] ?? null) }}">
                                         @error('vendor')
                                         <span class="invalid-feedback">{{ $message }}</span>
                                         @enderror
@@ -198,7 +204,7 @@
                                     <div class="form-group">
                                         <label for="warranty_expiry_date">{{ __('warranty_expiry_date') }}</label>
                                         <input type="date" class="form-control @error('warranty_expiry_date') is-invalid @enderror" 
-                                               id="warranty_expiry_date" name="warranty_expiry_date" value="{{ old('warranty_expiry_date') }}">
+                                               id="warranty_expiry_date" name="warranty_expiry_date" value="{{ old('warranty_expiry_date', $property['warranty_expiry_date'] ?? null) }}">
                                         @error('warranty_expiry_date')
                                         <span class="invalid-feedback">{{ $message }}</span>
                                         @enderror
@@ -231,7 +237,7 @@
                                     <div class="form-group">
                                         <label for="description">{{ __('description') }}</label>
                                         <textarea class="form-control @error('description') is-invalid @enderror" 
-                                                  id="description" name="description" rows="3">{{ old('description') }}</textarea>
+                                                  id="description" name="description" rows="3">{{ old('description', $property['description'] ?? null) }}</textarea>
                                         @error('description')
                                         <span class="invalid-feedback">{{ $message }}</span>
                                         @enderror

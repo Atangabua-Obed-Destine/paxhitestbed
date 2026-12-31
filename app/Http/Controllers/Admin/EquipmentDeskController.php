@@ -31,7 +31,7 @@ class EquipmentDeskController extends Controller
     public function desk()
     {
         return view('admin.equipment.desk', [
-            'title' => __('Equipment desk'),
+            'title' => __('Lend and take back'),
             'desks' => Desk::active(),
             'lecturers' => User::where('status', '1')->orderBy('first_name')->orderBy('last_name')->get(['id', 'first_name', 'last_name', 'staff_id']),
             'dueChoices' => $this->desk->dueChoices(),

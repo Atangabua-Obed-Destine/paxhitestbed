@@ -1341,18 +1341,22 @@
         @canany(['equipment-desk', 'equipment-view', 'equipment-manage'])
         <li class="nav-item pcoded-hasmenu {{ Request::is('admin/equipment*') ? 'pcoded-trigger active' : '' }}">
             <a href="#!" class="nav-link">
-                <span class="pcoded-micon"><i class="fas fa-video"></i></span>
-                <span class="pcoded-mtext">{{ __('Equipment loans') }}</span>
+                <span class="pcoded-micon"><i class="fas fa-boxes"></i></span>
+                <span class="pcoded-mtext">{{ __('Stores and property') }}</span>
             </a>
             <ul class="pcoded-submenu">
+                <li class="{{ Request::is('admin/equipment') ? 'active' : '' }}"><a href="{{ route('admin.equipment.home') }}" class="">{{ __('Start here') }}</a></li>
+                <li class="{{ Request::is('admin/equipment/items*') || Request::is('admin/equipment/move*') || Request::is('admin/equipment/import*') || Request::is('admin/equipment/history/item*') ? 'active' : '' }}"><a href="{{ route('admin.equipment.items.index') }}" class="">{{ __('Property list') }}</a></li>
+                <li class="{{ Request::is('admin/equipment/places*') ? 'active' : '' }}"><a href="{{ route('admin.equipment.places.index') }}" class="">{{ __('Rooms and labs') }}</a></li>
                 @can('equipment-desk')
-                <li class="{{ Request::is('admin/equipment/desk*') ? 'active' : '' }}"><a href="{{ route('admin.equipment.desk') }}" class="">{{ __('Equipment desk') }}</a></li>
+                <li class="{{ Request::is('admin/equipment/desk*') ? 'active' : '' }}"><a href="{{ route('admin.equipment.desk') }}" class="">{{ __('Lend and take back') }}</a></li>
                 @endcan
-                <li class="{{ Request::is('admin/equipment/out-now*') || Request::is('admin/equipment/history*') ? 'active' : '' }}"><a href="{{ route('admin.equipment.board') }}" class="">{{ __('Out right now') }}</a></li>
-                <li class="{{ Request::is('admin/equipment/items*') ? 'active' : '' }}"><a href="{{ route('admin.equipment.items.index') }}" class="">{{ __('Equipment list') }}</a></li>
+                <li class="{{ Request::is('admin/equipment/out-now*') || Request::is('admin/equipment/history/staff*') || Request::is('admin/equipment/history/student*') ? 'active' : '' }}"><a href="{{ route('admin.equipment.board') }}" class="">{{ __('Out right now') }}</a></li>
+                <li class="{{ Request::is('admin/equipment/repairs*') ? 'active' : '' }}"><a href="{{ route('admin.equipment.repairs.index') }}" class="">{{ __('Repairs') }}</a></li>
                 @can('equipment-manage')
                 <li class="{{ Request::is('admin/equipment/settings*') ? 'active' : '' }}"><a href="{{ route('admin.equipment.settings') }}" class="">{{ __('Desk settings') }}</a></li>
                 @endcan
+                <li class="{{ Request::is('admin/equipment/guide*') ? 'active' : '' }}"><a href="{{ route('admin.equipment.guide') }}" class="">{{ __('Guide') }}</a></li>
             </ul>
         </li>
         @endcanany

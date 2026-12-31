@@ -35,7 +35,7 @@
 </div>
 
 @if($items->isEmpty())
-    <div class="empty">{{ __('There is nothing to print: no equipment that can be lent matches.') }}</div>
+    <div class="empty">{{ __('There is nothing to print: the items chosen are lost or out of service.') }}</div>
 @else
 <div class="sheet">
     @foreach($items as $item)

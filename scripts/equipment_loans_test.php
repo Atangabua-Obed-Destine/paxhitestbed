@@ -200,7 +200,7 @@ try {
     check('the Out-now board lists it', $st === 200 && str_contains($html, 'ZZLAP-02'), $st);
     [$st, $json] = $http($admin, 'POST', '/admin/equipment/desk/check-in', ['item_id' => $lap->id, 'returner' => 'staff:' . $staff->id, 'back' => ['Charger'], 'condition' => 'fine']);
     check('checking in over HTTP', $st === 200 && str_contains($json, 'back on the shelf'), $st . ' ' . substr($json, 0, 160));
-    foreach (['/admin/equipment/items' => 'ZZPRJ-01', '/admin/equipment/items/create' => 'Sticker code', '/admin/equipment/items/' . $prj->id . '/edit' => 'ZZPRJ-01',
+    foreach (['/admin/equipment/items' => 'ZZPRJ-01', '/admin/equipment/items/create' => 'First code', '/admin/equipment/items/' . $prj->id . '/edit' => 'ZZPRJ-01',
               '/admin/equipment/settings' => 'Lending desks', '/admin/equipment/history/item/' . $prj->id => 'Test projector',
               '/admin/equipment/history/student/' . $student->id => 'ZZPRJ-01', '/admin/library/scan-desk' => 'Library scan desk'] as $uri => $needle) {
         [$st, $html] = $http($admin, 'GET', $uri);
@@ -210,7 +210,7 @@ try {
     check('the sticker sheet carries a QR code and a barcode for the item', $st === 200 && str_contains($html, 'ZZPRJ-01') && substr_count($html, '<svg') >= 2 && !str_contains($html, '<?xml'), $st);
     [$st, $html] = $http($admin, 'POST', '/admin/equipment/items', ['code' => strtolower($enrol->matricule), 'name' => 'Clash', 'state' => 'active']);
     check('a sticker code that is somebody\'s matricule is refused', !Item::where('name', 'Clash')->exists());
-    $http($admin, 'POST', '/admin/equipment/items', ['code' => 'zzcam-04', 'name' => 'Test camera', 'accessories' => "Lens cap\nStrap, Strap", 'state' => 'active', 'students_may_borrow' => '1']);
+    $http($admin, 'POST', '/admin/equipment/items', ['code' => 'zzcam-04', 'name' => 'Test camera', 'accessories' => "Lens cap\nStrap, Strap", 'state' => 'active', 'lendable' => '1', 'students_may_borrow' => '1']);
     $cam = Item::where('code', 'ZZCAM-04')->first();
     check('a new item: code upper-cased, accessories one each', $cam && $cam->accessories === ['Lens cap', 'Strap'] && $cam->students_may_borrow);
 

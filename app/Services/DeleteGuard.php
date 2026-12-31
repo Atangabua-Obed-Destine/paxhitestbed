@@ -315,6 +315,7 @@ class DeleteGuard
             $this->add($found, DB::table($table)->where($column, $id)->count(), $one, $many);
         }
         $this->add($found, $this->libraryLoans(User::class, $id), 'library loan', 'library loans');
+        $this->add($found, DB::table('equipment_items')->where('keeper_id', $id)->whereNull('deleted_at')->count() + DB::table('equipment_places')->where('keeper_id', $id)->count(), 'room or item to answer for', 'rooms or items to answer for');
         $this->add($found, DB::table('equipment_loans')->where('borrower_type', 'staff')->where('borrower_id', $id)->count(), 'equipment loan', 'equipment loans');
         // Everything else a person did (marks typed, receipts taken) names them here.
         $this->add($found, DB::table('audit_logs')->where('user_id', $id)->where('user_type', User::class)->count(), 'recorded action', 'recorded actions');
