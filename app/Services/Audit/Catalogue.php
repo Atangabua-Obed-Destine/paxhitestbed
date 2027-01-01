@@ -364,6 +364,9 @@ class Catalogue
         equipment_repairs|repair|other
         equipment_loans|equipment loan|other
         equipment_desks|lending desk|other
+        equipment_checks|room check|other
+        equipment_check_lines|item in a room check|other
+        clearances|clearance|other
         supply_items|supply|other
         supply_stocks|supply in stock|other|r
         supply_movements|supply movement|other

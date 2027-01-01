@@ -378,7 +378,7 @@ class LoanDesk
         }
 
         return DB::transaction(function () use ($loan, $note, $by) {
-            $loan->update(['status' => Loan::LOST, 'received_by' => $by, 'return_note' => $note]);
+            $loan->update(['status' => Loan::LOST, 'lost_at' => now(), 'received_by' => $by, 'return_note' => $note]);
             Item::whereKey($loan->equipment_item_id)->update(['state' => Item::LOST, 'updated_by' => $by]);
 
             return $loan;

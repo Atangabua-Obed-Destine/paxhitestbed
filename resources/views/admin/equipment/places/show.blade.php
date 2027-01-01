@@ -8,11 +8,12 @@
         <div class="eq-head">
             <div>
                 <h4 class="eq-title">{{ $place->name }}</h4>
-                <p class="eq-sub">{{ $place->kindLabel() }} · {{ $place->keeper ? __('looked after by :name', ['name' => $place->keeper->name]) : __('nobody looks after it yet') }}{{ $place->notes ? ' · ' . $place->notes : '' }}</p>
+                <p class="eq-sub">{{ $place->kindLabel() }} · {{ $place->keeper ? __('looked after by :name', ['name' => $place->keeper->name]) : __('nobody looks after it yet') }}{{ $place->notes ? ' · ' . $place->notes : '' }} · {{ $checked ? __('last checked :date', ['date' => $checked->created_at->format('d/m/Y')]) : __('never checked') }}</p>
             </div>
             <div class="eq-head-side">
                 <a class="eq-btn eq-btn-ghost eq-btn-sm" href="{{ route('admin.equipment.places.index') }}">{{ __('All rooms') }}</a>
                 <a class="eq-btn eq-btn-ghost eq-btn-sm" target="_blank" href="{{ route('admin.equipment.places.sheet', $place->id) }}"><i class="fas fa-print"></i> {{ __('Print the room list') }}</a>
+                @if($checking)<a class="eq-btn eq-btn-ghost eq-btn-sm" href="{{ route('admin.equipment.checks.show', $checking->id) }}"><i class="fas fa-clipboard-check"></i> {{ $checking->state === 'counting' ? __('Go on with the check') : __('See the check') }}</a>@elseif($place->status)@canany(['equipment-desk', 'equipment-manage'])<form method="post" action="{{ route('admin.equipment.checks.store') }}" style="margin:0">@csrf<input type="hidden" name="place_id" value="{{ $place->id }}"><button class="eq-btn eq-btn-ghost eq-btn-sm" type="submit"><i class="fas fa-clipboard-check"></i> {{ __('Check this room') }}</button></form>@endcanany @endif
                 @can('equipment-manage')
                 <a class="eq-btn eq-btn-ghost eq-btn-sm" href="{{ route('admin.equipment.places.edit', $place->id) }}">{{ __('Edit') }}</a>
                 @if($place->status)<a class="eq-btn eq-btn-primary eq-btn-sm" href="{{ route('admin.equipment.items.create', ['place' => $place->id]) }}"><i class="fas fa-plus"></i> {{ __('Add items here') }}</a>@endif

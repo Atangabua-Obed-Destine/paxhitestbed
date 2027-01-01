@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\ClassRoom;
+use App\Models\Equipment\Check;
 use App\Models\Equipment\Item;
 use App\Models\Equipment\Move;
 use App\Models\Equipment\Place;
@@ -41,6 +42,8 @@ class PropertyPlaceController extends Controller
         return view('admin.equipment.places.show', [
             'title' => $place->name,
             'place' => $place->load('keeper'),
+            'checked' => Check::where('place_id', $place->id)->where('state', Check::APPROVED)->latest('id')->first(),
+            'checking' => Check::where('place_id', $place->id)->whereIn('state', [Check::COUNTING, Check::WAITING])->first(),
             'supplies' => auth('web')->user()->canAny(['supply-view', 'supply-store', 'supply-approve']) ? $place->supplies()->there()->with('supply')->get()->groupBy('supply_item_id')->sortBy(fn ($g) => mb_strtolower($g->first()->supply->name)) : collect(),
             'items' => $place->items()->with(['keeper', 'openLoan', 'openRepair'])->orderBy('category')->orderBy('code')->get(),
         ]);
@@ -96,7 +99,8 @@ class PropertyPlaceController extends Controller
     {
         $used = $place->items()->withTrashed()->exists()
             || Move::where('from_place_id', $place->id)->orWhere('to_place_id', $place->id)->exists()
-            || \App\Models\Supply\Movement::where('place_id', $place->id)->exists() || \App\Models\Supply\Count::where('place_id', $place->id)->exists();
+            || \App\Models\Supply\Movement::where('place_id', $place->id)->exists() || \App\Models\Supply\Count::where('place_id', $place->id)->exists()
+            || Check::where('place_id', $place->id)->exists();
         if ($used) {
             Flasher::addError(__(':room is in the history of some items, so it cannot be removed. Mark it as not in use instead.', ['room' => $place->name]), __('msg_error'));
 

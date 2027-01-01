@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Equipment\Check;
 use App\Models\Equipment\Item;
 use App\Models\Equipment\Loan;
 use App\Models\Equipment\Move;
@@ -19,7 +20,7 @@ class PropertyController extends Controller
 {
     public function __construct()
     {
-        $this->middleware('permission:equipment-view|equipment-desk|equipment-manage|supply-view|supply-request|supply-store|supply-approve|shop-sell|shop-manage|shop-cash');
+        $this->middleware('permission:equipment-view|equipment-desk|equipment-manage|supply-view|supply-request|supply-store|supply-approve|shop-sell|shop-manage|shop-cash|clearance-view|clearance-give|clearance-manage');
     }
 
     public function home()
@@ -42,6 +43,7 @@ class PropertyController extends Controller
             'items' => \App\Models\Shop\Product::where('status', true)->count(),
             'not_ready' => $me->canAny(['shop-manage', 'shop-cash']) ? \App\Services\Shop\Shop::notReady() : null,
         ] : null;
+        $supplies['clearance'] = $me->canAny(['clearance-view', 'clearance-give', 'clearance-manage']) ? count(app(\App\Services\Clearance\Clearances::class)->goneWithThings()) : null;
         if (!$supplies['property']) {
             return view('admin.equipment.home', $supplies + ['title' => __('Stores and property')]);
         }
@@ -59,6 +61,8 @@ class PropertyController extends Controller
                 ->where(fn ($q) => $q->whereNull('place_id')->orWhereHas('place', fn ($p) => $p->whereNull('keeper_id')))->count(),
             'follow' => Loan::where('follow_up', true)->whereNull('follow_up_cleared_at')->count(),
             'lost' => Item::where('state', Item::LOST)->count(),
+            'checks' => Check::where('state', Check::WAITING)->count(),
+            'unchecked' => RoomCheckController::rooms()->filter(fn ($p) => $p->items_count && !$p->last_check?->gt(now()->subYear()))->count(),
         ];
 
         // Ticked off by what is really in the system, not by clicking.

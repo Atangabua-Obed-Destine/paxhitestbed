@@ -1260,6 +1260,27 @@ Route::middleware(['auth:web', 'XSS', 'license'])->name('admin.')->namespace('Ad
     // Equipment loans: projectors, laptops and the like, lent at a desk by ID card
     Route::get('equipment', 'PropertyController@home')->name('equipment.home');
     Route::get('equipment/guide', 'PropertyController@guide')->name('equipment.guide');
+    Route::get('equipment/reports', 'PropertyReportController@show')->name('equipment.reports');
+    // Checking a room against its list, by scanning the stickers
+    Route::prefix('equipment/checks')->name('equipment.checks.')->group(function () {
+        Route::get('/', 'RoomCheckController@index')->name('index');
+        Route::post('/', 'RoomCheckController@store')->name('store');
+        Route::get('{check}', 'RoomCheckController@show')->whereNumber('check')->name('show');
+        Route::post('{check}/scan', 'RoomCheckController@scan')->name('scan');
+        Route::post('{check}/lines/{line}', 'RoomCheckController@tick')->name('tick');
+        Route::post('{check}/lines/{line}/condition', 'RoomCheckController@condition')->name('condition');
+        Route::post('{check}/hand-in', 'RoomCheckController@handIn')->name('hand-in');
+        Route::post('{check}/decide', 'RoomCheckController@decide')->name('decide');
+        Route::delete('{check}', 'RoomCheckController@destroy')->name('destroy');
+    });
+    // People who leave: what they still have, and the paper that lets them go
+    Route::prefix('equipment/clearance')->name('equipment.clearance.')->group(function () {
+        Route::get('/', 'ClearanceController@index')->name('index');
+        Route::get('paper/{clearance}', 'ClearanceController@paper')->whereNumber('clearance')->name('paper');
+        Route::post('undo/{clearance}', 'ClearanceController@undo')->whereNumber('clearance')->name('undo');
+        Route::get('{type}/{id}', 'ClearanceController@person')->whereIn('type', ['staff', 'student'])->whereNumber('id')->name('person');
+        Route::post('{type}/{id}', 'ClearanceController@store')->whereIn('type', ['staff', 'student'])->whereNumber('id')->name('store');
+    });
     Route::post('equipment/places/from-classrooms', 'PropertyPlaceController@fromClassrooms')->name('equipment.places.from-classrooms');
     Route::get('equipment/places/{place}/sheet', 'PropertyPlaceController@sheet')->name('equipment.places.sheet');
     Route::resource('equipment/places', 'PropertyPlaceController')->except(['create'])->names('equipment.places')->parameters(['places' => 'place']);

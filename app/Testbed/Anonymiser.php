@@ -426,6 +426,7 @@ class Anonymiser
         foreach ([
             'equipment_items' => ['notes', 'supplier'], 'equipment_places' => ['notes'], 'equipment_moves' => ['reason'],
             'equipment_repairs' => ['sent_to', 'result_note'], 'equipment_loans' => ['purpose_detail', 'return_note', 'follow_up_note'],
+            'equipment_checks' => ['note', 'decision_note'], 'equipment_check_lines' => ['where_now'], 'clearances' => ['note', 'allowed_because', 'undo_reason'],
             'supply_items' => ['notes'], 'supply_movements' => ['collected_by', 'reason'], 'supply_requests' => ['decision_note'],
             'supply_deliveries' => ['reference', 'notes'], 'supply_counts' => ['note', 'decision_note'], 'supply_count_lines' => ['reason'],
             'shop_sales' => ['buyer_name', 'reference'], 'shop_tills' => ['close_note', 'receive_note'],

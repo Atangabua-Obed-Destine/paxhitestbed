@@ -422,6 +422,10 @@ class RightsCatalogue
                     'shop-manage' => 'Items, prices, late returns, damaged and missing items of events, see all sales',
                     'shop-cash' => 'Receive the money of a closed till',
                 ]],
+                ['Clearance', 'clearance', [
+                    'clearance-give' => 'Give clearance to somebody with nothing left',
+                    'clearance-manage' => 'Clear somebody with things still open, cancel a clearance',
+                ]],
                 ['Suppliers', 'item-supplier', []],
                 ['Hostels', 'hostel', []],
                 ['Hostel rooms', 'hostel-room', []],

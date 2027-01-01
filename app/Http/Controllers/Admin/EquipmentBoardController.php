@@ -78,6 +78,7 @@ class EquipmentBoardController extends Controller
             'title' => $item->code . ' ' . $item->name,
             'property' => $item->load('place.keeper', 'keeper', 'fixedAsset', 'openRepair', 'openLoan'),
             'moves' => $item->moves()->with('fromPlace', 'toPlace', 'fromKeeper', 'toKeeper', 'mover')->orderByDesc('id')->get(),
+            'seen' => \App\Models\Equipment\CheckLine::with('check.place', 'seer')->where('equipment_item_id', $item->id)->whereNotNull('seen_at')->latest('seen_at')->first(),
             'repairs' => $item->repairs()->with('opener', 'closer')->orderByDesc('id')->get(),
             'subject' => ['kind' => 'item', 'item' => $item, 'card' => $this->desk->item($item)],
             'rows' => $this->historyRows($loans),

@@ -292,6 +292,7 @@ class DeleteGuard
         $this->add($found, DB::table('supply_movements')->where('kind', 'issue')->where('to_type', 'student')->where('to_id', $id)->count(), 'supply received', 'supplies received');
         $this->add($found, DB::table('shop_sales')->where('buyer_type', 'student')->where('buyer_id', $id)->count(), 'shop receipt', 'shop receipts');
         $this->add($found, DB::table('shop_sheets')->where('holder_type', 'student')->where('holder_id', $id)->count(), 'sheet of items taken to sell', 'sheets of items taken to sell');
+        $this->add($found, DB::table('clearances')->where('person_type', 'student')->where('person_id', $id)->count(), 'clearance', 'clearances');
 
         return $found;
     }
@@ -325,6 +326,8 @@ class DeleteGuard
         $this->add($found, DB::table('supply_movements')->where('to_type', 'staff')->where('to_id', $id)->count() + DB::table('supply_requests')->where('asked_by', $id)->count(), 'supplies request or issue', 'supplies requests or issues');
         $this->add($found, DB::table('shop_sales')->where('buyer_type', 'staff')->where('buyer_id', $id)->count(), 'shop receipt', 'shop receipts');
         $this->add($found, DB::table('shop_sheets')->where(fn ($q) => $q->where('given_by', $id)->orWhere(fn ($w) => $w->where('holder_type', 'staff')->where('holder_id', $id)))->count(), 'sheet of items given out to sell', 'sheets of items given out to sell');
+        $this->add($found, DB::table('clearances')->where(fn ($q) => $q->where('given_by', $id)->orWhere(fn ($w) => $w->where('person_type', 'staff')->where('person_id', $id)))->count(), 'clearance', 'clearances');
+        $this->add($found, DB::table('equipment_checks')->where('counted_by', $id)->orWhere('decided_by', $id)->count(), 'room check', 'room checks');
         // Everything else a person did (marks typed, receipts taken) names them here.
         $this->add($found, DB::table('audit_logs')->where('user_id', $id)->where('user_type', User::class)->count(), 'recorded action', 'recorded actions');
 

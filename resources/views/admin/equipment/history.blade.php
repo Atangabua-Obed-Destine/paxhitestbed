@@ -40,6 +40,7 @@
                         __('Date bought') => optional($i->bought_on)->format('d/m/Y'), __('Bought from') => $i->supplier,
                         __('Cost') => $manage && $i->cost !== null ? number_format($i->cost) . ' FCFA' : null,
                         __('Warranty until') => $i->warranty_until ? $i->warranty_until->format('d/m/Y') . ($i->warranty_until->isPast() ? ' (' . __('over') . ')' : '') : null,
+                        __('Last seen in a room check') => $seen ? $seen->seen_at->format('d/m/Y') . ', ' . $seen->check?->place?->name : null,
                         __('Asset register') => optional($i->fixedAsset)->asset_code, __('Notes') => $i->notes,
                     ]) as $k => $v)<div><dt>{{ $k }}</dt><dd>{{ $v }}</dd></div>@endforeach
                 </dl>

@@ -29,7 +29,7 @@ class Loan extends Model
         'desk_id', 'lent_at', 'due_at', 'lent_by', 'accessories_out', 'returned_at', 'returned_by_type',
         'returned_by_id', 'received_by', 'return_condition', 'accessories_back', 'return_note', 'status',
         'follow_up', 'follow_up_cleared_at', 'follow_up_cleared_by', 'follow_up_note', 'mailbox_thread_id',
-        'reminders_sent', 'last_reminded_at', 'charge_amount', 'charged_by', 'charged_at', 'charge_sale_id',
+        'reminders_sent', 'last_reminded_at', 'charge_amount', 'charged_by', 'charged_at', 'charge_sale_id', 'lost_at',
     ];
 
     protected $casts = [
@@ -43,6 +43,7 @@ class Loan extends Model
         'follow_up' => 'boolean',
         'charge_amount' => 'float',
         'charged_at' => 'datetime',
+        'lost_at' => 'datetime',
     ];
 
     public function item()

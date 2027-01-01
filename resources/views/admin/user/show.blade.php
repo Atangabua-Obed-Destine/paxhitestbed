@@ -29,6 +29,9 @@
                                 @if(isset($row->staff_id))
                                 <p class="mb-0 text-muted">#{{ $row->staff_id }}</p>
                                 @endif
+                                @canany(['clearance-view', 'clearance-give', 'clearance-manage'])
+                                <p class="mb-0"><a href="{{ route('admin.equipment.clearance.person', ['staff', $row->id]) }}"><i class="fas fa-user-check" aria-hidden="true"></i> {{ __('Clearance: what they still have') }}</a></p>
+                                @endcanany
                                 @can('audit-log-view')
                                 <p class="mb-0"><a href="{{ route('admin.audit-log.index', ['about' => 'staff:' . $row->id]) }}">{{ __('Who changed this record') }}</a><br><a href="{{ route('admin.audit-log.index', ['who' => 'staff:' . $row->id]) }}">{{ __('What they did in the system') }}</a></p>
                                 @endcan

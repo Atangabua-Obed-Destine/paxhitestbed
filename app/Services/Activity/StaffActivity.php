@@ -450,14 +450,20 @@ class StaffActivity
 
     protected function equipment(User $user): array
     {
-        if (!$user->can('equipment-desk') || !\Illuminate\Support\Facades\Schema::hasTable('equipment_loans')) {
+        if (!$user->canAny(['equipment-desk', 'equipment-manage']) || !\Illuminate\Support\Facades\Schema::hasTable('equipment_loans')) {
             return [];
         }
-        $n = Loan::overdue()->count();
+        $items = [];
+        if ($user->can('equipment-manage') && \Illuminate\Support\Facades\Schema::hasTable('equipment_checks')) {
+            // Their own is somebody else's to approve.
+            $n = \App\Models\Equipment\Check::where('state', 'waiting')->where('counted_by', '<>', $user->id)->count();
+            $n && $items[] = Activity::item('room_check', 'now', 'fa-clipboard-check', '#9a5b00', trans_choice('{1} 1 room check to approve|[2,*] :count room checks to approve', $n, ['count' => $n]), __('Say what happens to missing items'), __('Look'), route('admin.equipment.checks.index'), $n);
+        }
+        $n = $user->can('equipment-desk') ? Loan::overdue()->count() : 0;
 
-        return $n ? [Activity::item('equipment', 'now', 'fa-laptop', '#d92d20',
+        return array_merge($items, $n ? [Activity::item('equipment', 'now', 'fa-laptop', '#d92d20',
             trans_choice('{1} 1 item lent is overdue|[2,*] :count items lent are overdue', $n, ['count' => $n]),
-            __('Not back by the time agreed'), __('See'), route('admin.equipment.board'), $n)] : [];
+            __('Not back by the time agreed'), __('See'), route('admin.equipment.board'), $n)] : []);
     }
 
     /** A till left open, closed tills whose money waits, and shop items nearly finished. */

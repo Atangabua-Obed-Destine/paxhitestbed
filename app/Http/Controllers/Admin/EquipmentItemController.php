@@ -57,6 +57,7 @@ class EquipmentItemController extends Controller
             ->when($request->filled('desk'), fn ($q) => $q->where('desk_id', $request->input('desk')))
             ->when($request->filled('state'), fn ($q) => $q->where('state', $request->input('state')))
             ->when($request->filled('place'), fn ($q) => $q->where('place_id', $request->input('place')))
+            ->when((int) $request->input('keeper'), fn ($q, $id) => $q->held()->where('keeper_id', $id))
             ->when($request->filled('kind'), fn ($q) => $q->where('category', $request->input('kind')))
             ->when($request->filled('lendable'), fn ($q) => $q->where('lendable', $request->boolean('lendable')))
             ->when($request->input('missing') === 'place', fn ($q) => $q->held()->whereNull('place_id'))

@@ -7,7 +7,7 @@
         <div class="eq-head">
             <div>
                 <h4 class="eq-title">{{ $title }}</h4>
-                <p class="eq-sub">{{ $property ? __('Everything the school owns: where it is, who answers for it, and who has borrowed it.') : ($shop && !$s && !$mine ? __('The school shop: sell, and hand the money over.') : __('The school\'s supplies: ask for what you need, and see what is left.')) }}</p>
+                <p class="eq-sub">{{ $property ? __('Everything the school owns: where it is, who answers for it, and who has borrowed it.') : ($shop && !$s && !$mine ? __('The school shop: sell, and hand the money over.') : ($clearance !== null && !$s && !$mine ? __('Before somebody leaves: see what they still have, and settle it.') : __('The school\'s supplies: ask for what you need, and see what is left.'))) }}</p>
             </div>
             <div class="eq-head-side">
                 <a class="eq-btn eq-btn-ghost eq-btn-sm" href="{{ route('admin.equipment.guide') }}"><i class="fas fa-lightbulb"></i> {{ __('Guide') }}</a>
@@ -31,6 +31,8 @@
             @if($n['no_keeper'])<a class="eq-tile warn" href="{{ route('admin.equipment.items.index', ['missing' => 'keeper']) }}"><b>{{ $n['no_keeper'] }}</b>{{ __('nobody answers for') }}</a>@endif
             @if($n['warranty'])<a class="eq-tile warn" href="{{ route('admin.equipment.items.index', ['missing' => 'warranty']) }}"><b>{{ $n['warranty'] }}</b>{{ __('warranty ends within 60 days') }}</a>@endif
             @if($n['lost'])<a class="eq-tile" href="{{ route('admin.equipment.items.index', ['state' => 'lost']) }}"><b>{{ $n['lost'] }}</b>{{ __('lost') }}</a>@endif
+            @if($n['checks'])<a class="eq-tile warn" href="{{ route('admin.equipment.checks.index') }}"><b>{{ $n['checks'] }}</b>{{ __('room checks waiting for approval') }}</a>@endif
+            @if($n['unchecked'])<a class="eq-tile" href="{{ route('admin.equipment.checks.index') }}"><b>{{ $n['unchecked'] }}</b>{{ __('rooms not checked for a year') }}</a>@endif
         </div>
 
         @endif
@@ -57,6 +59,13 @@
             <a class="eq-tile {{ $shop['waiting'] ? 'warn' : '' }}" href="{{ route('admin.equipment.shop.tills.index', ['state' => 'closed']) }}"><b>{{ $shop['waiting'] }}</b>{{ __('closed tills, money to receive') }}</a>
             @else<a class="eq-tile" href="{{ route('admin.equipment.shop.sales.index') }}"><b><i class="fas fa-receipt" aria-hidden="true"></i></b>{{ __('My sales') }}</a><a class="eq-tile" href="{{ route('admin.equipment.shop.tills.index') }}"><b><i class="fas fa-cash-register" aria-hidden="true"></i></b>{{ __('My tills') }}</a>@endif
             @if($shop['events']['out'] + $shop['events']['owes'] > 0)<a class="eq-tile {{ $shop['events']['late'] || $shop['events']['owes'] ? 'warn' : '' }}" href="{{ route('admin.equipment.shop.given.index') }}"><b>{{ $shop['events']['out'] + $shop['events']['owes'] }}</b>{{ __('people with items or money from an event') }}</a>@endif
+        </div>
+        @endif
+        @if($clearance !== null)
+        <h5 class="eq-h">{{ __('People who leave') }}</h5>
+        <div class="eq-tiles">
+            <a class="eq-tile" href="{{ route('admin.equipment.clearance.index') }}"><b><i class="fas fa-user-check" aria-hidden="true"></i></b>{{ __('Give a clearance') }}</a>
+            @if($clearance)<a class="eq-tile warn" href="{{ route('admin.equipment.clearance.index') }}"><b>{{ $clearance }}</b>{{ __('already gone, and still have something') }}</a>@endif
         </div>
         @endif
         @if($mine && ($mine->isNotEmpty() || !$property))

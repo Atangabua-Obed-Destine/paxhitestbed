@@ -375,6 +375,53 @@ class PropertyGuide
                 ],
                 'tip' => __('If it does not have to be paid, press "Nothing to pay" and say why.'),
             ],
+            'room-check' => [
+                'title' => __('Check a room once a year'),
+                'asks' => __('Is everything that should be in the computer lab still there?'),
+                'rights' => $all, 'to' => 'admin.equipment.checks.index', 'icon' => 'fa-clipboard-check',
+                'steps' => [
+                    __('Under "Check the rooms", press "Check" beside the room. Go there with a phone, or with the handheld scanner.'),
+                    __('Scan the sticker of everything you see. Each item turns green. If a sticker does not scan, find the item on the list and press "I see it".'),
+                    __('If something is from another room, scan it too: it is shown apart. Write the condition beside an item when it has changed.'),
+                    __('When you have looked everywhere, press "Finished: hand it in". What is lent out or in repair is not counted as missing.'),
+                ],
+                'tip' => __('Every scan is saved at once, so you can stop and go on tomorrow, or two people can scan together. Nothing changes in the property list until somebody else approves the check.'),
+            ],
+            'room-check-approve' => [
+                'title' => __('Approve a room check'),
+                'asks' => __('The lab was checked and two laptops are missing. What now?'),
+                'rights' => $manage, 'to' => 'admin.equipment.checks.index', 'icon' => 'fa-check-double',
+                'steps' => [
+                    __('Open the check that waits for approval. Missing items come first, then items that belong to another room.'),
+                    __('For each missing item, choose "Go on looking for it" or "Mark as lost".'),
+                    __('For each item from another room, choose whether it goes back or stays in this room from now on.'),
+                    __('Press "Approve". The property list changes at once, and each item keeps the change in its history.'),
+                ],
+                'tip' => __('You cannot approve a check you made yourself. If it was done badly, refuse it and say why: nothing changes.'),
+            ],
+            'clearance' => [
+                'title' => __('Clear somebody who leaves'),
+                'asks' => __('Mary has finished her studies and comes for her papers.'),
+                'rights' => ['clearance-view', 'clearance-give', 'clearance-manage'], 'to' => 'admin.equipment.clearance.index', 'icon' => 'fa-user-check',
+                'steps' => [
+                    __('Scan the ID card, or type the matricule, the staff number or the name.'),
+                    __('The list shows all they still have: borrowed items, library books, items to sell, money to pay, hostel room and school fees. For staff also rooms and items they answer for, and salary advances.'),
+                    __('Send them to settle each line. A line goes away by itself when it is settled there.'),
+                    __('When nothing is left, press "Check and give", print the paper, sign it and stamp it.'),
+                ],
+                'tip' => __('The person who manages clearances can let somebody go with things still open. The reason and the list are then on the paper.'),
+            ],
+            'reports' => [
+                'title' => __('See the property reports'),
+                'asks' => __('What does the school own, what did we lose, and which department uses the most paper?'),
+                'rights' => [...$all, ...$see], 'to' => 'admin.equipment.reports', 'icon' => 'fa-chart-bar',
+                'steps' => [
+                    __('Choose a report at the top: what the school has, what was lost, repaired and lent, or the supplies used.'),
+                    __('For the last two, choose the days and press "Show".'),
+                    __('Press "Excel file" beside a table to keep it, or "Print" for the whole page.'),
+                ],
+                'tip' => __('You see the reports of the parts you work with. What things cost is shown only to those who manage them.'),
+            ],
             'accounts' => [
                 'title' => __('Put items in the asset register'),
                 'asks' => __('The accountant needs their value in the books.'),
