@@ -153,7 +153,7 @@ try {
 
     $program = \App\Models\Program::firstOrFail();
     $batch = \App\Models\Batch::first() ?? \App\Models\Batch::create(['title' => 'B', 'slug' => 'b', 'start_date' => now(), 'status' => 1]);
-    $had = $batch->programs()->pluck('programs.id')->all();
+    $had = DB::table('batch_program')->where('batch_id', $batch->id)->pluck('program_id')->all(); // also links to programmes that are gone
     $from();
     $batch->programs()->sync([]);
     $batch->programs()->sync([$program->id]);
