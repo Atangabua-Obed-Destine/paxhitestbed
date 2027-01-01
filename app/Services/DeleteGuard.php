@@ -90,6 +90,7 @@ class DeleteGuard
         ],
         Models\IncomeCategory::class => [
             ['incomes', 'category_id', 'income entry', 'income entries'],
+            ['shop_settings', 'income_category_id', 'school shop', 'school shops'],
         ],
         Models\ExpenseCategory::class => [
             ['expenses', 'category_id', 'expense entry', 'expense entries'],
@@ -288,7 +289,8 @@ class DeleteGuard
         $this->add($found, $own('senate_student_decisions')->count(), 'senate decision', 'senate decisions');
         $this->add($found, $this->libraryLoans(Models\Student::class, $id), 'library loan', 'library loans');
         $this->add($found, DB::table('equipment_loans')->where('borrower_type', 'student')->where('borrower_id', $id)->count(), 'equipment loan', 'equipment loans');
-        $this->add($found, DB::table('supply_movements')->where('to_type', 'student')->where('to_id', $id)->count(), 'supply received', 'supplies received');
+        $this->add($found, DB::table('supply_movements')->where('kind', 'issue')->where('to_type', 'student')->where('to_id', $id)->count(), 'supply received', 'supplies received');
+        $this->add($found, DB::table('shop_sales')->where('buyer_type', 'student')->where('buyer_id', $id)->count(), 'shop receipt', 'shop receipts');
 
         return $found;
     }
@@ -311,6 +313,7 @@ class DeleteGuard
             ['transaction_mappings', 'mapped_by', 'ledger link', 'ledger links'],
             ['journal_entries', 'created_by', 'ledger entry', 'ledger entries'],
             ['item_issues', 'user_id', 'item given out', 'items given out'],
+            ['shop_tills', 'seller_id', 'shop till', 'shop tills'],
         ];
         foreach ($rows as [$table, $column, $one, $many]) {
             $this->add($found, DB::table($table)->where($column, $id)->count(), $one, $many);
@@ -319,6 +322,7 @@ class DeleteGuard
         $this->add($found, DB::table('equipment_items')->where('keeper_id', $id)->whereNull('deleted_at')->count() + DB::table('equipment_places')->where('keeper_id', $id)->count(), 'room or item to answer for', 'rooms or items to answer for');
         $this->add($found, DB::table('equipment_loans')->where('borrower_type', 'staff')->where('borrower_id', $id)->count(), 'equipment loan', 'equipment loans');
         $this->add($found, DB::table('supply_movements')->where('to_type', 'staff')->where('to_id', $id)->count() + DB::table('supply_requests')->where('asked_by', $id)->count(), 'supplies request or issue', 'supplies requests or issues');
+        $this->add($found, DB::table('shop_sales')->where('buyer_type', 'staff')->where('buyer_id', $id)->count(), 'shop receipt', 'shop receipts');
         // Everything else a person did (marks typed, receipts taken) names them here.
         $this->add($found, DB::table('audit_logs')->where('user_id', $id)->where('user_type', User::class)->count(), 'recorded action', 'recorded actions');
 

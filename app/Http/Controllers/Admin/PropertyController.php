@@ -19,7 +19,7 @@ class PropertyController extends Controller
 {
     public function __construct()
     {
-        $this->middleware('permission:equipment-view|equipment-desk|equipment-manage|supply-view|supply-request|supply-store|supply-approve');
+        $this->middleware('permission:equipment-view|equipment-desk|equipment-manage|supply-view|supply-request|supply-store|supply-approve|shop-sell|shop-manage|shop-cash');
     }
 
     public function home()
@@ -35,6 +35,12 @@ class PropertyController extends Controller
             'mine' => $me->canAny(['supply-request', 'supply-store', 'supply-approve'])
                 ? Ask::with('lines.supply')->where('asked_by', $me->id)->latest('id')->limit(5)->get() : null,
         ];
+        $supplies['shop'] = $me->canAny(['shop-sell', 'shop-manage', 'shop-cash']) ? ShopTillController::numbers() + [
+            'till' => $me->can('shop-sell') ? \App\Models\Shop\Till::openOf($me->id) : null,
+            'today' => $me->canAny(['shop-manage', 'shop-cash']) ? (float) \App\Models\Shop\Sale::where('created_at', '>=', today())->sum('total') - (float) \App\Models\Shop\Giveback::where('created_at', '>=', today())->sum('amount') : null,
+            'items' => \App\Models\Shop\Product::where('status', true)->count(),
+            'not_ready' => $me->canAny(['shop-manage', 'shop-cash']) ? \App\Services\Shop\Shop::notReady() : null,
+        ] : null;
         if (!$supplies['property']) {
             return view('admin.equipment.home', $supplies + ['title' => __('Stores and property')]);
         }

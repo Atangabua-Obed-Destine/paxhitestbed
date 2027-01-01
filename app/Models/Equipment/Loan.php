@@ -29,7 +29,7 @@ class Loan extends Model
         'desk_id', 'lent_at', 'due_at', 'lent_by', 'accessories_out', 'returned_at', 'returned_by_type',
         'returned_by_id', 'received_by', 'return_condition', 'accessories_back', 'return_note', 'status',
         'follow_up', 'follow_up_cleared_at', 'follow_up_cleared_by', 'follow_up_note', 'mailbox_thread_id',
-        'reminders_sent', 'last_reminded_at',
+        'reminders_sent', 'last_reminded_at', 'charge_amount', 'charged_by', 'charged_at', 'charge_sale_id',
     ];
 
     protected $casts = [
@@ -41,6 +41,8 @@ class Loan extends Model
         'accessories_out' => 'array',
         'accessories_back' => 'array',
         'follow_up' => 'boolean',
+        'charge_amount' => 'float',
+        'charged_at' => 'datetime',
     ];
 
     public function item()
@@ -87,6 +89,12 @@ class Loan extends Model
     public function missingAccessories(): array
     {
         return array_values(array_diff((array) $this->accessories_out, (array) ($this->accessories_back ?? [])));
+    }
+
+    /** Lost or damaged, with an amount the borrower has not paid at the shop yet. */
+    public function scopeUnpaid($query)
+    {
+        return $query->whereNotNull('charge_amount')->whereNull('charge_sale_id');
     }
 
     public function scopeOpen($query)

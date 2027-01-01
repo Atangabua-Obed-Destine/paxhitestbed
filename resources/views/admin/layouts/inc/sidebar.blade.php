@@ -1338,14 +1338,14 @@
         </li>
         @endcanany
 
-        @canany(['equipment-desk', 'equipment-view', 'equipment-manage', 'supply-view', 'supply-request', 'supply-store', 'supply-approve', 'item-supplier-create', 'item-supplier-view'])
+        @canany(['equipment-desk', 'equipment-view', 'equipment-manage', 'supply-view', 'supply-request', 'supply-store', 'supply-approve', 'shop-sell', 'shop-manage', 'shop-cash', 'item-supplier-create', 'item-supplier-view'])
         <li class="nav-item pcoded-hasmenu {{ Request::is('admin/equipment*') || Request::is('admin/inventory*') ? 'pcoded-trigger active' : '' }}">
             <a href="#!" class="nav-link">
                 <span class="pcoded-micon"><i class="fas fa-boxes"></i></span>
                 <span class="pcoded-mtext">{{ __('Stores and property') }}</span>
             </a>
             <ul class="pcoded-submenu">
-                @canany(['equipment-desk', 'equipment-view', 'equipment-manage', 'supply-view', 'supply-request', 'supply-store', 'supply-approve'])
+                @canany(['equipment-desk', 'equipment-view', 'equipment-manage', 'supply-view', 'supply-request', 'supply-store', 'supply-approve', 'shop-sell', 'shop-manage', 'shop-cash'])
                 <li class="{{ Request::is('admin/equipment') ? 'active' : '' }}"><a href="{{ route('admin.equipment.home') }}" class="">{{ __('Start here') }}</a></li>
                 @endcanany
                 @canany(['equipment-desk', 'equipment-view', 'equipment-manage'])
@@ -1376,10 +1376,24 @@
                 @canany(['supply-view', 'supply-store', 'supply-approve'])
                 <li class="{{ Request::is('admin/equipment/supplies/history*') ? 'active' : '' }}"><a href="{{ route('admin.equipment.supplies.history') }}" class="">{{ __('Supplies history') }}</a></li>
                 @endcanany
+                @can('shop-sell')
+                <li class="{{ Request::is('admin/equipment/shop/sell') || Request::is('admin/equipment/shop/tills/open') || Request::is('admin/equipment/shop/tills/close') ? 'active' : '' }}"><a href="{{ route('admin.equipment.shop.sell') }}" class="">{{ __('Shop: sell') }}</a></li>
+                @endcan
+                @canany(['shop-sell', 'shop-manage', 'shop-cash'])
+                <li class="{{ Request::is('admin/equipment/shop/sales*') ? 'active' : '' }}"><a href="{{ route('admin.equipment.shop.sales.index') }}" class="">{{ __('Shop: sales and returns') }}</a></li>
+                <li class="{{ Request::is('admin/equipment/shop/tills') || preg_match('#^admin/equipment/shop/tills/\d+#', Request::path()) ? 'active' : '' }}"><a href="{{ route('admin.equipment.shop.tills.index') }}" class="">{{ __('Shop: tills and money') }}</a></li>
+                @endcanany
+                @can('shop-manage')
+                <li class="{{ Request::is('admin/equipment/shop/items*') ? 'active' : '' }}"><a href="{{ route('admin.equipment.shop.items.index') }}" class="">{{ __('Shop: items and prices') }}</a></li>
+                @endcan
+                @canany(['shop-manage', 'shop-cash'])
+                <li class="{{ Request::is('admin/equipment/shop/report*') ? 'active' : '' }}"><a href="{{ route('admin.equipment.shop.report') }}" class="">{{ __('Shop: what was sold') }}</a></li>
+                <li class="{{ Request::is('admin/equipment/shop/settings*') ? 'active' : '' }}"><a href="{{ route('admin.equipment.shop.settings') }}" class="">{{ __('Shop settings') }}</a></li>
+                @endcanany
                 @canany(['item-supplier-create', 'item-supplier-view'])
                 <li class="{{ Request::is('admin/inventory/item-supplier*') ? 'active' : '' }}"><a href="{{ route('admin.item-supplier.index') }}" class="">{{ __('Suppliers') }}</a></li>
                 @endcanany
-                @canany(['equipment-desk', 'equipment-view', 'equipment-manage', 'supply-view', 'supply-request', 'supply-store', 'supply-approve'])
+                @canany(['equipment-desk', 'equipment-view', 'equipment-manage', 'supply-view', 'supply-request', 'supply-store', 'supply-approve', 'shop-sell', 'shop-manage', 'shop-cash'])
                 <li class="{{ Request::is('admin/equipment/guide*') ? 'active' : '' }}"><a href="{{ route('admin.equipment.guide') }}" class="">{{ __('Guide') }}</a></li>
                 @endcanany
             </ul>

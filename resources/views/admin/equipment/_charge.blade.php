@@ -1,0 +1,2 @@
+{{-- Ask the borrower to pay for it at the school shop. Needs $loan. --}}
+<details class="eq-act"><summary>{{ __('Ask for payment') }}</summary><form method="post" action="{{ route('admin.equipment.loans.charge', $loan->id) }}" class="eq-inline">@csrf<input class="eq-input" name="amount" inputmode="numeric" required maxlength="12" placeholder="{{ __('Amount in FCFA') }}" aria-label="{{ __('Amount in FCFA') }}"><button class="eq-btn eq-btn-ghost eq-btn-sm" type="submit">{{ __('Save') }}</button></form></details>

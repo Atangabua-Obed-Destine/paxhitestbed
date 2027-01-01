@@ -373,6 +373,13 @@ class Catalogue
         supply_delivery_lines|line of a delivery|other
         supply_counts|stock count|other
         supply_count_lines|line of a stock count|other
+        shop_products|shop item|other
+        shop_settings|shop settings|money|r
+        shop_tills|shop till|money
+        shop_till_money|money of a shop till|money
+        shop_sales|shop sale|money
+        shop_sale_lines|line of a shop sale|money
+        shop_returns|shop return|money
         loan_desk_settings|lending desk setting|other
         items|store item|other
         item_categories|store category|other

@@ -417,6 +417,11 @@ class RightsCatalogue
                     'supply-store' => 'Keep the store: receive, give out, move, count',
                     'supply-approve' => 'Approve requests and counts, throw away',
                 ]],
+                ['School shop', 'shop', [
+                    'shop-sell' => 'Sell and take money',
+                    'shop-manage' => 'Items, prices, late returns, see all sales',
+                    'shop-cash' => 'Receive the money of a closed till',
+                ]],
                 ['Suppliers', 'item-supplier', []],
                 ['Hostels', 'hostel', []],
                 ['Hostel rooms', 'hostel-room', []],

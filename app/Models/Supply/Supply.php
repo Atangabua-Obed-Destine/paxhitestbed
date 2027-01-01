@@ -10,9 +10,9 @@ class Supply extends Model
 {
     protected $table = 'supply_items';
 
-    protected $fillable = ['name', 'kind', 'unit', 'least', 'expires', 'expense_category_id', 'last_cost', 'notes', 'status', 'created_by'];
+    protected $fillable = ['name', 'kind', 'unit', 'least', 'expires', 'expense_category_id', 'last_cost', 'notes', 'status', 'created_by', 'shop_product_id', 'size', 'size_order', 'sale_price', 'for_sale'];
 
-    protected $casts = ['least' => 'float', 'last_cost' => 'float', 'expires' => 'boolean', 'status' => 'boolean'];
+    protected $casts = ['least' => 'float', 'last_cost' => 'float', 'expires' => 'boolean', 'status' => 'boolean', 'sale_price' => 'float', 'for_sale' => 'boolean'];
 
     public function stocks()
     {
@@ -22,6 +22,12 @@ class Supply extends Model
     public function movements()
     {
         return $this->hasMany(Movement::class, 'supply_item_id');
+    }
+
+    /** When the school shop sells it. */
+    public function product()
+    {
+        return $this->belongsTo(\App\Models\Shop\Product::class, 'shop_product_id');
     }
 
     public function expenseCategory()

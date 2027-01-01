@@ -22,7 +22,7 @@ class EquipmentBoardController extends Controller
     public function __construct(protected LoanDesk $desk)
     {
         $this->middleware('permission:equipment-view|equipment-desk|equipment-manage', ['only' => ['board', 'itemHistory', 'personHistory']]);
-        $this->middleware('permission:equipment-desk', ['only' => ['clearFollowUp', 'markLost']]);
+        $this->middleware('permission:equipment-desk', ['only' => ['clearFollowUp', 'markLost', 'charge', 'dropCharge']]);
     }
 
     public function board(Request $request)
@@ -36,6 +36,10 @@ class EquipmentBoardController extends Controller
         $followUps = Loan::with(['item', 'desk'])->where('follow_up', true)->whereNull('follow_up_cleared_at')
             ->when($deskId, fn ($q) => $q->where('desk_id', $deskId))
             ->orderByDesc('returned_at')->get();
+
+        $unpaid = Loan::with(['item', 'desk'])->unpaid()->when($deskId, fn ($q) => $q->where('desk_id', $deskId))->orderBy('charged_at')->get();
+        // Lost, and nobody has said whether it must be paid.
+        $lost = Loan::with(['item', 'desk'])->where('status', Loan::LOST)->whereNull('charge_amount')->whereNull('follow_up_note')->when($deskId, fn ($q) => $q->where('desk_id', $deskId))->orderByDesc('id')->limit(50)->get();
 
         $items = Item::where('state', Item::ACTIVE)->where('lendable', true)->when($deskId, fn ($q) => $q->where('desk_id', $deskId));
         $itemCount = (clone $items)->count();
@@ -52,6 +56,8 @@ class EquipmentBoardController extends Controller
                 'missing' => $l->missingAccessories(),
                 'returned' => $this->desk->when($l->returned_at),
             ])->all(),
+            'unpaid' => $unpaid->map(fn (Loan $l) => ['loan' => $l, 'borrower' => $this->desk->describe($l->borrower())])->all(),
+            'lost' => $lost->map(fn (Loan $l) => ['loan' => $l, 'borrower' => $this->desk->describe($l->borrower())])->all(),
             'summary' => [
                 'items' => $itemCount,
                 'out' => $open->count(),
@@ -98,6 +104,31 @@ class EquipmentBoardController extends Controller
         try {
             $this->desk->clearFollowUp($loan, $request->input('note'), Auth::guard('web')->id());
             Flasher::addSuccess(__('Follow-up cleared for :code.', ['code' => $loan->item->code]), __('msg_success'));
+        } catch (DeskRefusal $e) {
+            Flasher::addError($e->getMessage(), __('msg_error'));
+        }
+
+        return back();
+    }
+
+    /** What the borrower pays at the school shop for an item lost or damaged. */
+    public function charge(Request $request, Loan $loan)
+    {
+        try {
+            $this->desk->charge($loan, $request->input('amount'), Auth::guard('web')->id());
+            Flasher::addSuccess(__('Saved. The amount appears at the school shop when this person is chosen.'), __('msg_success'));
+        } catch (DeskRefusal $e) {
+            Flasher::addError($e->getMessage(), __('msg_error'));
+        }
+
+        return back();
+    }
+
+    public function dropCharge(Request $request, Loan $loan)
+    {
+        try {
+            $this->desk->dropCharge($loan, $request->input('note'));
+            Flasher::addSuccess(__('Saved. There is nothing to pay.'), __('msg_success'));
         } catch (DeskRefusal $e) {
             Flasher::addError($e->getMessage(), __('msg_error'));
         }

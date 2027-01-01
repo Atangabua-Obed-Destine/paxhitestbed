@@ -7,7 +7,7 @@
         <div class="eq-head">
             <div>
                 <h4 class="eq-title">{{ $title }}</h4>
-                <p class="eq-sub">{{ $property ? __('Everything the school owns: where it is, who answers for it, and who has borrowed it.') : __('The school\'s supplies: ask for what you need, and see what is left.') }}</p>
+                <p class="eq-sub">{{ $property ? __('Everything the school owns: where it is, who answers for it, and who has borrowed it.') : ($shop && !$s && !$mine ? __('The school shop: sell, and hand the money over.') : __('The school\'s supplies: ask for what you need, and see what is left.')) }}</p>
             </div>
             <div class="eq-head-side">
                 <a class="eq-btn eq-btn-ghost eq-btn-sm" href="{{ route('admin.equipment.guide') }}"><i class="fas fa-lightbulb"></i> {{ __('Guide') }}</a>
@@ -45,6 +45,17 @@
             @if($s['expiring'])<a class="eq-tile warn" href="{{ route('admin.equipment.supplies.index', ['show' => 'expiring']) }}"><b>{{ $s['expiring'] }}</b>{{ __('expire within 60 days') }}</a>@endif
             @if($s['expired'])<a class="eq-tile bad" href="{{ route('admin.equipment.supplies.index', ['show' => 'expired']) }}"><b>{{ $s['expired'] }}</b>{{ __('expired, still on the shelf') }}</a>@endif
             @if($s['counts'])@canany(['supply-store', 'supply-approve'])<a class="eq-tile warn" href="{{ route('admin.equipment.supplies.counts.index') }}"><b>{{ $s['counts'] }}</b>{{ __('counts waiting for approval') }}</a>@endcanany @endif
+        </div>
+        @endif
+        @if($shop)
+        <div class="eq-inline" style="justify-content:space-between;margin-bottom:10px"><h5 class="eq-h" style="margin:0">{{ __('School shop') }}</h5>@can('shop-sell')<a class="eq-btn eq-btn-good eq-btn-sm" href="{{ route('admin.equipment.shop.sell') }}"><i class="fas fa-cash-register"></i> {{ $shop['till'] ? __('Sell') : __('Open the till') }}</a>@endcan</div>
+        @if($shop['not_ready'])<div class="eq-info" style="margin-bottom:10px">{{ $shop['not_ready'] }} <a href="{{ route('admin.equipment.shop.settings') }}"><b>{{ __('Shop settings') }}</b></a></div>@endif
+        <div class="eq-tiles">
+            @can('shop-manage')<a class="eq-tile" href="{{ route('admin.equipment.shop.items.index') }}"><b>{{ $shop['items'] }}</b>{{ __('items the shop sells') }}</a>@endcan
+            @if($shop['today'] !== null)<a class="eq-tile" href="{{ route('admin.equipment.shop.sales.index', ['from' => today()->toDateString()]) }}"><b>{{ number_format($shop['today']) }}</b>{{ __('FCFA sold today') }}</a>
+            <a class="eq-tile" href="{{ route('admin.equipment.shop.tills.index', ['state' => 'open']) }}"><b>{{ $shop['open'] }}</b>{{ __('tills open now') }}</a>
+            <a class="eq-tile {{ $shop['waiting'] ? 'warn' : '' }}" href="{{ route('admin.equipment.shop.tills.index', ['state' => 'closed']) }}"><b>{{ $shop['waiting'] }}</b>{{ __('closed tills, money to receive') }}</a>
+            @else<a class="eq-tile" href="{{ route('admin.equipment.shop.sales.index') }}"><b><i class="fas fa-receipt" aria-hidden="true"></i></b>{{ __('My sales') }}</a><a class="eq-tile" href="{{ route('admin.equipment.shop.tills.index') }}"><b><i class="fas fa-cash-register" aria-hidden="true"></i></b>{{ __('My tills') }}</a>@endif
         </div>
         @endif
         @if($mine && ($mine->isNotEmpty() || !$property))

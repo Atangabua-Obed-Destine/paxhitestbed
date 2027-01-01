@@ -318,9 +318,52 @@ class LoanDesk
         if ($note === '') {
             throw new DeskRefusal(__('Say how it was settled, for example "remote found" or "repaired".'));
         }
-        $loan->update(['follow_up_cleared_at' => now(), 'follow_up_cleared_by' => $by, 'follow_up_note' => $note]);
+        // Settled another way: nothing is left to pay.
+        $loan->update(['follow_up_cleared_at' => now(), 'follow_up_cleared_by' => $by, 'follow_up_note' => $note]
+            + ($loan->charge_sale_id ? [] : ['charge_amount' => null]));
 
         return $loan;
+    }
+
+    /** What the borrower has to pay at the school shop for an item lost or damaged. */
+    public function charge(Loan $loan, $amount, int $by): Loan
+    {
+        $amount = str_replace([' ', ',', "\u{00A0}"], '', (string) $amount);
+        if (!ctype_digit($amount) || (int) $amount < 1 || (int) $amount > 10000000) {
+            throw new DeskRefusal(__('Write the amount to pay in FCFA, as a whole number.'));
+        }
+
+        return DB::transaction(function () use ($loan, $amount, $by) {
+            $loan = Loan::lockForUpdate()->findOrFail($loan->id);
+            if ($loan->charge_sale_id) {
+                throw new DeskRefusal(__('This was already paid.'));
+            }
+            if ($loan->status !== Loan::LOST && (!$loan->follow_up || $loan->follow_up_cleared_at)) {
+                throw new DeskRefusal(__('Only something lost or damaged can be charged.'));
+            }
+            $loan->update(['charge_amount' => (int) $amount, 'charged_by' => $by, 'charged_at' => now()]);
+
+            return $loan;
+        });
+    }
+
+    /** It does not have to be paid after all. */
+    public function dropCharge(Loan $loan, ?string $note): Loan
+    {
+        $note = trim((string) $note);
+        if ($note === '') {
+            throw new DeskRefusal(__('Say why it does not have to be paid.'));
+        }
+
+        return DB::transaction(function () use ($loan, $note) {
+            $loan = Loan::lockForUpdate()->findOrFail($loan->id);
+            if ($loan->charge_sale_id || ($loan->charge_amount === null && $loan->status !== Loan::LOST)) {
+                throw new DeskRefusal(__('There is nothing left to pay on this.'));
+            }
+            $loan->update(['charge_amount' => null, 'follow_up_note' => trim($loan->follow_up_note . "\n" . __('Not to be paid') . ': ' . $note)]);
+
+            return $loan;
+        });
     }
 
     /** An item that is not coming back. */

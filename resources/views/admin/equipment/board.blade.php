@@ -70,6 +70,31 @@
             </div>
         </div>
 
+        @if(count($unpaid) || count($lost))
+        <div class="eq-section">
+            <h5>{{ __('To be paid for') }}</h5>
+            <p class="eq-sub" style="margin:-4px 0 10px">{{ __('Lost or damaged by the borrower. They pay at the school shop, and the line leaves this list by itself.') }}</p>
+            <div class="eq-card" style="padding:0"><div class="eq-table-wrap"><table class="eq-table">
+                <thead><tr><th>{{ __('Item') }}</th><th>{{ __('Borrowed by') }}</th><th>{{ __('What happened') }}</th><th class="eq-num">{{ __('To pay') }}</th>@can('equipment-desk')<th></th>@endcan</tr></thead>
+                <tbody>
+                @foreach(array_merge($unpaid, $lost) as $f)
+                    @php $l = $f['loan']; @endphp
+                    <tr>
+                        <td><a href="{{ route('admin.equipment.history.item', $l->equipment_item_id) }}"><b>{{ $l->item->code }}</b></a><small>{{ $l->item->name }}</small></td>
+                        <td>{{ $f['borrower']['name'] }}<small>{{ $f['borrower']['role'] }}</small></td>
+                        <td><span class="eq-pill bad">{{ $l->status === 'lost' ? __('Lost') : __('Damaged') }}</span><small>{{ $l->return_note }}</small></td>
+                        <td class="eq-num">@if($l->charge_amount)<b>{{ number_format($l->charge_amount) }}</b> FCFA @else<span class="eq-pill warn">{{ __('Not decided') }}</span>@endif</td>
+                        @can('equipment-desk')
+                        <td>@unless($l->charge_amount)@include('admin.equipment._charge', ['loan' => $l])@endunless
+                            <details class="eq-act"><summary>{{ __('Nothing to pay') }}</summary><form method="post" action="{{ route('admin.equipment.loans.no-charge', $l->id) }}" class="eq-inline">@csrf<input class="eq-input" name="note" required maxlength="500" placeholder="{{ __('Why') }}" aria-label="{{ __('Why') }}"><button class="eq-btn eq-btn-ghost eq-btn-sm" type="submit">{{ __('Save') }}</button></form></details></td>
+                        @endcan
+                    </tr>
+                @endforeach
+                </tbody>
+            </table></div></div>
+        </div>
+        @endif
+
         @if(count($followUps))
         <div class="eq-section">
             <h5>{{ __('To follow up') }}</h5>
@@ -97,6 +122,7 @@
                                         <input class="eq-input" name="note" required maxlength="1000" placeholder="{{ __('e.g. remote found, repaired') }}" aria-label="{{ __('How it was settled') }}">
                                         <button class="eq-btn eq-btn-ghost eq-btn-sm" type="submit">{{ __('Clear') }}</button>
                                     </form>
+                                    @unless($l->charge_amount)@include('admin.equipment._charge', ['loan' => $l])@else<small>{{ __('To pay: :n FCFA', ['n' => number_format($l->charge_amount)]) }}</small>@endunless
                                 </td>
                                 @endcan
                             </tr>

@@ -1273,6 +1273,30 @@ Route::middleware(['auth:web', 'XSS', 'license'])->name('admin.')->namespace('Ad
     Route::get('equipment/import/empty-file', 'PropertyImportController@template')->name('equipment.import.template');
     Route::post('equipment/import/check', 'PropertyImportController@check')->name('equipment.import.check');
     Route::post('equipment/import/save', 'PropertyImportController@save')->name('equipment.import.save');
+    // The school shop: items with a price, sold from the same stock
+    Route::prefix('equipment/shop')->name('equipment.shop.')->group(function () {
+        Route::get('sell', 'ShopController@sell')->name('sell');
+        Route::post('sell', 'ShopController@store')->name('sell.store');
+        Route::get('who', 'ShopController@who')->name('who');
+        Route::get('sales', 'ShopController@sales')->name('sales.index');
+        Route::get('sales/{sale}', 'ShopController@show')->whereNumber('sale')->name('sales.show');
+        Route::get('sales/{sale}/receipt', 'ShopController@receipt')->whereNumber('sale')->name('receipt');
+        Route::post('sales/line/{line}/back', 'ShopController@takeBack')->name('back');
+        Route::get('report', 'ShopController@report')->name('report');
+        Route::get('export', 'ShopController@export')->name('export');
+        Route::get('tills', 'ShopTillController@index')->name('tills.index');
+        Route::get('tills/open', 'ShopTillController@openForm')->name('tills.open');
+        Route::post('tills/open', 'ShopTillController@open')->name('tills.open.store');
+        Route::get('tills/close', 'ShopTillController@closeForm')->name('tills.close');
+        Route::post('tills/close', 'ShopTillController@close')->name('tills.close.store');
+        Route::get('tills/{till}', 'ShopTillController@show')->whereNumber('till')->name('tills.show');
+        Route::post('tills/{till}/check', 'ShopTillController@check')->name('tills.check');
+        Route::post('tills/{till}/receive', 'ShopTillController@receive')->name('tills.receive');
+        Route::post('tills/{till}/undo', 'ShopTillController@undo')->name('tills.undo');
+        Route::get('settings', 'ShopItemController@settings')->name('settings');
+        Route::put('settings', 'ShopItemController@saveSettings')->name('settings.save');
+        Route::resource('items', 'ShopItemController')->except(['show'])->parameters(['items' => 'product']);
+    });
     // Supplies: what is used up, counted by quantity
     Route::prefix('equipment/supplies')->name('equipment.supplies.')->group(function () {
         Route::get('history', 'SupplyController@history')->name('history');
@@ -1319,6 +1343,8 @@ Route::middleware(['auth:web', 'XSS', 'license'])->name('admin.')->namespace('Ad
     Route::get('equipment/out-now', 'EquipmentBoardController@board')->name('equipment.board');
     Route::get('equipment/history/item/{item}', 'EquipmentBoardController@itemHistory')->name('equipment.history.item');
     Route::get('equipment/history/{type}/{id}', 'EquipmentBoardController@personHistory')->whereIn('type', ['staff', 'student'])->whereNumber('id')->name('equipment.history.person');
+    Route::post('equipment/loans/{loan}/charge', 'EquipmentBoardController@charge')->name('equipment.loans.charge');
+    Route::post('equipment/loans/{loan}/no-charge', 'EquipmentBoardController@dropCharge')->name('equipment.loans.no-charge');
     Route::post('equipment/loans/{loan}/clear', 'EquipmentBoardController@clearFollowUp')->name('equipment.loans.clear');
     Route::post('equipment/loans/{loan}/lost', 'EquipmentBoardController@markLost')->name('equipment.loans.lost');
     Route::get('equipment/items/stickers', 'EquipmentItemController@stickers')->name('equipment.items.stickers');

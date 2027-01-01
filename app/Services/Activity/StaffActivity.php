@@ -51,7 +51,7 @@ class StaffActivity
 
         foreach ([
             'mail', 'marksDue', 'marksDeadlines', 'markDistribution', 'applications', 'results', 'followUps', 'migration', 'resits', 'receipts', 'platformFees',
-            'auditSeals', 'whatsapp', 'paymentPlans', 'leave', 'payroll', 'journal', 'supplierBills', 'equipment', 'supplies', 'library',
+            'auditSeals', 'whatsapp', 'paymentPlans', 'leave', 'payroll', 'journal', 'supplierBills', 'equipment', 'supplies', 'shop', 'library',
             'teaching', 'clockIn',
         ] as $source) {
             try {
@@ -458,6 +458,29 @@ class StaffActivity
         return $n ? [Activity::item('equipment', 'now', 'fa-laptop', '#d92d20',
             trans_choice('{1} 1 item lent is overdue|[2,*] :count items lent are overdue', $n, ['count' => $n]),
             __('Not back by the time agreed'), __('See'), route('admin.equipment.board'), $n)] : [];
+    }
+
+    /** A till left open, closed tills whose money waits, and shop items nearly finished. */
+    protected function shop(User $user): array
+    {
+        if (!$user->canAny(['shop-sell', 'shop-cash', 'shop-manage']) || !\Illuminate\Support\Facades\Schema::hasTable('shop_tills')) {
+            return [];
+        }
+        $items = [];
+        if ($user->can('shop-sell') && ($till = \App\Models\Shop\Till::openOf($user->id)) && $till->isStale()) {
+            $items[] = Activity::item('shop_open', 'now', 'fa-cash-register', '#b3261e', __('Your till is still open from :day', ['day' => $till->opened_at->format('d/m')]), __('Count it and close it before you sell again'), __('Close it'), route('admin.equipment.shop.tills.close'));
+        }
+        if ($user->can('shop-cash')) {
+            $n = \App\Models\Shop\Till::where('state', \App\Models\Shop\Till::CLOSED)->where('seller_id', '<>', $user->id)->count();
+            $n && $items[] = Activity::item('shop_money', 'now', 'fa-cash-register', '#0f7a3d', trans_choice('{1} 1 shop till to receive|[2,*] :count shop tills to receive', $n, ['count' => $n]), __('Count the money with the seller'), __('Receive'), route('admin.equipment.shop.tills.index', ['state' => 'closed']), $n);
+        }
+        // The store keeper is already told, with the other supplies.
+        if ($user->can('shop-manage') && !$user->can('supply-store')) {
+            $n = Supply::low()->where('for_sale', true)->count();
+            $n && $items[] = Activity::item('shop_low', 'remind', 'fa-box-open', '#9a5b00', trans_choice('{1} 1 shop item is nearly finished|[2,*] :count shop items are nearly finished', $n, ['count' => $n]), __('Ask the store for more'), __('See'), route('admin.equipment.shop.items.index'), $n);
+        }
+
+        return $items;
     }
 
     /** Requests to answer, to give or to collect, counts to approve, and what runs out or expires. */

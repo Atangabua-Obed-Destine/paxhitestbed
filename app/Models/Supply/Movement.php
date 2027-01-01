@@ -29,6 +29,8 @@ class Movement extends Model
             'move_in' => __('Came from another room'),
             'count' => __('Corrected after a count'),
             'written_off' => __('Thrown away'),
+            'sale' => __('Sold'),
+            'sale_back' => __('Sold item brought back'),
         ];
     }
 

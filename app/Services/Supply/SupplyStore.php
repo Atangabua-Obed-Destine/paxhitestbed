@@ -264,6 +264,25 @@ class SupplyStore
         });
     }
 
+    // ── The school shop ───────────────────────────────────────────────────
+
+    /** Take what was sold. Inside the sale's transaction: no stock, no sale. @param array<int, float> $lines supply id => quantity */
+    public function sold(Place $place, array $lines, string $slip, int $saleId, ?string $type, ?int $id): void
+    {
+        $supplies = $this->lock(array_keys($lines));
+        foreach ($lines as $supplyId => $n) {
+            $this->take($supplies[$supplyId], $place, $n, 'sale', $slip, ['to_type' => $type, 'to_id' => $id, 'source_id' => $saleId]);
+        }
+    }
+
+    /** Something sold is put back on the shelf, with the expiry date it left with. */
+    public function soldBack(int $supplyId, int $placeId, float $quantity, string $slip, int $saleId, string $reason): void
+    {
+        $supply = $this->lock([$supplyId])[$supplyId];
+        $lot = Movement::where('kind', 'sale')->where('source_id', $saleId)->where('supply_item_id', $supplyId)->latest('id')->value('lot') ?? Stock::NONE;
+        $this->write($supply, $placeId, $lot, 'sale_back', $quantity, $slip, ['source_id' => $saleId, 'reason' => $reason]);
+    }
+
     // ── Requests ──────────────────────────────────────────────────────────
 
     public function ask(User $by, array $rows, string $purpose, ?int $departmentId, ?string $neededOn, ?string $once = null): Ask

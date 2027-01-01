@@ -368,6 +368,9 @@ class IncomeController extends Controller
      */
     public function edit(Income $income)
     {
+        if ($refusal = $this->refuseShopMoney($income)) {
+            return $refusal;
+        }
         //
         $data['title'] = $this->title;
         $data['route'] = $this->route;
@@ -396,6 +399,9 @@ class IncomeController extends Controller
      */
     public function update(Request $request, Income $income)
     {
+        if ($refusal = $this->refuseShopMoney($income)) {
+            return $refusal;
+        }
         // Field Validation
         $request->validate([
             'category' => 'required',
@@ -452,6 +458,9 @@ class IncomeController extends Controller
      */
     public function destroy(Income $income)
     {
+        if ($refusal = $this->refuseShopMoney($income)) {
+            return $refusal;
+        }
         // Delete Data
         $this->deleteMedia($this->path, $income);
 
@@ -460,6 +469,18 @@ class IncomeController extends Controller
         Flasher::addSuccess(__('msg_deleted_successfully'), __('msg_success'));
 
         return redirect()->back();
+    }
+
+    /** Money of the school shop is corrected from its till, or the two would disagree. */
+    protected function refuseShopMoney(Income $income)
+    {
+        $till = \App\Services\Shop\Shop::tillOfIncome($income->id);
+        if (!$till) {
+            return null;
+        }
+        Flasher::addError(__('This money came from the school shop, till no. :n. Open that till and press "Cancel the receipt of this money" to correct it.', ['n' => $till]), __('msg_error'));
+
+        return redirect()->route($this->route . '.index');
     }
 
     /**
