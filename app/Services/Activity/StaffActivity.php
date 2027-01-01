@@ -475,6 +475,10 @@ class StaffActivity
             $n && $items[] = Activity::item('shop_money', 'now', 'fa-cash-register', '#0f7a3d', trans_choice('{1} 1 shop till to receive|[2,*] :count shop tills to receive', $n, ['count' => $n]), __('Count the money with the seller'), __('Receive'), route('admin.equipment.shop.tills.index', ['state' => 'closed']), $n);
         }
         // The store keeper is already told, with the other supplies.
+        if ($user->canAny(['shop-sell', 'shop-manage']) && \Illuminate\Support\Facades\Schema::hasTable('shop_sheets')) {
+            $n = \App\Models\Shop\Sheet::late()->count();
+            $n && $items[] = Activity::item('shop_events', 'now', 'fa-hand-holding', '#9a5b00', trans_choice('{1} 1 person has not brought back items or money from an event|[2,*] :count people have not brought back items or money from an event', $n, ['count' => $n]), __('The day to bring them back has passed'), __('See who'), route('admin.equipment.shop.given.index', ['state' => 'late']), $n);
+        }
         if ($user->can('shop-manage') && !$user->can('supply-store')) {
             $n = Supply::low()->where('for_sale', true)->count();
             $n && $items[] = Activity::item('shop_low', 'remind', 'fa-box-open', '#9a5b00', trans_choice('{1} 1 shop item is nearly finished|[2,*] :count shop items are nearly finished', $n, ['count' => $n]), __('Ask the store for more'), __('See'), route('admin.equipment.shop.items.index'), $n);

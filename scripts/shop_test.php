@@ -111,7 +111,7 @@ try {
     [$st, $body] = $http($seller, 'GET', "$S/who?code=" . urlencode($enrol->matricule));
     $j = json_decode($body, true);
     check('a card or matricule finds the student', $st === 200 && $j['person']['type'] === 'student' && (int) $j['person']['id'] === (int) $enrol->student_id);
-    check('and tells nothing about fees or marks', array_keys($j['person']) === ['type', 'id', 'name', 'detail', 'charges', 'before']);
+    check('and tells nothing about fees or marks', array_keys($j['person']) === ['type', 'id', 'name', 'detail', 'charges', 'owes', 'sheets', 'before']);
     [$st, $body] = $http($seller, 'GET', "$S/who?code=" . urlencode($enrol->student->first_name));
     check('a name finds people', $st === 200 && (isset(json_decode($body, true)['people']) || isset(json_decode($body, true)['person'])));
     check('"%" is not everybody', $http($seller, 'GET', "$S/who?code=" . urlencode('%%%'))[0] === 404);

@@ -11,7 +11,7 @@ class SaleLine extends Model
 {
     protected $table = 'shop_sale_lines';
 
-    protected $fillable = ['sale_id', 'supply_item_id', 'loan_id', 'name', 'quantity', 'price', 'returned'];
+    protected $fillable = ['sale_id', 'supply_item_id', 'loan_id', 'sheet_id', 'name', 'quantity', 'price', 'returned'];
 
     protected $casts = ['quantity' => 'integer', 'price' => 'float', 'returned' => 'integer'];
 
@@ -28,6 +28,11 @@ class SaleLine extends Model
     public function loan()
     {
         return $this->belongsTo(Loan::class, 'loan_id');
+    }
+
+    public function sheet()
+    {
+        return $this->belongsTo(Sheet::class, 'sheet_id');
     }
 
     /** Still with the buyer. */

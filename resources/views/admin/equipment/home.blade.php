@@ -56,6 +56,7 @@
             <a class="eq-tile" href="{{ route('admin.equipment.shop.tills.index', ['state' => 'open']) }}"><b>{{ $shop['open'] }}</b>{{ __('tills open now') }}</a>
             <a class="eq-tile {{ $shop['waiting'] ? 'warn' : '' }}" href="{{ route('admin.equipment.shop.tills.index', ['state' => 'closed']) }}"><b>{{ $shop['waiting'] }}</b>{{ __('closed tills, money to receive') }}</a>
             @else<a class="eq-tile" href="{{ route('admin.equipment.shop.sales.index') }}"><b><i class="fas fa-receipt" aria-hidden="true"></i></b>{{ __('My sales') }}</a><a class="eq-tile" href="{{ route('admin.equipment.shop.tills.index') }}"><b><i class="fas fa-cash-register" aria-hidden="true"></i></b>{{ __('My tills') }}</a>@endif
+            @if($shop['events']['out'] + $shop['events']['owes'] > 0)<a class="eq-tile {{ $shop['events']['late'] || $shop['events']['owes'] ? 'warn' : '' }}" href="{{ route('admin.equipment.shop.given.index') }}"><b>{{ $shop['events']['out'] + $shop['events']['owes'] }}</b>{{ __('people with items or money from an event') }}</a>@endif
         </div>
         @endif
         @if($mine && ($mine->isNotEmpty() || !$property))

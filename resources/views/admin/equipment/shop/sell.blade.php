@@ -31,6 +31,7 @@
         <div class="eq-head">
             <div><h4 class="eq-title">{{ __('School shop') }}</h4><p class="eq-sub">{{ __('Till open since :time, in :place.', ['time' => $till->opened_at->format('H:i'), 'place' => $till->place?->name]) }}</p></div>
             <div class="eq-head-side">
+                <a class="eq-btn eq-btn-ghost eq-btn-sm" href="{{ route('admin.equipment.shop.given.index') }}">{{ __('Given out to sell') }}</a>
                 <a class="eq-btn eq-btn-ghost eq-btn-sm" href="{{ route('admin.equipment.shop.sales.index') }}">{{ __('Receipts and returns') }}</a>
                 <a class="eq-btn eq-btn-ghost eq-btn-sm" href="{{ route('admin.equipment.shop.tills.close') }}"><i class="fas fa-lock"></i> {{ __('Close the till') }}</a>
             </div>
@@ -85,7 +86,7 @@
 document.addEventListener('DOMContentLoaded', () => {
     const products = @json($products), $ = id => document.getElementById(id), form = $('sh-form'), f = form.elements;
     const T = { empty: @json(__('Press an item to add it.')), left: @json(__(':n left')), none: @json(__('none left')), each: @json(__(':n each')), change: @json(__('Change to give: :n FCFA')), less: @json(__('That is :n FCFA less than the total.')), items: @json(__(':n in the sale, :t FCFA')),
-        noItem: @json(__('Choose at least one item.')), noBuyer: @json(__('Say who is buying. Scan the card, or choose "Somebody who is not in the system".')), noRef: @json(__('Write the transaction number from the mobile money message.')), other: @json(__('Somebody who is not in the system')), swap: @json(__('Change')), before: @json(__('Bought before')), charges: @json(__('Has to pay for')), add: @json(__('Add')), remove: @json(__('Take out')), more: @json(__('One more')), fewer: @json(__('One less')), fail: @json(__('No connection. Try again.')), by: @json(__(':who pays by :how')) };
+        noItem: @json(__('Choose at least one item.')), noBuyer: @json(__('Say who is buying. Scan the card, or choose "Somebody who is not in the system".')), noRef: @json(__('Write the transaction number from the mobile money message.')), other: @json(__('Somebody who is not in the system')), swap: @json(__('Change')), before: @json(__('Bought before')), charges: @json(__('Has to pay for')), add: @json(__('Add')), sheet: @json(__('Took items to sell (:e), :n FCFA to account for.')), open: @json(__('Open the sheet')), remove: @json(__('Take out')), more: @json(__('One more')), fewer: @json(__('One less')), fail: @json(__('No connection. Try again.')), by: @json(__(':who pays by :how')) };
     const items = {}; products.forEach(p => p.sizes.forEach(s => items[s.id] = s));
     const money = n => Number(n).toLocaleString('en-US'), num = v => /^\d+$/.test(String(v).replace(/[\s,]/g, '')) ? Number(String(v).replace(/[\s,]/g, '')) : 0;
     const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -139,6 +140,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!buyer) return;
         const w = el('div', 'sh-who'), d = el('span'); d.append(el('b', '', buyer.name), el('small', '', buyer.detail || '')); if ((buyer.before || []).length) d.append(el('small', '', T.before + ': ' + buyer.before.join('; ')));
         const x = el('button', 'eq-btn eq-btn-ghost eq-btn-sm', T.swap); x.type = 'button'; x.onclick = () => { buyer = null; charges.clear(); person(); draw(); $('sh-who').value = ''; $('sh-who').focus(); }; w.append(d, x); c.append(w);
+        (buyer.sheets || []).forEach(k => { const s = el('div', 'eq-info'), a = el('a', '', T.open); s.style.marginTop = '8px'; a.href = k.url; s.append(T.sheet.replace(':e', k.text).replace(':n', money(k.owed)) + ' ', a); c.append(s); });
         (buyer.charges || []).filter(k => !charges.has(k.id)).forEach(k => {
             const s = el('div', 'eq-stop eq-inline'); s.style.justifyContent = 'space-between'; s.append(el('span', '', T.charges + ' ' + k.name + ': ' + money(k.amount) + ' FCFA'));
             const a = el('button', 'eq-btn eq-btn-bad eq-btn-sm', T.add); a.type = 'button'; a.onclick = () => { charges.set(k.id, k); draw(); person(); }; s.append(a); c.append(s);

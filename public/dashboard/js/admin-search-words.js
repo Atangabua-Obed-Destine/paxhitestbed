@@ -183,6 +183,7 @@ window.PAX_SCREEN_WORDS = {
     'equipment/supplies/deliveries': 'receive purchase bought supplier delivery stock in livraison achat',
     'equipment/supplies/counts': 'stocktaking stock take inventory count shelf missing inventaire',
     'equipment/shop/sell': 'pos point of sale shop sell t-shirt tshirt uniform lab coat badge magazine till cashier receipt boutique vendre caisse',
+    'equipment/shop/given': 'event ceremony graduation matriculation convocation sellers hand out items to sell consignment students selling unsold bring back money ceremonie vendeurs',
     'equipment/shop/sales': 'shop receipts sold refund return exchange size ventes recu',
     'equipment/shop/tills': 'cash register close till daily cash drawer shortage hand over money caisse',
     'equipment/shop/items': 'shop price sizes t-shirt uniform products articles prix',

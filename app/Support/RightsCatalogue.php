@@ -418,8 +418,8 @@ class RightsCatalogue
                     'supply-approve' => 'Approve requests and counts, throw away',
                 ]],
                 ['School shop', 'shop', [
-                    'shop-sell' => 'Sell and take money',
-                    'shop-manage' => 'Items, prices, late returns, see all sales',
+                    'shop-sell' => 'Sell, take money, give items out for events',
+                    'shop-manage' => 'Items, prices, late returns, damaged and missing items of events, see all sales',
                     'shop-cash' => 'Receive the money of a closed till',
                 ]],
                 ['Suppliers', 'item-supplier', []],

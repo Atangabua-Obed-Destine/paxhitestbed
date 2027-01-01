@@ -429,6 +429,7 @@ class Anonymiser
             'supply_items' => ['notes'], 'supply_movements' => ['collected_by', 'reason'], 'supply_requests' => ['decision_note'],
             'supply_deliveries' => ['reference', 'notes'], 'supply_counts' => ['note', 'decision_note'], 'supply_count_lines' => ['reason'],
             'shop_sales' => ['buyer_name', 'reference'], 'shop_tills' => ['close_note', 'receive_note'],
+            'shop_sheets' => ['holder_name', 'holder_phone', 'note', 'waive_reason'], 'shop_sheet_backs' => ['reason'],
         ] as $t => $columns) {
             if (Schema::hasTable($t)) {
                 DB::table($t)->update(array_fill_keys($columns, null));

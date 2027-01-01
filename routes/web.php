@@ -1293,6 +1293,19 @@ Route::middleware(['auth:web', 'XSS', 'license'])->name('admin.')->namespace('Ad
         Route::post('tills/{till}/check', 'ShopTillController@check')->name('tills.check');
         Route::post('tills/{till}/receive', 'ShopTillController@receive')->name('tills.receive');
         Route::post('tills/{till}/undo', 'ShopTillController@undo')->name('tills.undo');
+        // Items given to people who sell at a ceremony
+        Route::get('given', 'ShopEventController@index')->name('given.index');
+        Route::get('given/new', 'ShopEventController@create')->name('given.create');
+        Route::post('given', 'ShopEventController@store')->name('given.store');
+        Route::get('given/{sheet}', 'ShopEventController@show')->whereNumber('sheet')->name('given.show');
+        Route::get('given/{sheet}/sheet', 'ShopEventController@sheet')->whereNumber('sheet')->name('given.sheet');
+        Route::post('given/{sheet}/back', 'ShopEventController@back')->whereNumber('sheet')->name('given.back');
+        Route::post('given/{sheet}/pay', 'ShopEventController@pay')->whereNumber('sheet')->name('given.pay');
+        Route::post('given/{sheet}/cancel-missing', 'ShopEventController@waive')->whereNumber('sheet')->name('given.waive');
+        Route::post('given/{sheet}/ask-again', 'ShopEventController@unwaive')->whereNumber('sheet')->name('given.unwaive');
+        Route::post('given/count/{back}/undo', 'ShopEventController@undoBack')->whereNumber('back')->name('given.undo-back');
+        Route::get('events/{event}', 'ShopEventController@event')->whereNumber('event')->name('events.show');
+        Route::get('events/{event}/export', 'ShopEventController@export')->whereNumber('event')->name('events.export');
         Route::get('settings', 'ShopItemController@settings')->name('settings');
         Route::put('settings', 'ShopItemController@saveSettings')->name('settings.save');
         Route::resource('items', 'ShopItemController')->except(['show'])->parameters(['items' => 'product']);

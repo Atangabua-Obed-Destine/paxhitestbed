@@ -12,6 +12,7 @@ use App\Models\Shop\Giveback;
 use App\Models\Shop\Sale;
 use App\Models\Shop\SaleLine;
 use App\Models\Shop\Setting;
+use App\Models\Shop\Sheet;
 use App\Models\Shop\Till;
 use App\Models\Student;
 use App\Models\Supply\Supply;
@@ -138,10 +139,7 @@ class Shop
                 throw new DeskRefusal(__('Sell whole numbers, :most at most of one item.', ['most' => self::MOST_EACH]));
             }
         }
-        $method = (int) ($d['method'] ?? 0);
-        if (!in_array($method, Till::METHODS, true)) {
-            throw new DeskRefusal(__('Say how it is paid: cash, MTN or Orange Money.'));
-        }
+        $method = self::method($d['method'] ?? null);
         [$type, $id, $name] = $this->buyer($d['buyer_type'] ?? null, $d['buyer_id'] ?? null, $d['buyer_name'] ?? null);
 
         return DB::transaction(function () use ($seller, $d, $once, $lines, $charges, $method, $type, $id, $name) {
@@ -176,31 +174,9 @@ class Shop
                 throw new DeskRefusal(__('A price has just changed: the total is now :total FCFA. Check it with the buyer, then try again.', ['total' => number_format($total)]));
             }
 
-            $reference = null;
-            $given = null;
-            if ($method === PaymentMethod::CASH) {
-                if (trim((string) ($d['given'] ?? '')) !== '') {
-                    $given = self::money($d['given']);
-                    if ($given === null || $given < $total) {
-                        throw new DeskRefusal(__('The buyer gave less than :total FCFA.', ['total' => number_format($total)]));
-                    }
-                }
-            } else {
-                $reference = strtoupper(trim(preg_replace('/\s+/', '', (string) ($d['reference'] ?? ''))));
-                if (strlen($reference) < 4 || strlen($reference) > 80) {
-                    throw new DeskRefusal(__('Write the transaction number from the mobile money message.'));
-                }
-                if ($used = Sale::where('method', $method)->where('reference', $reference)->value('number')) {
-                    throw new DeskRefusal(__('This transaction number was already used on receipt :n.', ['n' => $used]));
-                }
-            }
-
-            $number = $setting->last_number + 1;
-            $setting->update(['last_number' => $number]);
-            $sale = Sale::create([
-                'number' => sprintf('SH-%s-%05d', now()->format('Y'), $number), 'once' => $once, 'till_id' => $till->id, 'buyer_type' => $type, 'buyer_id' => $id, 'buyer_name' => $name,
-                'total' => $total, 'method' => $method, 'reference' => $reference, 'given' => $given, 'sold_by' => $seller->id,
-            ]);
+            [$reference, $given] = $this->payment($d, $method, $total);
+            $sale = Sale::create(['number' => $this->number($setting), 'once' => $once, 'till_id' => $till->id, 'buyer_type' => $type, 'buyer_id' => $id, 'buyer_name' => $name,
+                'total' => $total, 'method' => $method, 'reference' => $reference, 'given' => $given, 'sold_by' => $seller->id]);
             $sale->lines()->createMany($write);
             if ($lines) {
                 $this->store->sold($till->place, $lines, $once, $sale->id, $type === 'other' ? null : $type, $id);
@@ -215,8 +191,89 @@ class Shop
         });
     }
 
+    protected static function method($v): int
+    {
+        if (!in_array((int) $v, Till::METHODS, true)) {
+            throw new DeskRefusal(__('Say how it is paid: cash, MTN or Orange Money.'));
+        }
+
+        return (int) $v;
+    }
+
+    /** What the buyer gave, or the number of the mobile money message. @return array{0:?string, 1:?float} */
+    protected function payment(array $d, int $method, float $total): array
+    {
+        $reference = null;
+        $given = null;
+        if ($method === PaymentMethod::CASH) {
+            if (trim((string) ($d['given'] ?? '')) !== '') {
+                $given = self::money($d['given']);
+                if ($given === null || $given < $total) {
+                    throw new DeskRefusal(__('The buyer gave less than :total FCFA.', ['total' => number_format($total)]));
+                }
+            }
+        } else {
+            $reference = strtoupper(trim(preg_replace('/\s+/', '', (string) ($d['reference'] ?? ''))));
+            if (strlen($reference) < 4 || strlen($reference) > 80) {
+                throw new DeskRefusal(__('Write the transaction number from the mobile money message.'));
+            }
+            if ($used = Sale::where('method', $method)->where('reference', $reference)->lockForUpdate()->value('number')) {
+                throw new DeskRefusal(__('This transaction number was already used on receipt :n.', ['n' => $used]));
+            }
+        }
+
+        return [$reference, $given];
+    }
+
+    /** The next receipt number. Only with the settings row locked. */
+    protected function number(Setting $setting): string
+    {
+        $setting->update(['last_number' => $setting->last_number + 1]);
+
+        return sprintf('SH-%s-%05d', now()->format('Y'), $setting->last_number);
+    }
+
+    /**
+     * Money handed in by somebody who sold at an event, all of it or a part.
+     * An ordinary receipt of this till, so it reaches the accounts like any sale.
+     */
+    public function payForSheet(User $seller, Sheet $sheet, array $d): Sale
+    {
+        $once = SupplyStore::slip($d['once'] ?? null);
+        $amount = self::money($d['amount'] ?? null);
+        if ($amount === null) {
+            throw new DeskRefusal(__('Write how much is handed in.'));
+        }
+        $method = self::method($d['method'] ?? null);
+
+        return DB::transaction(function () use ($seller, $sheet, $d, $once, $amount, $method) {
+            $till = $this->till($seller);
+            if ($done = Sale::where('once', $once)->first()) {
+                return $done;
+            }
+            $sheet = Sheet::with('event')->lockForUpdate()->findOrFail($sheet->id);
+            if (EventSales::isOwn($seller, $sheet)) {
+                throw new DeskRefusal(__('Somebody else has to take the money of items you sold yourself.'));
+            }
+            if ($sheet->owed <= 0) {
+                throw new DeskRefusal(__('Nothing is left to pay on this sheet.'));
+            }
+            if ($amount > $sheet->owed) {
+                throw new DeskRefusal(__('Only :n FCFA is left to pay on this sheet.', ['n' => number_format($sheet->owed)]));
+            }
+            $setting = Setting::whereKey(Setting::current()->id)->lockForUpdate()->first();
+            [$reference] = $this->payment(['reference' => $d['reference'] ?? null], $method, $amount);
+            $sale = Sale::create(['number' => $this->number($setting), 'once' => $once, 'till_id' => $till->id, 'buyer_type' => $sheet->holder_type, 'buyer_id' => $sheet->holder_id, 'buyer_name' => $sheet->holder(),
+                'total' => $amount, 'method' => $method, 'reference' => $reference, 'sold_by' => $seller->id]);
+            $sale->lines()->create(['sheet_id' => $sheet->id, 'quantity' => 1, 'price' => $amount, 'name' => Str::limit(__('Sold at :event, sheet :n', ['event' => $sheet->event?->name, 'n' => $sheet->number()]), 195)]);
+            $sheet->settle($seller->id);
+
+            return $sale;
+        });
+    }
+
     /** @return array{0:string, 1:?int, 2:?string} */
-    protected function buyer(?string $type, $id, ?string $name): array
+    public function buyer(?string $type, $id, ?string $name, ?string $refusal = null): array
     {
         $id = (int) $id;
         if ($type === Members::STUDENT && Student::whereKey($id)->exists() || $type === Members::STAFF && User::whereKey($id)->exists()) {
@@ -225,7 +282,7 @@ class Shop
         if ($type === 'other') {
             return ['other', null, trim((string) $name) !== '' ? Str::limit(trim($name), 145) : null];
         }
-        throw new DeskRefusal(__('Say who is buying.'));
+        throw new DeskRefusal($refusal ?? __('Say who is buying.'));
     }
 
     /** "School T-shirt, L" */
@@ -276,9 +333,10 @@ class Shop
             if (!self::mayReturn($sale, $by)) {
                 throw new DeskRefusal(__('This was sold more than :n days ago. Ask the person who manages the shop.', ['n' => Setting::current()->return_days]));
             }
-            if ($line->loan_id && ($newId || !$by->can('shop-manage'))) {
-                throw new DeskRefusal(__('Only the person who manages the shop can pay back a lost or damaged item.'));
+            if (($line->loan_id || $line->sheet_id) && ($newId || !$by->can('shop-manage'))) {
+                throw new DeskRefusal($line->sheet_id ? __('Only the person who manages the shop can give back money handed in for an event.') : __('Only the person who manages the shop can pay back a lost or damaged item.'));
             }
+            $sheet = $line->sheet_id ? Sheet::lockForUpdate()->find($line->sheet_id) : null;
             $n = (string) $quantity;
             if (!ctype_digit($n) || (int) $n < 1 || (int) $n > $line->kept()) {
                 throw new DeskRefusal($line->kept() > 0 ? __('At most :n can come back.', ['n' => $line->kept()]) : __('Everything on this line already came back.'));
@@ -311,6 +369,7 @@ class Shop
                 Loan::whereKey($line->loan_id)->update(['charge_sale_id' => null, 'charge_amount' => null]);
             }
             $line->update(['returned' => $line->returned + $n]);
+            $sheet?->settle($by->id);
 
             return Giveback::create([
                 'once' => $once, 'sale_id' => $sale->id, 'sale_line_id' => $line->id, 'till_id' => $till->id, 'quantity' => $n, 'amount' => $amount, 'method' => $sale->method,

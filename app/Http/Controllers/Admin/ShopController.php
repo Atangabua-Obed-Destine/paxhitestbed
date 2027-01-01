@@ -8,6 +8,7 @@ use App\Models\Shop\Product;
 use App\Models\Shop\Sale;
 use App\Models\Shop\SaleLine;
 use App\Models\Shop\Setting;
+use App\Models\Shop\Sheet;
 use App\Models\Shop\Till;
 use App\Models\Supply\Stock;
 use App\Models\Supply\Supply;
@@ -15,20 +16,19 @@ use App\Services\Equipment\ScanResolver;
 use App\Services\Mailbox\Members;
 use App\Services\Shop\Shop;
 use App\Support\PaymentMethod;
+use App\Support\SheetFile;
 use App\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use PhpOffice\PhpSpreadsheet\Cell\DataType;
-use PhpOffice\PhpSpreadsheet\IOFactory;
-use PhpOffice\PhpSpreadsheet\Spreadsheet;
 
 /** Selling, receipts, what comes back, and what was sold. */
 class ShopController extends Controller
 {
     public function __construct(protected Shop $shop)
     {
-        $this->middleware('permission:shop-sell', ['only' => ['sell', 'store', 'who']]);
+        $this->middleware('permission:shop-sell', ['only' => ['sell', 'store']]);
+        $this->middleware('permission:shop-sell|shop-manage', ['only' => ['who']]);
         $this->middleware('permission:shop-sell|shop-manage|shop-cash', ['only' => ['sales', 'show', 'receipt']]);
         $this->middleware('permission:shop-sell', ['only' => ['takeBack']]);
         $this->middleware('permission:shop-manage|shop-cash', ['only' => ['report', 'export']]);
@@ -112,7 +112,10 @@ class ShopController extends Controller
             'type' => $m[0], 'id' => $m[1], 'name' => app(Members::class)->name($m), 'detail' => app(Members::class)->detail($m),
             'charges' => Loan::with('item')->of($m)->unpaid()->get()->map(fn ($l) => [
                 'id' => $l->id, 'amount' => $l->charge_amount, 'name' => ($l->status === Loan::LOST ? __('Lost item') : __('Damaged item')) . ': ' . $l->item?->code . ' ' . $l->item?->name])->values(),
-            'before' => SaleLine::whereHas('sale', fn ($q) => $q->where('buyer_type', $m[0])->where('buyer_id', $m[1]))->whereColumn('returned', '<', 'quantity')->latest('id')->limit(3)->get()
+            // Items taken to sell at an event, not accounted for yet.
+            'owes' => (float) Sheet::of($m)->open()->sum('owed'),
+            'sheets' => Sheet::of($m)->open()->with('event')->oldest('id')->limit(5)->get()->map(fn ($s) => ['text' => $s->event?->name . ', ' . $s->number(), 'owed' => $s->owed, 'url' => route('admin.equipment.shop.given.show', $s->id, false)])->values(),
+            'before' => SaleLine::whereNull('sheet_id')->whereHas('sale', fn ($q) => $q->where('buyer_type', $m[0])->where('buyer_id', $m[1]))->whereColumn('returned', '<', 'quantity')->latest('id')->limit(3)->get()
                 ->map(fn ($l) => $l->name . ' (' . $l->created_at->format('d/m/Y') . ')')->values(),
         ];
     }
@@ -213,13 +216,20 @@ class ShopController extends Controller
         $from = $request->input('from') ?: today()->startOfMonth()->toDateString();
         $to = $request->input('to') ?: today()->toDateString();
         $lines = DB::table('shop_sale_lines as l')->join('shop_sales as s', 's.id', '=', 'l.sale_id')->leftJoin('supply_items as i', 'i.id', '=', 'l.supply_item_id')
-            ->whereBetween('s.created_at', [$from . ' 00:00:00', $to . ' 23:59:59'])->whereRaw('l.quantity > l.returned')
+            ->whereNull('l.sheet_id')->whereBetween('s.created_at', [$from . ' 00:00:00', $to . ' 23:59:59'])->whereRaw('l.quantity > l.returned')
             ->groupBy('l.supply_item_id', 'i.name', 'i.last_cost')->orderByRaw('sum((l.quantity - l.returned) * l.price) desc')
             ->get([DB::raw('l.supply_item_id as id'), 'i.name', 'i.last_cost', DB::raw('sum(l.quantity - l.returned) as n'), DB::raw('sum((l.quantity - l.returned) * l.price) as money')]);
+        // Sold by people at events: counted the day their sheet was counted, at the price on it.
+        $atEvents = DB::table('shop_sheet_lines as l')->join('shop_sheets as s', 's.id', '=', 'l.sheet_id')->join('supply_items as i', 'i.id', '=', 'l.supply_item_id')
+            ->whereBetween('s.counted_at', [$from . ' 00:00:00', $to . ' 23:59:59'])->whereRaw('l.given > l.back + l.damaged + l.free')
+            ->groupBy('l.supply_item_id', 'i.name', 'i.last_cost')
+            ->get([DB::raw('l.supply_item_id as id'), 'i.name', 'i.last_cost', DB::raw('sum(l.given - l.back - l.damaged - l.free) as n'), DB::raw('sum((l.given - l.back - l.damaged - l.free) * l.price) as money')]);
+        $lines = $lines->concat($atEvents)->groupBy(fn ($l) => (int) $l->id)->map(fn ($g) => (object) [
+            'id' => $g[0]->id, 'name' => $g[0]->name, 'last_cost' => $g[0]->last_cost, 'n' => $g->sum('n'), 'money' => $g->sum('money'), 'events' => $atEvents->where('id', $g[0]->id)->sum('n')])->sortByDesc('money')->values();
         $left = Stock::usable()->whereIn('supply_item_id', $lines->pluck('id')->filter())->groupBy('supply_item_id')->pluck(DB::raw('sum(quantity)'), 'supply_item_id');
 
         return [$from, $to, $lines->map(fn ($l) => (object) [
-            'id' => $l->id, 'name' => $l->id ? $l->name : __('Lost and damaged items paid for'), 'n' => (float) $l->n, 'money' => (float) $l->money, 'left' => $l->id ? (float) ($left[$l->id] ?? 0) : null,
+            'id' => $l->id, 'name' => $l->id ? $l->name : __('Lost and damaged items paid for'), 'n' => (float) $l->n, 'events' => (float) $l->events, 'money' => (float) $l->money, 'left' => $l->id ? (float) ($left[$l->id] ?? 0) : null,
             // Only when the price the school paid is known.
             'gain' => $l->last_cost !== null ? round($l->money - $l->n * $l->last_cost, 2) : null,
         ])];
@@ -229,7 +239,10 @@ class ShopController extends Controller
     {
         [$from, $to, $rows] = $this->sold($request);
 
-        return view('admin.equipment.shop.report', ['title' => __('What the shop sold'), 'from' => $from, 'to' => $to, 'rows' => $rows]);
+        $sheets = Sheet::whereBetween('counted_at', [$from . ' 00:00:00', $to . ' 23:59:59']);
+
+        return view('admin.equipment.shop.report', ['title' => __('What the shop sold'), 'from' => $from, 'to' => $to, 'rows' => $rows,
+            'owed' => (float) (clone $sheets)->sum('owed'), 'waived' => (float) $sheets->sum('waived')]);
     }
 
     /** ?what=sales for every receipt line, otherwise item by item. */
@@ -250,22 +263,7 @@ class ShopController extends Controller
             $rows = $lines->map(fn ($l) => [$l->name, $l->n, $l->money, $l->gain, $l->left])->all();
             $name = "shop-$from-to-$to";
         }
-        $book = new Spreadsheet();
-        $sheet = $book->getActiveSheet()->setTitle(__('School shop'));
-        $sheet->fromArray($head, null, 'A1');
-        foreach ($rows as $r => $row) {
-            foreach ($row as $c => $v) {
-                // Words always as text: a name that starts with "=" must not become a formula.
-                is_float($v) ? $sheet->setCellValueByColumnAndRow($c + 1, $r + 2, $v) : $sheet->setCellValueExplicitByColumnAndRow($c + 1, $r + 2, (string) $v, DataType::TYPE_STRING);
-            }
-        }
-        $sheet->getStyle('A1:' . $sheet->getHighestColumn() . '1')->getFont()->setBold(true);
-        foreach (range(1, count($head)) as $c) {
-            $sheet->getColumnDimensionByColumn($c)->setWidth(20);
-        }
-        $sheet->freezePane('A2');
 
-        return response()->streamDownload(fn () => IOFactory::createWriter($book, 'Xlsx')->save('php://output'),
-            $name . '.xlsx', ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
+        return SheetFile::download($head, $rows, $name, __('School shop'));
     }
 }

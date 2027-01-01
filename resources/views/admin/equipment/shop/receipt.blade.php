@@ -19,9 +19,9 @@
 </style>
 </head>
 <body>
-<div class="bar"><p>{{ request('new') ? ($sale->change() > 0 ? __('Sold. Change to give: :n FCFA', ['n' => number_format($sale->change())]) : __('Sold.')) : '' }}</p><span>
+<div class="bar"><p>{{ request('new') ? ($sale->change() > 0 ? __('Sold. Change to give: :n FCFA', ['n' => number_format($sale->change())]) : ($sale->lines->first()?->sheet_id ? __('Money taken.') : __('Sold.'))) : '' }}</p><span>
     <button type="button" class="{{ request('new') ? '' : 'go' }}" onclick="window.print()">{{ __('Print') }}</button>
-    @if(request('new'))<a class="go" href="{{ route('admin.equipment.shop.sell') }}">{{ __('Next buyer') }}</a>@else<a href="{{ route('admin.equipment.shop.sales.show', $sale->id) }}">{{ __('Back') }}</a>@endif</span></div>
+    @if($sheetId = $sale->lines->first()?->sheet_id)<a class="{{ request('new') ? 'go' : '' }}" href="{{ route('admin.equipment.shop.given.show', $sheetId) }}">{{ __('Back to the sheet') }}</a>@elseif(request('new'))<a class="go" href="{{ route('admin.equipment.shop.sell') }}">{{ __('Next buyer') }}</a>@else<a href="{{ route('admin.equipment.shop.sales.show', $sale->id) }}">{{ __('Back') }}</a>@endif</span></div>
 <div class="slip">
     <h1>{{ $school->title ?? config('app.name') }}</h1>
     <p class="mid">{{ __('School shop') }}@if(!empty($school->phone))<br>{{ $school->phone }}@endif</p>
@@ -38,7 +38,7 @@
         @if($sale->reference)<tr><td colspan="2" style="text-align:left">{{ __('Transaction') }}: {{ $sale->reference }}</td></tr>@endif
         @if($sale->given)<tr><td>{{ __('Given') }}</td><td>{{ number_format($sale->given) }}</td></tr><tr><td>{{ __('Change') }}</td><td>{{ number_format($sale->change()) }}</td></tr>@endif
         @foreach($sale->returns->where('amount', '>', 0) as $b)<tr @class(['rule' => $loop->first])><td>{{ __('Paid back on :d', ['d' => $b->created_at->format('d/m/Y')]) }}<small>{{ $b->quantity }} × {{ $b->line?->name }}</small></td><td>-{{ number_format($b->amount) }}</td></tr>@endforeach
-        <tr class="rule"><td colspan="2" style="text-align:center;white-space:normal">{{ __('Sold by :name', ['name' => $sale->seller?->name]) }}@if($note)<br>{{ $note }}@endif</td></tr>
+        <tr class="rule"><td colspan="2" style="text-align:center;white-space:normal">{{ __($sale->lines->first()?->sheet_id ? 'Received by :name' : 'Sold by :name', ['name' => $sale->seller?->name]) }}@if($note)<br>{{ $note }}@endif</td></tr>
     </table>
 </div>
 </body>

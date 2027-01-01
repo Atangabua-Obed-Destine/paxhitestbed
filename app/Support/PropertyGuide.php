@@ -282,6 +282,41 @@ class PropertyGuide
                 ],
                 'tip' => __('Your till must be open. An old sale can only be taken back by the person who manages the shop.'),
             ],
+            'shop-events' => [
+                'title' => __('Give items out to sell at a ceremony'),
+                'asks' => __('Students will sell T-shirts and magazines at the graduation.'),
+                'rights' => ['shop-sell', 'shop-manage'], 'to' => 'admin.equipment.shop.given.index', 'icon' => 'fa-hand-holding',
+                'steps' => [
+                    __('Press "Give items out". Choose the room, and write how many of each item the person takes.'),
+                    __('Scan their card or type their name. For somebody who is not in the system, write the full name and phone number.'),
+                    __('Choose the event, and the day they have to bring back the money and the rest.'),
+                    __('Count the items together, print the sheet, and both sign it. They now sell without using the system.'),
+                ],
+                'tip' => __('One sheet for each person. If somebody comes for more, make a second sheet. Nothing enters the accounts yet.'),
+            ],
+            'shop-events-back' => [
+                'title' => __('After the ceremony: count back and take the money'),
+                'asks' => __('Mary comes back with 8 T-shirts and some money.'),
+                'rights' => ['shop-sell', 'shop-manage'], 'to' => 'admin.equipment.shop.given.index', 'icon' => 'fa-clipboard-check',
+                'steps' => [
+                    __('Open the sheet of the person. Count the items with them and write what came back. It returns to the stock.'),
+                    __('Tick "That is everything". The system takes the rest as sold and shows how much money they have to hand in.'),
+                    __('With your till open, write what they really hand in, and print the receipt for them. It can be a part: the rest stays under their name.'),
+                    __('Close your till as usual. The money enters the accounts when the accountant receives it.'),
+                ],
+                'tip' => __('Damaged, lost and free items, and money that will never be paid, are decided by the person who manages the shop, with a reason.'),
+            ],
+            'shop-events-result' => [
+                'title' => __('See the result of an event'),
+                'asks' => __('How much did we sell at the graduation, and who still owes?'),
+                'rights' => ['shop-sell', 'shop-manage', 'shop-cash'], 'to' => 'admin.equipment.shop.given.index', 'icon' => 'fa-chart-pie',
+                'steps' => [
+                    __('Under "Items given out to sell", press the name of the event.'),
+                    __('The boxes show what was sold, what was handed in at the shop, and how much of it is already in the accounts.'),
+                    __('Below, see each person and what they still have to account for, then each item.'),
+                ],
+                'tip' => __('The Excel file has both lists, for the report of the event.'),
+            ],
             'shop-items' => [
                 'title' => __('Add items to sell and set the prices'),
                 'asks' => __('We have new T-shirts in five sizes.'),

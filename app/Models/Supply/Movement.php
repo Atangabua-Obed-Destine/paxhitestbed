@@ -31,6 +31,8 @@ class Movement extends Model
             'written_off' => __('Thrown away'),
             'sale' => __('Sold'),
             'sale_back' => __('Sold item brought back'),
+            'to_sell' => __('Given out to sell at an event'),
+            'to_sell_back' => __('Not sold at the event, brought back'),
         ];
     }
 

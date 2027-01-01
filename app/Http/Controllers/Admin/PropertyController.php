@@ -36,6 +36,7 @@ class PropertyController extends Controller
                 ? Ask::with('lines.supply')->where('asked_by', $me->id)->latest('id')->limit(5)->get() : null,
         ];
         $supplies['shop'] = $me->canAny(['shop-sell', 'shop-manage', 'shop-cash']) ? ShopTillController::numbers() + [
+            'events' => ShopEventController::numbers(),
             'till' => $me->can('shop-sell') ? \App\Models\Shop\Till::openOf($me->id) : null,
             'today' => $me->canAny(['shop-manage', 'shop-cash']) ? (float) \App\Models\Shop\Sale::where('created_at', '>=', today())->sum('total') - (float) \App\Models\Shop\Giveback::where('created_at', '>=', today())->sum('amount') : null,
             'items' => \App\Models\Shop\Product::where('status', true)->count(),

@@ -1380,6 +1380,7 @@
                 <li class="{{ Request::is('admin/equipment/shop/sell') || Request::is('admin/equipment/shop/tills/open') || Request::is('admin/equipment/shop/tills/close') ? 'active' : '' }}"><a href="{{ route('admin.equipment.shop.sell') }}" class="">{{ __('Shop: sell') }}</a></li>
                 @endcan
                 @canany(['shop-sell', 'shop-manage', 'shop-cash'])
+                <li class="{{ Request::is('admin/equipment/shop/given*') || Request::is('admin/equipment/shop/events*') ? 'active' : '' }}"><a href="{{ route('admin.equipment.shop.given.index') }}" class="">{{ __('Shop: given out to sell') }}</a></li>
                 <li class="{{ Request::is('admin/equipment/shop/sales*') ? 'active' : '' }}"><a href="{{ route('admin.equipment.shop.sales.index') }}" class="">{{ __('Shop: sales and returns') }}</a></li>
                 <li class="{{ Request::is('admin/equipment/shop/tills') || preg_match('#^admin/equipment/shop/tills/\d+#', Request::path()) ? 'active' : '' }}"><a href="{{ route('admin.equipment.shop.tills.index') }}" class="">{{ __('Shop: tills and money') }}</a></li>
                 @endcanany

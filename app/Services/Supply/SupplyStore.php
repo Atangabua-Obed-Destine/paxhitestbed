@@ -57,7 +57,7 @@ class SupplyStore
 
         return Movement::create($more + [
             'supply_item_id' => $supply->id, 'place_id' => $placeId, 'lot' => $lot, 'kind' => $kind, 'change' => $change, 'slip' => $slip,
-            'remaining' => (float) Stock::where('supply_item_id', $supply->id)->where('place_id', $placeId)->sum('quantity'),
+            'remaining' => (float) Stock::where('supply_item_id', $supply->id)->where('place_id', $placeId)->lockForUpdate()->sum('quantity'),
             'done_by' => auth('web')->id(),
         ]);
     }
@@ -281,6 +281,36 @@ class SupplyStore
         $supply = $this->lock([$supplyId])[$supplyId];
         $lot = Movement::where('kind', 'sale')->where('source_id', $saleId)->where('supply_item_id', $supplyId)->latest('id')->value('lot') ?? Stock::NONE;
         $this->write($supply, $placeId, $lot, 'sale_back', $quantity, $slip, ['source_id' => $saleId, 'reason' => $reason]);
+    }
+
+    /** Handed to somebody who sells for the school: out of the stock until it is counted back. @param array<int, float> $lines supply id => quantity */
+    public function toSell(Place $place, array $lines, string $slip, int $sheetId, ?string $type, ?int $id): void
+    {
+        $supplies = $this->lock(array_keys($lines));
+        foreach ($lines as $supplyId => $n) {
+            $this->take($supplies[$supplyId], $place, $n, 'to_sell', $slip, ['to_type' => $type, 'to_id' => $id, 'source_id' => $sheetId]);
+        }
+    }
+
+    /** What was not sold is put back, each with an expiry date it left with. @param array<int, int> $lines supply id => quantity */
+    public function toSellBack(array $lines, int $placeId, string $slip, int $sheetId): void
+    {
+        $supplies = $this->lock(array_keys($lines));
+        foreach ($lines as $supplyId => $n) {
+            // What expires first was given first, so what is left is what expires last.
+            $lots = Movement::whereIn('kind', ['to_sell', 'to_sell_back'])->where('source_id', $sheetId)->where('supply_item_id', $supplyId)
+                ->groupBy('lot')->orderByDesc('lot')->pluck(DB::raw('-sum(`change`)'), 'lot');
+            foreach ($lots as $lot => $out) {
+                $part = min($n, (float) $out);
+                if ($part > 0) {
+                    $this->write($supplies[$supplyId], $placeId, (string) $lot, 'to_sell_back', $part, $slip, ['source_id' => $sheetId]);
+                    $n -= $part;
+                }
+            }
+            if ($n > 0) {
+                throw new DeskRefusal(__('More :item came back than were given out.', ['item' => $supplies[$supplyId]->name]));
+            }
+        }
     }
 
     // ── Requests ──────────────────────────────────────────────────────────

@@ -380,6 +380,10 @@ class Catalogue
         shop_sales|shop sale|money
         shop_sale_lines|line of a shop sale|money
         shop_returns|shop return|money
+        shop_events|event where the shop sells|other
+        shop_sheets|sheet of items given out to sell|money
+        shop_sheet_lines|item on a sheet given out to sell|money
+        shop_sheet_backs|count of items brought back from an event|money
         loan_desk_settings|lending desk setting|other
         items|store item|other
         item_categories|store category|other
